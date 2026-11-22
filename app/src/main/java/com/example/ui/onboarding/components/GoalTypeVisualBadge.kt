@@ -51,7 +51,7 @@ fun GoalTypeVisualBadge(
     modifier: Modifier = Modifier
 ) {
     val style = visualStyleFor(type)
-    val shape = RoundedCornerShape(size * 0.28f)
+    val shape = RoundedCornerShape(size * 0.30f)
 
     Box(
         modifier = modifier
@@ -62,27 +62,27 @@ fun GoalTypeVisualBadge(
                     colors = listOf(style.startColor, style.endColor)
                 )
             )
-            .border(1.dp, style.accentColor.copy(alpha = 0.45f), shape),
+            .border(1.dp, style.accentColor.copy(alpha = 0.22f), shape),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
-                color = style.accentColor.copy(alpha = 0.16f),
+                color = style.accentColor.copy(alpha = 0.08f),
                 radius = this.size.minDimension * 0.56f,
                 center = Offset(this.size.width * 0.85f, this.size.height * 0.15f)
             )
             drawCircle(
-                color = style.accentColor.copy(alpha = 0.24f),
+                color = style.accentColor.copy(alpha = 0.12f),
                 radius = this.size.minDimension * 0.38f,
                 center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
-                style = Stroke(width = 1.5f)
+                style = Stroke(width = 1.2f)
             )
         }
         Icon(
             imageVector = style.icon,
             contentDescription = type.title,
             tint = style.accentColor,
-            modifier = Modifier.size(size * 0.52f)
+            modifier = Modifier.size(size * 0.50f)
         )
     }
 }
@@ -91,93 +91,93 @@ private fun visualStyleFor(type: GoalCategoryType): GoalVisualStyle {
     return when (type) {
         GoalCategoryType.PASSIVE_INCOME -> GoalVisualStyle(
             icon = Icons.AutoMirrored.Outlined.TrendingUp,
-            startColor = Color(0xFF0E4A39),
-            endColor = Color(0xFF1A6D53),
-            accentColor = Color(0xFF8EF0CA)
+            startColor = Color(0xFFDCE8DF),
+            endColor = Color(0xFFEBF2EC),
+            accentColor = Color(0xFF0D3B2B)
         )
         GoalCategoryType.RETIREMENT -> GoalVisualStyle(
             icon = Icons.Outlined.Elderly,
-            startColor = Color(0xFF1E3E4F),
-            endColor = Color(0xFF2B5D73),
-            accentColor = Color(0xFFA7E3F5)
+            startColor = Color(0xFFDCE7EC),
+            endColor = Color(0xFFEBF2F5),
+            accentColor = Color(0xFF1A4658)
         )
         GoalCategoryType.CAPITAL_PRESERVE -> GoalVisualStyle(
             icon = Icons.Outlined.Shield,
-            startColor = Color(0xFF423416),
-            endColor = Color(0xFF675021),
-            accentColor = Color(0xFFF6D58E)
+            startColor = Color(0xFFF2E8D0),
+            endColor = Color(0xFFF8F2E2),
+            accentColor = Color(0xFF6B4E16)
         )
         GoalCategoryType.LEGACY -> GoalVisualStyle(
             icon = Icons.Outlined.FamilyRestroom,
-            startColor = Color(0xFF3E2949),
-            endColor = Color(0xFF5E3C6F),
-            accentColor = Color(0xFFE7C7F7)
+            startColor = Color(0xFFEAE1EE),
+            endColor = Color(0xFFF3EEF6),
+            accentColor = Color(0xFF4D2E5E)
         )
         GoalCategoryType.CHILD_EDUCATION -> GoalVisualStyle(
             icon = Icons.Outlined.School,
-            startColor = Color(0xFF173D5C),
-            endColor = Color(0xFF255C88),
-            accentColor = Color(0xFF9AD3FF)
+            startColor = Color(0xFFDDE7F2),
+            endColor = Color(0xFFECF2F8),
+            accentColor = Color(0xFF1A4570)
         )
         GoalCategoryType.APARTMENT -> GoalVisualStyle(
             icon = Icons.Outlined.Apartment,
-            startColor = Color(0xFF13483B),
-            endColor = Color(0xFF216E5A),
-            accentColor = Color(0xFF9DF0D4)
+            startColor = Color(0xFFDCE8E2),
+            endColor = Color(0xFFEAF2EE),
+            accentColor = Color(0xFF114434)
         )
         GoalCategoryType.COUNTRY_HOUSE -> GoalVisualStyle(
             icon = Icons.Outlined.Home,
-            startColor = Color(0xFF2B4A23),
-            endColor = Color(0xFF416F35),
-            accentColor = Color(0xFFC4F0AE)
+            startColor = Color(0xFFE0EAD8),
+            endColor = Color(0xFFEEF4E8),
+            accentColor = Color(0xFF2B4D21)
         )
         GoalCategoryType.MORTGAGE_DOWN_PAYMENT -> GoalVisualStyle(
             icon = Icons.Outlined.Key,
-            startColor = Color(0xFF463517),
-            endColor = Color(0xFF6B5222),
-            accentColor = Color(0xFFFFDF94)
+            startColor = Color(0xFFF1E6CF),
+            endColor = Color(0xFFF8F1E1),
+            accentColor = Color(0xFF6A4D18)
         )
         GoalCategoryType.RENOVATION -> GoalVisualStyle(
             icon = Icons.Outlined.FormatPaint,
-            startColor = Color(0xFF3C324B),
-            endColor = Color(0xFF5B4C72),
-            accentColor = Color(0xFFD6C4F5)
+            startColor = Color(0xFFE7E2EE),
+            endColor = Color(0xFFF2EEF6),
+            accentColor = Color(0xFF463960)
         )
         GoalCategoryType.TRAVEL -> GoalVisualStyle(
             icon = Icons.Outlined.FlightTakeoff,
-            startColor = Color(0xFF14424E),
-            endColor = Color(0xFF1D6477),
-            accentColor = Color(0xFF98EEFF)
+            startColor = Color(0xFFD9EAEF),
+            endColor = Color(0xFFE9F4F7),
+            accentColor = Color(0xFF154E5E)
         )
         GoalCategoryType.CAR -> GoalVisualStyle(
             icon = Icons.Outlined.DirectionsCar,
-            startColor = Color(0xFF492929),
-            endColor = Color(0xFF703B3B),
-            accentColor = Color(0xFFFFC0BA)
+            startColor = Color(0xFFF0E0DE),
+            endColor = Color(0xFFF7ECEA),
+            accentColor = Color(0xFF692D2D)
         )
         GoalCategoryType.WEDDING_EVENT -> GoalVisualStyle(
             icon = Icons.Outlined.Celebration,
-            startColor = Color(0xFF4F283D),
-            endColor = Color(0xFF783D5C),
-            accentColor = Color(0xFFFFBDE0)
+            startColor = Color(0xFFF0DFEA),
+            endColor = Color(0xFFF7ECF3),
+            accentColor = Color(0xFF642B4F)
         )
         GoalCategoryType.CAPITAL -> GoalVisualStyle(
             icon = Icons.Outlined.Savings,
-            startColor = Color(0xFF3E3415),
-            endColor = Color(0xFF625222),
-            accentColor = Color(0xFFF6D58E)
+            startColor = Color(0xFFEFE6D1),
+            endColor = Color(0xFFF6F0E3),
+            accentColor = Color(0xFF5D4B19)
         )
         GoalCategoryType.BUSINESS -> GoalVisualStyle(
             icon = Icons.Outlined.Storefront,
-            startColor = Color(0xFF1F3B4A),
-            endColor = Color(0xFF315B70),
-            accentColor = Color(0xFFAADDF5)
+            startColor = Color(0xFFDDE7EC),
+            endColor = Color(0xFFECF2F5),
+            accentColor = Color(0xFF1F4558)
         )
         GoalCategoryType.CUSTOM -> GoalVisualStyle(
             icon = Icons.Outlined.AutoAwesome,
-            startColor = Color(0xFF283E35),
-            endColor = Color(0xFF3C5E50),
-            accentColor = Color(0xFFB5F2D8)
+            startColor = Color(0xFFDDE9E2),
+            endColor = Color(0xFFECF4EF),
+            accentColor = Color(0xFF1E4B3B)
         )
     }
 }

@@ -266,36 +266,36 @@ fun OnboardingStep10LifeProtectionScreen(
 @Composable
 private fun LifeProtectionVisualBadge() {
     val shape = RoundedCornerShape(15.dp)
-    val accentColor = Color(0xFFFFC5B8)
+    val iconColor = Color(0xFF7B2E37)
     Box(
         modifier = Modifier
             .size(54.dp)
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF4C232A), Color(0xFF7B333C))
+                    colors = listOf(Color(0xFFF3E0DE), Color(0xFFFAEDEB))
                 )
             )
-            .border(1.dp, accentColor.copy(alpha = 0.45f), shape),
+            .border(1.dp, iconColor.copy(alpha = 0.24f), shape),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
-                color = accentColor.copy(alpha = 0.16f),
+                color = iconColor.copy(alpha = 0.08f),
                 radius = this.size.minDimension * 0.56f,
                 center = Offset(this.size.width * 0.85f, this.size.height * 0.15f)
             )
             drawCircle(
-                color = accentColor.copy(alpha = 0.24f),
+                color = iconColor.copy(alpha = 0.12f),
                 radius = this.size.minDimension * 0.38f,
                 center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
-                style = Stroke(width = 1.5f)
+                style = Stroke(width = 1.2f)
             )
         }
         Icon(
             imageVector = Icons.Outlined.HealthAndSafety,
             contentDescription = "Защита жизни и здоровья",
-            tint = accentColor,
+            tint = iconColor,
             modifier = Modifier.size(28.dp)
         )
     }

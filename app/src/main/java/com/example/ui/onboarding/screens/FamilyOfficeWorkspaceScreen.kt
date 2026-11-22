@@ -72,150 +72,162 @@ fun FamilyOfficeWorkspaceScreen(
     }
     val activePlansCount = clients.count { it.hasAnyPfp }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onStartNewOnboarding,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null
-                    )
-                },
-                text = { Text("Новый ПФП") },
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .testTag("workspace_new_pfp_fab")
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 96.dp)
-        ) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color(0xFF0A3025), Color(0xFF0E3B2E))
-                            )
+    com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = onStartNewOnboarding,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    containerColor = com.example.ui.theme.EmeraldPrimary,
+                    contentColor = com.example.ui.theme.IvoryOnPrimary,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null
                         )
-                        .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 18.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    },
+                    text = { Text("Новый ПФП") },
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .testTag("workspace_new_pfp_fab")
+                )
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 96.dp)
+            ) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 22.dp, vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = "FAMILY OFFICE • ПОРТФЕЛЬ ПФП",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFE5BE6D)
-                            )
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ServerStatusPill(
-                                    serverConfig = serverConfig,
-                                    onClick = onOpenServerConfig
+                                Text(
+                                    text = "FAMILY OFFICE • ПОРТФЕЛЬ ПФП",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = com.example.ui.theme.BrassSecondary
                                 )
-                                IconButton(
-                                    onClick = onRefresh,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("workspace_refresh_btn")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Обновить список",
-                                        tint = Color(0xFFFAF9F5)
+                                    ServerStatusPill(
+                                        serverConfig = serverConfig,
+                                        onClick = onOpenServerConfig,
+                                        isOnDark = false
                                     )
-                                }
-                                Surface(
-                                    onClick = onOpenProfile,
-                                    shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("workspace_profile_btn")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(40.dp),
-                                        contentAlignment = Alignment.Center
+                                    IconButton(
+                                        onClick = onRefresh,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("workspace_refresh_btn")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.AccountCircle,
-                                            contentDescription = "Профиль",
-                                            tint = Color(0xFFFAF9F5)
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Обновить список",
+                                            tint = com.example.ui.theme.EmeraldPrimary
                                         )
+                                    }
+                                    Surface(
+                                        onClick = onOpenProfile,
+                                        shape = CircleShape,
+                                        color = com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("workspace_profile_btn")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.size(38.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AccountCircle,
+                                                contentDescription = "Профиль",
+                                                tint = com.example.ui.theme.EmeraldPrimary
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        Text(
-                            text = agentProfile.displayName,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = Color(0xFFFAF9F5)
-                        )
+                            Text(
+                                text = agentProfile.displayName,
+                                style = MaterialTheme.typography.displayLarge,
+                                color = com.example.ui.theme.EmeraldPrimary
+                            )
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            WorkspaceMetricChip(label = "Клиентов", value = clients.size.toString())
-                            WorkspaceMetricChip(label = "Активных ПФП", value = activePlansCount.toString())
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                WorkspaceMetricChip(label = "Клиентов", value = clients.size.toString())
+                                WorkspaceMetricChip(label = "Активных ПФП", value = activePlansCount.toString())
+                            }
                         }
                     }
                 }
-            }
 
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = { Text("Поиск по имени, телефону или email") },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
-                        },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.small,
+                item {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 580.dp)
-                            .testTag("workspace_search_input")
-                    )
+                            .padding(horizontal = 22.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchChange,
+                            placeholder = { Text("Поиск по имени, телефону или email") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
+                            },
+                            singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = com.example.ui.theme.PureCardSurface,
+                                unfocusedContainerColor = com.example.ui.theme.PureCardSurface.copy(alpha = 0.86f),
+                                focusedBorderColor = com.example.ui.theme.EmeraldPrimary,
+                                unfocusedBorderColor = com.example.ui.theme.SubtleHairlineOutline
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp)
+                                .testTag("workspace_search_input")
+                        )
+                    }
                 }
-            }
 
-            items(filteredClients, key = { it.id }) { client ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ClientPlanRowCard(
-                        client = client,
-                        onClick = { onOpenClient(client) },
+                items(filteredClients, key = { it.id }) { client ->
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 580.dp)
-                    )
+                            .padding(horizontal = 22.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ClientPlanRowCard(
+                            client = client,
+                            onClick = { onOpenClient(client) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp)
+                        )
+                    }
                 }
             }
         }
@@ -225,24 +237,24 @@ fun FamilyOfficeWorkspaceScreen(
 @Composable
 private fun WorkspaceMetricChip(label: String, value: String) {
     Surface(
-        shape = MaterialTheme.shapes.small,
-        color = Color.White.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, Color(0x44E5BE6D))
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+        color = com.example.ui.theme.MintSageContainer.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, com.example.ui.theme.EmeraldPrimary.copy(alpha = 0.25f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFD5DFDA)
+                color = com.example.ui.theme.CharcoalOnBackground
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall,
-                color = Color(0xFFE5BE6D)
+                color = com.example.ui.theme.EmeraldPrimary
             )
         }
     }

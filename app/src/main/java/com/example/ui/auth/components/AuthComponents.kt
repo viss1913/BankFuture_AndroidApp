@@ -92,45 +92,32 @@ fun AuthHeroScaffold(
     onBackClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .imePadding()
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            AuthTopHeroHeader(
-                badge = badge,
-                title = title,
-                subtitle = subtitle,
-                serverConfig = serverConfig,
-                onOpenServerConfig = onOpenServerConfig,
-                onBackClick = onBackClick
-            )
-
-            Surface(
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.background,
+    com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 22.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 246.dp)
+                    .widthIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 22.dp),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 560.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        content = content
-                    )
-                }
+                AuthTopHeroHeader(
+                    badge = badge,
+                    title = title,
+                    subtitle = subtitle,
+                    serverConfig = serverConfig,
+                    onOpenServerConfig = onOpenServerConfig,
+                    onBackClick = onBackClick
+                )
+                content()
             }
         }
     }
@@ -145,150 +132,88 @@ fun AuthTopHeroHeader(
     onOpenServerConfig: () -> Unit,
     onBackClick: (() -> Unit)? = null
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(276.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_auth_hero_1795246803018),
-            contentDescription = title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xC2071A14),
-                            Color(0xD90A281F),
-                            Color(0xFA09221A)
-                        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onBackClick != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onBackClick,
+                        shape = CircleShape,
+                        color = com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("nav_back_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back),
+                                tint = com.example.ui.theme.EmeraldPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = com.example.ui.theme.BrassSecondary
                     )
-                )
-        )
-        // Subtle Private Wealth concentric architectural lines
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val goldLine = Color(0x28E5BE6D)
-            val center = Offset(size.width * 0.92f, size.height * 0.18f)
-            drawCircle(
-                color = goldLine,
-                radius = size.minDimension * 0.45f,
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
-            )
-            drawCircle(
-                color = goldLine.copy(alpha = 0.12f),
-                radius = size.minDimension * 0.72f,
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(com.example.ui.theme.BrassSecondary)
+                    )
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = com.example.ui.theme.BrassSecondary
+                    )
+                }
+            }
+
+            ServerStatusPill(
+                serverConfig = serverConfig,
+                onClick = onOpenServerConfig,
+                isOnDark = false
             )
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 42.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onBackClick != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            onClick = onBackClick,
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, Color(0x33E5BE6D)),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("nav_back_button")
-                        ) {
-                            Box(
-                                modifier = Modifier.size(40.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.action_back),
-                                    tint = Color(0xFFFAF9F5)
-                                )
-                            }
-                        }
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFE5BE6D)
-                        )
-                    }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
-                            contentDescription = stringResource(R.string.app_name),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                        )
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFE5BE6D)
-                        )
-                    }
-                }
-
-                ServerStatusPill(
-                    serverConfig = serverConfig,
-                    onClick = onOpenServerConfig
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(2.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFFE5BE6D), Color(0x00E5BE6D))
-                            )
-                        )
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color(0xFFFAF9F5),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFD5DFDA),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displayLarge,
+                color = com.example.ui.theme.EmeraldPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = com.example.ui.theme.CharcoalOnBackground.copy(alpha = 0.84f),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -297,7 +222,8 @@ fun AuthTopHeroHeader(
 fun ServerStatusPill(
     serverConfig: ServerConfigUiState,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOnDark: Boolean = false
 ) {
     val isConnected = serverConfig.isConfigured
     val pillText = if (isConnected) {
@@ -306,40 +232,57 @@ fun ServerStatusPill(
         stringResource(R.string.server_status_not_configured)
     }
 
+    val containerColor = when {
+        !isOnDark && isConnected -> com.example.ui.theme.MintSageContainer.copy(alpha = 0.72f)
+        !isOnDark -> com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f)
+        isConnected -> Color(0x336ED9B6)
+        else -> Color(0x28FFFFFF)
+    }
+    val borderColor = when {
+        !isOnDark && isConnected -> com.example.ui.theme.EmeraldPrimary.copy(alpha = 0.3f)
+        !isOnDark -> com.example.ui.theme.SubtleHairlineOutline
+        isConnected -> Color(0x886ED9B6)
+        else -> Color(0x66E5BE6D)
+    }
+    val textColor = if (isOnDark) Color(0xFFFAF9F5) else com.example.ui.theme.EmeraldPrimary
+    val iconColor = when {
+        !isOnDark && isConnected -> com.example.ui.theme.EmeraldPrimary
+        !isOnDark -> com.example.ui.theme.BrassSecondary
+        isConnected -> Color(0xFF9DF0D4)
+        else -> Color(0xFFF6D58E)
+    }
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
-        color = if (isConnected) Color(0x336ED9B6) else Color(0x28FFFFFF),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isConnected) Color(0x886ED9B6) else Color(0x66E5BE6D)
-        ),
+        color = containerColor,
+        border = BorderStroke(width = 1.dp, color = borderColor),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag("server_config_pill")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = if (isConnected) Icons.Default.CloudDone else Icons.Default.CloudQueue,
                 contentDescription = null,
-                tint = if (isConnected) Color(0xFF9DF0D4) else Color(0xFFF6D58E),
-                modifier = Modifier.size(15.dp)
+                tint = iconColor,
+                modifier = Modifier.size(14.dp)
             )
             Text(
                 text = pillText,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFFFAF9F5),
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Icon(
                 imageVector = Icons.Default.Settings,
                 contentDescription = stringResource(R.string.server_config_title),
-                tint = Color(0xFFD5DFDA),
+                tint = if (isOnDark) Color(0xFFD5DFDA) else com.example.ui.theme.MutedSageOnSurfaceVariant,
                 modifier = Modifier.size(13.dp)
             )
         }

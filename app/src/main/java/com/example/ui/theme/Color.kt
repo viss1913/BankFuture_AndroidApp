@@ -2,31 +2,33 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Executive Private Wealth Palette — Light
-val EmeraldPrimary = Color(0xFF0E3B2E)
-val IvoryOnPrimary = Color(0xFFFAF9F5)
-val MintSageContainer = Color(0xFFD4EAE0)
-val DeepPineOnContainer = Color(0xFF07241B)
+// Editorial Private Wealth Palette — Warm Ivory & Deep Forest Ink
+val EmeraldPrimary = Color(0xFF0D3426)
+val IvoryOnPrimary = Color(0xFFFAF8F3)
+val MintSageContainer = Color(0xFFDCE6DD)
+val DeepPineOnContainer = Color(0xFF0D3426)
 
-val BrassSecondary = Color(0xFFA77C28)
+val BrassSecondary = Color(0xFFA6813A)
 val WhiteOnSecondary = Color(0xFFFFFFFF)
-val ParchmentGoldContainer = Color(0xFFF5E8CE)
-val BronzeOnContainer = Color(0xFF382605)
+val ParchmentGoldContainer = Color(0xFFF3E9D2)
+val BronzeOnContainer = Color(0xFF3E2B08)
 
-val SlateTealTertiary = Color(0xFF2D5D5C)
+val SlateTealTertiary = Color(0xFF2B5956)
 val WhiteOnTertiary = Color(0xFFFFFFFF)
-val MistTealContainer = Color(0xFFCDE5E4)
-val DeepTealOnContainer = Color(0xFF0A2928)
+val MistTealContainer = Color(0xFFD6E7E5)
+val DeepTealOnContainer = Color(0xFF0B2A28)
 
-val AlabasterBackground = Color(0xFFF7F6F2)
-val CharcoalOnBackground = Color(0xFF151C19)
-val PureCardSurface = Color(0xFFFFFFFF)
-val WarmStoneSurfaceVariant = Color(0xFFEAE8E1)
-val MutedSageOnSurfaceVariant = Color(0xFF4F5A54)
-val StoneOutline = Color(0xFFC7C4BA)
-val SubtleHairlineOutline = Color(0xFFE2DFD7)
+val AlabasterBackground = Color(0xFFF7F5EE)
+val WarmCreamTop = Color(0xFFFAF8F2)
+val WarmCreamBottom = Color(0xFFEEEBE1)
+val CharcoalOnBackground = Color(0xFF1A221E)
+val PureCardSurface = Color(0xFFFFFEFA)
+val WarmStoneSurfaceVariant = Color(0xFFECEAE1)
+val MutedSageOnSurfaceVariant = Color(0xFF5D6660)
+val StoneOutline = Color(0xFFD4D0C5)
+val SubtleHairlineOutline = Color(0xFFE4E1D6)
 
-// Executive Private Wealth Palette — Dark
+// Harmonized Dark Palette (optional explicit override)
 val JadePrimaryDark = Color(0xFF6ED9B6)
 val ObsidianOnPrimaryDark = Color(0xFF03261C)
 val ForestContainerDark = Color(0xFF134839)
@@ -51,7 +53,7 @@ val ForestOutlineDark = Color(0xFF3A4E47)
 val HairlineOutlineDark = Color(0xFF243731)
 
 // Semantic feedback colors
-val SuccessGreenLight = Color(0xFF166534)
-val SuccessGreenContainerLight = Color(0xFFDCFCE7)
+val SuccessGreenLight = Color(0xFF1C5F42)
+val SuccessGreenContainerLight = Color(0xFFDCECE2)
 val SuccessGreenDark = Color(0xFF86EFAC)
 val SuccessGreenContainerDark = Color(0xFF14532D)

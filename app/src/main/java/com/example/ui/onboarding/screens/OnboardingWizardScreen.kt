@@ -5,12 +5,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,9 +49,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.FirstRunResponse
 import com.example.ui.auth.ServerConfigUiState
@@ -64,6 +65,15 @@ import com.example.ui.onboarding.components.AthenaAdvisorCard
 import com.example.ui.onboarding.components.AthenaScripts
 import com.example.ui.onboarding.goals.GoalFlowSubStep
 import com.example.ui.onboarding.goals.LifeProtectionAdvisor
+import com.example.ui.theme.AlabasterBackground
+import com.example.ui.theme.BrassSecondary
+import com.example.ui.theme.EditorialBotanicalCanvas
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.IvoryOnPrimary
+import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.SubtleHairlineOutline
+import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -115,14 +125,6 @@ fun OnboardingWizardScreen(
         }
     }
 
-    val step1Subtitle = when {
-        !state.isVoluntaryLaunch && state.knowledgeStatus?.hasName == true && state.knowledgeStatus.hasGender ->
-            "Уточним возраст и дату рождения"
-        !state.isVoluntaryLaunch && state.knowledgeStatus?.hasName == true ->
-            "Пол и возраст"
-        else -> "Имя, пол и возраст"
-    }
-
     val partnerGenitive = when (state.gender) {
         "male" -> "супруги"
         "female" -> "супруга"
@@ -130,7 +132,7 @@ fun OnboardingWizardScreen(
     }
 
     val stepMetadata = when (state.step) {
-        1 -> "АНКЕТА • 1 ИЗ 6" to ("Знакомство" to step1Subtitle)
+        1 -> "АНКЕТА • 1 ИЗ 6" to ("Знакомство" to "Имя, пол и возраст")
         2 -> "АНКЕТА • 2 ИЗ 6" to ("Семья и дети" to "Семейное положение и состав семьи")
         3 -> "АНКЕТА • 3 ИЗ 6" to (
             "Доходы семьи" to if (state.hasSpouse) {
@@ -141,19 +143,19 @@ fun OnboardingWizardScreen(
         )
         4 -> "АНКЕТА • 4 ИЗ 6" to ("Расходы семьи" to "Категории трат • можно пропустить")
         5 -> "АНКЕТА • 5 ИЗ 6" to ("Кредиты" to "Текущие обязательства • можно пропустить")
-        6 -> "АНКЕТА • 6 ИЗ 6" to ("Недвижимость" to "Квартиры, дома и земельные участки • можно пропустить")
+        6 -> "АНКЕТА • 6 ИЗ 6" to ("Недвижимость" to "Квартиры, дома и земельные участки")
         7 -> {
             val subSubtitle = when (state.goalFlowSubStep) {
-                GoalFlowSubStep.AI_SUGGESTIONS -> "Умный подбор целей по вашей анкете"
-                GoalFlowSubStep.CATALOG -> "Выбор дополнительных целей из каталога"
-                GoalFlowSubStep.EDIT_GOAL -> "Настройка параметров выбранной цели"
-                GoalFlowSubStep.SUMMARY -> "Приоритизация и проверка списка целей"
+                GoalFlowSubStep.AI_SUGGESTIONS -> "Умный подбор целей"
+                GoalFlowSubStep.CATALOG -> "Выбор дополнительных целей"
+                GoalFlowSubStep.EDIT_GOAL -> "Параметры выбранной цели"
+                GoalFlowSubStep.SUMMARY -> "Приоритизация и проверка целей"
             }
             "ЦЕЛИ СЕМЬИ" to ("Финансовые цели" to subSubtitle)
         }
-        8 -> "КАПИТАЛ СЕМЬИ" to ("Денежный капитал" to "Кэш, вклады, накопительные счета и инвестиции • можно пропустить")
-        9 -> "ФИНРЕЗЕРВ" to ("Финансовый резерв" to "Ликвидная подушка безопасности по вашему капиталу")
-        10 -> "ЗАЩИТА СЕМЬИ" to ("Защита жизни и здоровья" to "Страховой лимит от профицита семьи • можно пропустить")
+        8 -> "КАПИТАЛ СЕМЬИ" to ("Денежный капитал" to "Кэш, вклады и инвестиции")
+        9 -> "ФИНРЕЗЕРВ" to ("Финансовый резерв" to "Ликвидная подушка безопасности")
+        10 -> "ЗАЩИТА СЕМЬИ" to ("Защита жизни" to "Страховой лимит от профицита семьи")
         else -> "РАСЧЁТ ПФП" to ("Риск-профиль" to "Комфортная стратегия инвестирования")
     }
 
@@ -168,222 +170,239 @@ fun OnboardingWizardScreen(
     )
 
     val canSkipCurrentStep = state.step in setOf(4, 5, 6, 8, 9, 10)
-    val athenaMessage = AthenaScripts.messageForStep(state)
+    val knowsName = !state.isVoluntaryLaunch && state.knowledgeStatus?.hasName == true
+    val step1Headline = if (knowsName && state.firstName.isNotBlank()) {
+        "Здравствуйте,\n${state.firstName.trim()}!"
+    } else {
+        "Здравствуйте!\nЯ Афина,"
+    }
+    val step1Lead = if (knowsName && state.firstName.isNotBlank()) {
+        "Я Афина, ваш персональный финансовый советник Family Office."
+    } else {
+        "ваш персональный финансовый советник Family Office."
+    }
+    val athenaBody = AthenaScripts.conciseBodyForStep(state)
 
-    Scaffold(
+    EditorialBotanicalCanvas(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 4.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        showLeaf = state.step == 1
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                Surface(
+                    color = AlabasterBackground.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, SubtleHairlineOutline.copy(alpha = 0.7f))
                 ) {
-                    if (state.step > 1 || state.isVoluntaryLaunch) {
-                        OutlinedButton(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (state.step > 1 || state.isVoluntaryLaunch) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (state.step > 1) onPrevStep() else onCancelVoluntary()
+                                },
+                                enabled = !state.isSubmitting,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .height(52.dp)
+                                    .testTag("onboarding_prev_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Назад",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (state.step > 1) "Назад" else "Отмена")
+                            }
+                        }
+
+                        if (canSkipCurrentStep) {
+                            TextButton(
+                                onClick = onSkipStep,
+                                enabled = !state.isSubmitting,
+                                modifier = Modifier
+                                    .height(52.dp)
+                                    .testTag("onboarding_skip_btn")
+                            ) {
+                                Text("Пропустить")
+                            }
+                        }
+
+                        Button(
                             onClick = {
-                                if (state.step > 1) onPrevStep() else onCancelVoluntary()
+                                if (state.step < state.totalSteps) onNextStep() else onSubmitFirstRun()
                             },
                             enabled = !state.isSubmitting,
-                            shape = MaterialTheme.shapes.small,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = IvoryOnPrimary
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = 4.dp,
+                                pressedElevation = 1.dp
+                            ),
                             modifier = Modifier
-                                .height(50.dp)
-                                .testTag("onboarding_prev_btn")
+                                .weight(1f)
+                                .height(54.dp)
+                                .testTag("onboarding_next_or_submit_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Назад",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (state.step > 1) "Назад" else "Отмена")
-                        }
-                    }
-
-                    if (canSkipCurrentStep) {
-                        TextButton(
-                            onClick = onSkipStep,
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier
-                                .height(50.dp)
-                                .testTag("onboarding_skip_btn")
-                        ) {
-                            Text("Пропустить")
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            if (state.step < state.totalSteps) onNextStep() else onSubmitFirstRun()
-                        },
-                        enabled = !state.isSubmitting,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("onboarding_next_or_submit_btn")
-                    ) {
-                        if (state.isSubmitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else if (state.step < state.totalSteps) {
-                            val nextLabel = when {
-                                state.step == 6 -> "К целям"
-                                state.step == 7 -> when (state.goalFlowSubStep) {
-                                    GoalFlowSubStep.AI_SUGGESTIONS -> if (state.goals.isNotEmpty()) "К списку (${state.goals.size})" else "Каталог"
-                                    GoalFlowSubStep.CATALOG -> "К списку (${state.goals.size})"
-                                    GoalFlowSubStep.EDIT_GOAL -> "Сохранить цель"
-                                    GoalFlowSubStep.SUMMARY -> if (state.hasCapitalPreserveGoal) "К финрезерву" else "К капиталу"
-                                }
-                                state.step == 8 -> "К финрезерву"
-                                state.step == 9 -> {
-                                    if (LifeProtectionAdvisor.calculateRecommendation(state).isEligible) {
-                                        "К защите жизни"
-                                    } else {
-                                        "К риск-профилю"
+                            if (state.isSubmitting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = IvoryOnPrimary
+                                )
+                            } else if (state.step < state.totalSteps) {
+                                val nextLabel = when {
+                                    state.step == 6 -> "К целям"
+                                    state.step == 7 -> when (state.goalFlowSubStep) {
+                                        GoalFlowSubStep.AI_SUGGESTIONS -> if (state.goals.isNotEmpty()) "К списку (${state.goals.size})" else "Каталог"
+                                        GoalFlowSubStep.CATALOG -> "К списку (${state.goals.size})"
+                                        GoalFlowSubStep.EDIT_GOAL -> "Сохранить цель"
+                                        GoalFlowSubStep.SUMMARY -> if (state.hasCapitalPreserveGoal) "К финрезерву" else "К капиталу"
                                     }
+                                    state.step == 8 -> "К финрезерву"
+                                    state.step == 9 -> {
+                                        if (LifeProtectionAdvisor.calculateRecommendation(state).isEligible) {
+                                            "К защите жизни"
+                                        } else {
+                                            "К риск-профилю"
+                                        }
+                                    }
+                                    state.step == 10 -> "К риск-профилю"
+                                    else -> "Далее"
                                 }
-                                state.step == 10 -> "К риск-профилю"
-                                else -> "Далее"
+                                Text(
+                                    text = nextLabel,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Рассчитать ПФП",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
                             }
-                            Text(
-                                text = nextLabel,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Рассчитать ПФП",
-                                style = MaterialTheme.typography.labelLarge
-                            )
                         }
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-        ) {
-            // Emerald Executive Top Header
-            Box(
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFF0A3025), Color(0xFF0E3B2E))
-                        )
-                    )
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 580.dp)
+                        .padding(top = 6.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Slim compact top utility strip (no dark block, zero wasted space)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "FAMILY OFFICE • ${stepMetadata.first}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFE5BE6D)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, SubtleHairlineOutline)
+                        ) {
+                            Text(
+                                text = stepMetadata.first,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             ServerStatusPill(
                                 serverConfig = serverConfig,
-                                onClick = onOpenServerConfig
+                                onClick = onOpenServerConfig,
+                                isOnDark = false
                             )
                             Surface(
                                 onClick = onOpenProfile,
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.14f),
+                                color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, SubtleHairlineOutline),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("onboarding_open_profile_btn")
                             ) {
                                 Box(
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(36.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.AccountCircle,
                                         contentDescription = "Профиль кабинета",
-                                        tint = Color(0xFFFAF9F5)
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stepMetadata.second.first,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = Color(0xFFFAF9F5)
-                        )
-                        Text(
-                            text = stepMetadata.second.second,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFD5DFDA)
-                        )
-                    }
-
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(3.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = Color(0xFFE5BE6D),
-                        trackColor = Color.White.copy(alpha = 0.18f)
+                        color = EmeraldPrimary,
+                        trackColor = SubtleHairlineOutline
                     )
-                }
-            }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 580.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+                    // Athena message positioned cleanly at the top (no portrait avatar, custom leaf seal & thinking loader)
+                    val externalThinkingLabel = when {
+                        state.isSubmitting -> "Афина рассчитывает финансовый план"
+                        state.isLoadingQuestionnaire -> "Афина загружает риск-анкету"
+                        else -> null
+                    }
                     AthenaAdvisorCard(
                         step = state.step,
-                        message = athenaMessage
+                        message = athenaBody,
+                        displayHeadline = if (state.step == 1) step1Headline else stepMetadata.second.first,
+                        displayLead = if (state.step == 1) step1Lead else null,
+                        isIntroStep = state.step == 1,
+                        isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
+                        thinkingLabel = externalThinkingLabel
                     )
 
                     InlineFeedbackBanner(message = state.errorMessage)
@@ -467,59 +486,18 @@ fun FirstRunResultScreen(
         ?: calc?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits
         ?: 0.0
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
+    EditorialBotanicalCanvas(
+        modifier = Modifier.fillMaxSize(),
+        showLeaf = false
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF0A3025), Color(0xFF0E3B2E))
-                    )
-                )
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 22.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = Color(0xFF9DF0D4),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "ПЕРСОНАЛЬНЫЙ ФИНАНСОВЫЙ ПЛАН ГОТОВ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFE5BE6D)
-                    )
-                }
-                Text(
-                    text = clientName,
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color(0xFFFAF9F5)
-                )
-                Text(
-                    text = "Карточка клиента #${result.clientId ?: "—"} сохранена на платформе Family Office.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFD5DFDA)
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            contentAlignment = Alignment.TopCenter
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
@@ -527,13 +505,43 @@ fun FirstRunResultScreen(
                     .widthIn(max = 580.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = EmeraldPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "ПЕРСОНАЛЬНЫЙ ФИНАНСОВЫЙ ПЛАН ГОТОВ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BrassSecondary
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = clientName,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = EmeraldPrimary
+                    )
+                    Text(
+                        text = "Карточка клиента #${result.clientId ?: "—"} сохранена на платформе Family Office.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedSageOnSurfaceVariant
+                    )
+                }
+
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = EmeraldPrimary,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
@@ -544,10 +552,10 @@ fun FirstRunResultScreen(
                         Text(
                             text = OnboardingFormatters.formatRub(totalCapital),
                             style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = IvoryOnPrimary
                         )
                         if (totalBenefit > 0.0) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f))
+                            HorizontalDivider(color = IvoryOnPrimary.copy(alpha = 0.2f))
                             Text(
                                 text = "Налоговые вычеты и господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}",
                                 style = MaterialTheme.typography.titleSmall,
@@ -560,9 +568,8 @@ fun FirstRunResultScreen(
                 calc?.goals.orEmpty().forEachIndexed { idx, goal ->
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = PureCardSurface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, SubtleHairlineOutline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -582,7 +589,7 @@ fun FirstRunResultScreen(
                                 )
                                 goal.summary?.status?.let { status ->
                                     Surface(
-                                        shape = MaterialTheme.shapes.small,
+                                        shape = RoundedCornerShape(999.dp),
                                         color = if (status.equals("OK", ignoreCase = true)) {
                                             MaterialTheme.colorScheme.primaryContainer
                                         } else {
@@ -597,7 +604,7 @@ fun FirstRunResultScreen(
                                             } else {
                                                 MaterialTheme.colorScheme.onSecondaryContainer
                                             },
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -630,15 +637,19 @@ fun FirstRunResultScreen(
 
                 Button(
                     onClick = onContinueToWorkspace,
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldPrimary,
+                        contentColor = IvoryOnPrimary
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(54.dp)
                         .testTag("first_run_continue_btn")
                 ) {
                     Text(
                         text = "Перейти в кабинет Family Office",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
             }

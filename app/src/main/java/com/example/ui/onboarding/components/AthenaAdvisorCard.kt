@@ -1,16 +1,22 @@
 package com.example.ui.onboarding.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,19 +43,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.goals.FinancialReserveAdvisor
 import com.example.ui.onboarding.goals.LifeProtectionAdvisor
 import com.example.ui.onboarding.goals.SmartGoalAdvisorEngine
+import com.example.ui.theme.BrassSecondary
+import com.example.ui.theme.CharcoalOnBackground
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.theme.ParchmentGoldContainer
+import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.WarmStoneSurfaceVariant
 import kotlinx.coroutines.delay
 
 object AthenaScripts {
@@ -131,208 +149,347 @@ object AthenaScripts {
             }
         }
     }
+
+    /**
+     * Strips redundant greeting prefix on Step 1 when shown right below the editorial serif headline.
+     */
+    fun conciseBodyForStep(state: OnboardingFormState): String {
+        val raw = messageForStep(state)
+        if (state.step != 1) return raw
+        val splitIndex = raw.indexOf("Family Office.")
+        return if (splitIndex >= 0) {
+            raw.substring(splitIndex + "Family Office.".length).trim().ifBlank { raw }
+        } else {
+            raw
+        }
+    }
 }
 
+/**
+ * Editorial avatar-free advisor header block placed directly at the top of the canvas.
+ * Includes the custom brass-leaf AI seal, Step 1 right-edge leaf clearance, and an animated
+ * "AI is thinking" loader during step analysis and async requests.
+ */
 @Composable
 fun AthenaAdvisorCard(
     step: Int,
     message: String,
+    displayHeadline: String = "",
+    displayLead: String? = null,
+    isIntroStep: Boolean = false,
+    isExternalThinking: Boolean = false,
+    thinkingLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
-    var isThinking by remember(step, message) { mutableStateOf(true) }
+    var isTransitionThinking by remember(step) { mutableStateOf(true) }
     var visibleChars by remember(step, message) { mutableIntStateOf(0) }
 
-    LaunchedEffect(step, message) {
-        isThinking = true
-        visibleChars = 0
-        delay(280L)
-        isThinking = false
-        while (visibleChars < message.length) {
-            visibleChars = (visibleChars + 2).coerceAtMost(message.length)
-            delay(16L)
+    LaunchedEffect(step) {
+        isTransitionThinking = true
+        delay(520L)
+        isTransitionThinking = false
+    }
+
+    val isThinking = isExternalThinking || isTransitionThinking
+
+    LaunchedEffect(step, message, isThinking) {
+        if (isThinking) {
+            visibleChars = 0
+        } else {
+            while (visibleChars < message.length) {
+                visibleChars = (visibleChars + 4).coerceAtMost(message.length)
+                delay(10L)
+            }
         }
     }
 
-    val isTyping = isThinking || visibleChars < message.length
+    val isTyping = !isThinking && visibleChars < message.length
     val displayedText = remember(message, visibleChars) {
         message.take(visibleChars)
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "athena_typing")
-    val cursorAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.15f,
+    val rightClearance = if (isIntroStep) 104.dp else 0.dp
+    val headlineStyle = if (isIntroStep) {
+        MaterialTheme.typography.displayLarge.copy(
+            fontSize = if (displayHeadline.length > 22) 28.sp else 31.sp,
+            lineHeight = if (displayHeadline.length > 22) 33.sp else 36.sp
+        )
+    } else {
+        MaterialTheme.typography.displaySmall
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(end = rightClearance)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                isTransitionThinking = false
+                visibleChars = message.length
+            }
+            .testTag("athena_advisor_card"),
+        verticalArrangement = Arrangement.spacedBy(if (isIntroStep) 8.dp else 6.dp)
+    ) {
+        if (displayHeadline.isNotBlank()) {
+            Text(
+                text = displayHeadline,
+                style = headlineStyle,
+                color = EmeraldPrimary
+            )
+        }
+
+        if (!displayLead.isNullOrBlank()) {
+            Text(
+                text = displayLead,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 17.sp,
+                    lineHeight = 23.sp
+                ),
+                color = CharcoalOnBackground,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AthenaLeafSeal(size = 24.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = "АФИНА",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    ),
+                    color = EmeraldPrimary
+                )
+                Text(
+                    text = "•",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BrassSecondary
+                )
+                Text(
+                    text = if (isThinking) "ДУМАЕТ" else "AI-СОВЕТНИК",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isThinking) BrassSecondary else MutedSageOnSurfaceVariant
+                )
+            }
+            if (isTyping || isThinking) {
+                TypingDots()
+            }
+        }
+
+        AnimatedContent(
+            targetState = isThinking,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+            },
+            label = "athena_thinking_transition"
+        ) { thinking ->
+            if (thinking) {
+                AthenaThinkingLoader(
+                    label = thinkingLabel ?: defaultThinkingPhraseForStep(step)
+                )
+            } else {
+                Text(
+                    text = if (isTyping) "$displayedText▍" else displayedText,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 22.sp
+                    ),
+                    color = CharcoalOnBackground.copy(alpha = 0.88f)
+                )
+            }
+        }
+    }
+}
+
+private fun defaultThinkingPhraseForStep(step: Int): String = when (step) {
+    1 -> "Афина готовит персональный старт"
+    7 -> "Афина подбирает финансовые цели"
+    9 -> "Афина рассчитывает ликвидный резерв"
+    10 -> "Афина оценивает защиту капитала"
+    11 -> "Афина настраивает риск-профиль"
+    else -> "Афина анализирует ответ"
+}
+
+@Composable
+fun AthenaLeafSeal(
+    size: Dp = 24.dp,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = ParchmentGoldContainer,
+        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
+        modifier = modifier.size(size)
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_athena_leaf_mark),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .graphicsLayer {
+                    scaleX = 1.42f
+                    scaleY = 1.42f
+                }
+        )
+    }
+}
+
+@Composable
+fun AthenaThinkingLoader(
+    label: String = "Афина думает",
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "athena_ai_thinking")
+    val orbitAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "athena_cursor_alpha"
+        label = "orbit_angle"
     )
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.24f,
+    val sealBreath by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.05f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "athena_avatar_pulse"
+        label = "seal_breath"
+    )
+    val shimmerProgress by infiniteTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_progress"
     )
 
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = Color(0xFF0E3B2E),
-        border = BorderStroke(1.dp, Color(0xFFE5BE6D).copy(alpha = 0.55f)),
-        shadowElevation = 4.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable {
-                isThinking = false
-                visibleChars = message.length
-            }
-            .testTag("athena_advisor_card")
+        shape = RoundedCornerShape(18.dp),
+        color = PureCardSurface.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.30f)),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF0A3025),
-                            Color(0xFF134838)
-                        )
-                    )
-                )
-                .padding(16.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Top
+            Box(
+                modifier = Modifier.size(38.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // Athena Avatar with gold rim & live online/typing indicator
-                Box(
-                    modifier = Modifier.size(60.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .border(2.dp, Color(0xFFE5BE6D), CircleShape)
-                            .padding(2.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_athena_avatar),
-                            contentDescription = "Афина — ваш финансовый советник",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(14.dp)
-                            .graphicsLayer {
-                                val s = if (isTyping) pulseScale else 1f
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .clip(CircleShape)
-                            .background(Color(0xFF0E3B2E))
-                            .padding(2.dp)
-                            .clip(CircleShape)
-                            .background(if (isTyping) Color(0xFFE5BE6D) else Color(0xFF56DBA7))
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokePx = 2.dp.toPx()
+                    drawArc(
+                        color = BrassSecondary.copy(alpha = 0.22f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokePx)
+                    )
+                    drawArc(
+                        color = BrassSecondary,
+                        startAngle = orbitAngle,
+                        sweepAngle = 115f,
+                        useCenter = false,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = EmeraldPrimary.copy(alpha = 0.72f),
+                        startAngle = orbitAngle + 180f,
+                        sweepAngle = 65f,
+                        useCenter = false,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
                 }
+                AthenaLeafSeal(
+                    size = 24.dp,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = sealBreath
+                        scaleY = sealBreath
+                    }
+                )
+            }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "Афина",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFFAF9F5)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color(0xFFE5BE6D).copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, Color(0xFFE5BE6D).copy(alpha = 0.45f))
-                            ) {
-                                Text(
-                                    text = "Советник FO",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFF6D58E),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        if (isTyping) {
-                            TypingIndicatorPill()
-                        }
-                    }
-
-                    if (isThinking) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "Афина формулирует вопрос",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFD5DFDA)
-                            )
-                            TypingDots()
-                        }
-                    } else {
-                        Text(
-                            text = if (isTyping) "$displayedText▍" else displayedText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFF3F6F4),
-                            modifier = Modifier.graphicsLayer {
-                                // Smooth steady text rendering
-                                alpha = 1f
-                            }
-                        )
-                        if (isTyping) {
-                            Text(
-                                text = "Нажмите, чтобы показать сразу",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFE5BE6D).copy(alpha = 0.6f + 0.3f * cursorAlpha)
-                            )
-                        }
-                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = EmeraldPrimary
+                    )
+                    TypingDots()
                 }
+
+                ShimmerEditorialLine(
+                    progress = shimmerProgress,
+                    widthFraction = 0.94f
+                )
+                ShimmerEditorialLine(
+                    progress = shimmerProgress,
+                    widthFraction = 0.64f
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TypingIndicatorPill() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+private fun ShimmerEditorialLine(
+    progress: Float,
+    widthFraction: Float
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(widthFraction)
+            .height(6.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(WarmStoneSurfaceVariant.copy(alpha = 0.72f))
     ) {
-        Text(
-            text = "печатает",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF9DF0D4)
-        )
-        TypingDots()
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val bandWidth = size.width * 0.45f
+            val startX = (size.width + bandWidth) * progress - bandWidth
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        WarmStoneSurfaceVariant.copy(alpha = 0.0f),
+                        ParchmentGoldContainer.copy(alpha = 0.95f),
+                        BrassSecondary.copy(alpha = 0.25f),
+                        WarmStoneSurfaceVariant.copy(alpha = 0.0f)
+                    ),
+                    startX = startX,
+                    endX = startX + bandWidth
+                ),
+                topLeft = Offset.Zero,
+                size = size
+            )
+        }
     }
 }
 
@@ -346,11 +503,11 @@ private fun TypingDots() {
         for (i in 0 until 3) {
             val offset by transition.animateFloat(
                 initialValue = 0f,
-                targetValue = -3.5f,
+                targetValue = -2.5f,
                 animationSpec = infiniteRepeatable(
                     animation = tween(
-                        durationMillis = 420,
-                        delayMillis = i * 110,
+                        durationMillis = 400,
+                        delayMillis = i * 100,
                         easing = FastOutSlowInEasing
                     ),
                     repeatMode = RepeatMode.Reverse
@@ -360,10 +517,10 @@ private fun TypingDots() {
             Spacer(modifier = Modifier.width(0.5.dp))
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(4.dp)
                     .graphicsLayer { translationY = offset }
                     .clip(CircleShape)
-                    .background(Color(0xFF9DF0D4))
+                    .background(BrassSecondary)
             )
         }
     }

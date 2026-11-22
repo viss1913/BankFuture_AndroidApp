@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -92,7 +93,16 @@ object AuthRoutes {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
         setContent {
             PfpAgentTheme {
                 PfpAgentApp()
@@ -480,137 +490,130 @@ private fun WorkspaceCheckScreen(
     onOpenProfile: () -> Unit,
     onOpenServerConfig: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0A3025),
-                        Color(0xFF103F31),
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(24.dp)
-    ) {
-        Row(
+    com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(24.dp)
         ) {
-            ServerStatusPill(
-                serverConfig = serverConfig,
-                onClick = onOpenServerConfig
-            )
-            IconButton(
-                onClick = onOpenProfile,
+            Row(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("workspace_check_profile_btn")
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "Профиль кабинета",
-                    tint = Color(0xFFFAF9F5)
+                ServerStatusPill(
+                    serverConfig = serverConfig,
+                    onClick = onOpenServerConfig,
+                    isOnDark = false
                 )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp)
-                .align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
-                contentDescription = stringResource(R.string.app_name),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(20.dp))
-            )
-
-            Text(
-                text = if (workspaceState is WorkspaceLoadState.Error) {
-                    "Не удалось проверить планы"
-                } else {
-                    "Проверяем наличие ПФП"
-                },
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color(0xFFFAF9F5),
-                textAlign = TextAlign.Center
-            )
-
-            if (workspaceState is WorkspaceLoadState.Error) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                IconButton(
+                    onClick = onOpenProfile,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("workspace_check_profile_btn")
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        InlineFeedbackBanner(message = workspaceState.message)
-
-                        Button(
-                            onClick = onRetry,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("workspace_check_retry_btn")
-                        ) {
-                            Text(stringResource(R.string.action_retry))
-                        }
-
-                        OutlinedButton(
-                            onClick = onEnterOnboarding,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("workspace_check_onboarding_btn")
-                        ) {
-                            Text("Перейти к анкете нового клиента")
-                        }
-
-                        TextButton(
-                            onClick = onOpenProfile,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .testTag("workspace_check_open_profile_btn")
-                        ) {
-                            Text("Открыть профиль кабинета")
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Default.AccountCircle,
+                        contentDescription = "Профиль кабинета",
+                        tint = com.example.ui.theme.EmeraldPrimary
+                    )
                 }
-            } else {
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                )
+
                 Text(
-                    text = "Ищем действующие финансовые планы клиентов. Если планов ещё нет — сразу откроем анкету онбординга.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFD5DFDA),
+                    text = if (workspaceState is WorkspaceLoadState.Error) {
+                        "Не удалось проверить планы"
+                    } else {
+                        "Проверяем наличие ПФП"
+                    },
+                    style = MaterialTheme.typography.displaySmall,
+                    color = com.example.ui.theme.EmeraldPrimary,
                     textAlign = TextAlign.Center
                 )
-                CircularProgressIndicator(
-                    color = Color(0xFFE5BE6D),
-                    strokeWidth = 3.dp,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("workspace_check_loading")
-                )
+
+                if (workspaceState is WorkspaceLoadState.Error) {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = com.example.ui.theme.PureCardSurface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            InlineFeedbackBanner(message = workspaceState.message)
+
+                            Button(
+                                onClick = onRetry,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("workspace_check_retry_btn")
+                            ) {
+                                Text(stringResource(R.string.action_retry))
+                            }
+
+                            OutlinedButton(
+                                onClick = onEnterOnboarding,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("workspace_check_onboarding_btn")
+                            ) {
+                                Text("Перейти к анкете нового клиента")
+                            }
+
+                            TextButton(
+                                onClick = onOpenProfile,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("workspace_check_open_profile_btn")
+                            ) {
+                                Text("Открыть профиль кабинета")
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Ищем действующие финансовые планы клиентов. Если планов ещё нет — сразу откроем анкету онбординга.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = com.example.ui.theme.MutedSageOnSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    CircularProgressIndicator(
+                        color = com.example.ui.theme.EmeraldPrimary,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("workspace_check_loading")
+                    )
+                }
             }
         }
     }
@@ -624,114 +627,106 @@ private fun SessionBootstrapScreen(
     onProceedToLogin: () -> Unit,
     onContinueWithoutAuth: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0A3025),
-                        Color(0xFF103F31),
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
+    com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
-                contentDescription = stringResource(R.string.app_name),
-                contentScale = ContentScale.Crop,
+            Column(
                 modifier = Modifier
-                    .size(84.dp)
-                    .clip(RoundedCornerShape(22.dp))
-            )
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(80.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                )
 
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
-                color = Color(0xFFFAF9F5),
-                textAlign = TextAlign.Center
-            )
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = com.example.ui.theme.EmeraldPrimary,
+                    textAlign = TextAlign.Center
+                )
 
-            if (sessionState is SessionState.BootstrapError) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                if (sessionState is SessionState.BootstrapError) {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = com.example.ui.theme.PureCardSurface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        InlineFeedbackBanner(message = sessionState.message)
-
-                        Button(
-                            onClick = onContinueWithoutAuth,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("bootstrap_guest_preview_button")
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("Пройти без авторизации (Новый клиент)")
-                        }
+                            InlineFeedbackBanner(message = sessionState.message)
 
-                        OutlinedButton(
-                            onClick = onRetry,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("bootstrap_retry_button")
-                        ) {
-                            Text(stringResource(R.string.action_retry))
-                        }
+                            Button(
+                                onClick = onContinueWithoutAuth,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("bootstrap_guest_preview_button")
+                            ) {
+                                Text("Пройти без авторизации (Новый клиент)")
+                            }
 
-                        OutlinedButton(
-                            onClick = onOpenServerConfig,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("bootstrap_server_config_button")
-                        ) {
-                            Text(stringResource(R.string.server_config_title))
-                        }
+                            OutlinedButton(
+                                onClick = onRetry,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("bootstrap_retry_button")
+                            ) {
+                                Text(stringResource(R.string.action_retry))
+                            }
 
-                        TextButton(
-                            onClick = onProceedToLogin,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .testTag("bootstrap_to_login_button")
-                        ) {
-                            Text(stringResource(R.string.login_submit_button))
+                            OutlinedButton(
+                                onClick = onOpenServerConfig,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("bootstrap_server_config_button")
+                            ) {
+                                Text(stringResource(R.string.server_config_title))
+                            }
+
+                            TextButton(
+                                onClick = onProceedToLogin,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("bootstrap_to_login_button")
+                            ) {
+                                Text(stringResource(R.string.login_submit_button))
+                            }
                         }
                     }
+                } else {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CircularProgressIndicator(
+                        color = com.example.ui.theme.EmeraldPrimary,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("bootstrap_loading_indicator")
+                    )
                 }
-            } else {
-                Spacer(modifier = Modifier.height(4.dp))
-                CircularProgressIndicator(
-                    color = Color(0xFFE5BE6D),
-                    strokeWidth = 3.dp,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("bootstrap_loading_indicator")
-                )
             }
         }
     }

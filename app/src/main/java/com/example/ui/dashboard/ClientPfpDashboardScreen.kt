@@ -100,184 +100,197 @@ fun ClientPfpDashboardScreen(
                 ?.let { it.riskProfileExtended ?: it.riskProfile }
     )
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (state.openedFromFirstRun || isClientRole) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Row(
+    com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            bottomBar = {
+                if (state.openedFromFirstRun || isClientRole) {
+                    Surface(
+                        color = com.example.ui.theme.AlabasterBackground.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (isClientRole) {
+                                OutlinedButton(
+                                    onClick = onRecalculateOrEdit,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp)
+                                        .testTag("dashboard_recalculate_btn")
+                                ) {
+                                    Text("Пересчитать ПФП")
+                                }
+                            }
+                            if (state.openedFromFirstRun) {
+                                Button(
+                                    onClick = onBack,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp)
+                                        .testTag("dashboard_finish_to_workspace_btn")
+                                ) {
+                                    Text(
+                                        text = if (isClientRole) "Готово" else "К списку клиентов",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 32.dp)
+            ) {
+                // Editorial Botanical Header
+                item {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .statusBarsPadding()
+                            .padding(horizontal = 22.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (isClientRole) {
-                            OutlinedButton(
-                                onClick = onRecalculateOrEdit,
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("dashboard_recalculate_btn")
-                            ) {
-                                Text("Пересчитать ПФП")
-                            }
-                        }
-                        if (state.openedFromFirstRun) {
-                            Button(
-                                onClick = onBack,
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("dashboard_finish_to_workspace_btn")
-                            ) {
-                                Text(
-                                    text = if (isClientRole) "Готово" else "К списку клиентов",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 32.dp)
-        ) {
-            // Emerald Executive Header
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color(0xFF0A3025), Color(0xFF0E3B2E))
-                            )
-                        )
-                        .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (canNavigateBack) {
-                                    IconButton(
-                                        onClick = onBack,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("dashboard_back_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = "Назад",
-                                            tint = Color(0xFFFAF9F5)
-                                        )
-                                    }
-                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    if (state.openedFromFirstRun) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = Color(0xFF9DF0D4),
-                                            modifier = Modifier.size(16.dp)
+                                    if (canNavigateBack) {
+                                        Surface(
+                                            onClick = onBack,
+                                            shape = CircleShape,
+                                            color = com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                                            border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("dashboard_back_btn")
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.size(36.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                    contentDescription = "Назад",
+                                                    tint = com.example.ui.theme.EmeraldPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (state.openedFromFirstRun) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                tint = com.example.ui.theme.EmeraldPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = if (state.openedFromFirstRun) {
+                                                "ПФП РАССЧИТАН И СОХРАНЁН"
+                                            } else {
+                                                "ПЕРСОНАЛЬНЫЙ ФИНАНСОВЫЙ ПЛАН"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = com.example.ui.theme.BrassSecondary
                                         )
                                     }
-                                    Text(
-                                        text = if (state.openedFromFirstRun) {
-                                            "ПФП РАССЧИТАН И СОХРАНЁН"
-                                        } else {
-                                            "ПЕРСОНАЛЬНЫЙ ФИНАНСОВЫЙ ПЛАН"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFE5BE6D)
-                                    )
                                 }
-                            }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                IconButton(
-                                    onClick = onRefreshDashboard,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("dashboard_refresh_btn")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Обновить данные ПФП",
-                                        tint = Color(0xFFFAF9F5)
-                                    )
-                                }
-                                Surface(
-                                    onClick = onOpenProfile,
-                                    shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("dashboard_profile_btn")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(40.dp),
-                                        contentAlignment = Alignment.Center
+                                    IconButton(
+                                        onClick = onRefreshDashboard,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("dashboard_refresh_btn")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.AccountCircle,
-                                            contentDescription = "Профиль кабинета",
-                                            tint = Color(0xFFFAF9F5)
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Обновить данные ПФП",
+                                            tint = com.example.ui.theme.EmeraldPrimary
                                         )
+                                    }
+                                    Surface(
+                                        onClick = onOpenProfile,
+                                        shape = CircleShape,
+                                        color = com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("dashboard_profile_btn")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.size(36.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AccountCircle,
+                                                contentDescription = "Профиль кабинета",
+                                                tint = com.example.ui.theme.EmeraldPrimary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = dashboard?.displayName ?: "Загружаем ПФП...",
-                                style = MaterialTheme.typography.displaySmall,
-                                color = Color(0xFFFAF9F5)
-                            )
-                            val age = dashboard?.birthDate?.let { OnboardingFormatters.calculateAgeFromIso(it) }
-                            val subInfo = buildList {
-                                age?.let { add("$it лет") }
-                                dashboard?.email?.takeIf { it.isNotBlank() }?.let { add(it) }
-                                if (riskLabel != null) add("Риск: $riskLabel")
-                            }.joinToString(" • ")
-                            if (subInfo.isNotBlank()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = subInfo,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFD5DFDA)
+                                    text = dashboard?.displayName ?: "Загружаем ПФП...",
+                                    style = MaterialTheme.typography.displayLarge,
+                                    color = com.example.ui.theme.EmeraldPrimary
                                 )
+                                val age = dashboard?.birthDate?.let { OnboardingFormatters.calculateAgeFromIso(it) }
+                                val subInfo = buildList {
+                                    age?.let { add("$it лет") }
+                                    dashboard?.email?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                    if (riskLabel != null) add("Риск: $riskLabel")
+                                }.joinToString(" • ")
+                                if (subInfo.isNotBlank()) {
+                                    Text(
+                                        text = subInfo,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = com.example.ui.theme.MutedSageOnSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
             if (state.isLoading && dashboard == null) {
                 item {
@@ -495,6 +508,7 @@ fun ClientPfpDashboardScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
