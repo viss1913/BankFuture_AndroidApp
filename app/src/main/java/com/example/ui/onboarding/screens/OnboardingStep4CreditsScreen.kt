@@ -204,7 +204,7 @@ fun OnboardingStep4CreditsScreen(
 
                 if (state.credits.isEmpty()) {
                     Text(
-                        text = "Добавьте ипотеку, автокредит или другие обязательства — либо нажмите «Пропустить» ниже.",
+                        text = "Добавьте ипотеку, автокредит или другие обязательства — либо сразу нажмите «Далее».",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

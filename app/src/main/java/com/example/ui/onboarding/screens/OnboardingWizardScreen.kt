@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.FirstRunResponse
 import com.example.ui.auth.ServerConfigUiState
@@ -153,8 +155,8 @@ fun OnboardingWizardScreen(
                 "Ваш среднемесячный доход"
             }
         )
-        4 -> "АНКЕТА • 4 ИЗ 6" to ("Расходы семьи" to "Категории трат • можно пропустить")
-        5 -> "АНКЕТА • 5 ИЗ 6" to ("Кредиты" to "Текущие обязательства • можно пропустить")
+        4 -> "АНКЕТА • 4 ИЗ 6" to ("Расходы семьи" to "Регулярные траты семьи")
+        5 -> "АНКЕТА • 5 ИЗ 6" to ("Кредиты" to "Текущие обязательства")
         6 -> "АНКЕТА • 6 ИЗ 6" to ("Недвижимость" to "Квартиры, дома и земельные участки")
         7 -> {
             val subSubtitle = when (state.goalFlowSubStep) {
@@ -240,6 +242,7 @@ fun OnboardingWizardScreen(
                                 enabled = !state.isSubmitting,
                                 shape = RoundedCornerShape(999.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 modifier = Modifier
                                     .height(52.dp)
                                     .testTag("onboarding_prev_btn")
@@ -249,24 +252,12 @@ fun OnboardingWizardScreen(
                                     contentDescription = "Назад",
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (state.step > 1) "Назад" else "Отмена")
-                            }
-                        }
-
-                        if (canSkipCurrentStep) {
-                            TextButton(
-                                onClick = onSkipStep,
-                                enabled = choreography.isUiVisible && !state.isSubmitting,
-                                modifier = Modifier
-                                    .height(52.dp)
-                                    .graphicsLayer {
-                                        alpha = ctaRevealAlpha
-                                        translationY = (1f - ctaRevealAlpha) * 14f
-                                    }
-                                    .testTag("onboarding_skip_btn")
-                            ) {
-                                Text("Пропустить")
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (state.step > 1) "Назад" else "Отмена",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
 
@@ -284,6 +275,7 @@ fun OnboardingWizardScreen(
                                 defaultElevation = 4.dp,
                                 pressedElevation = 1.dp
                             ),
+                            contentPadding = PaddingValues(horizontal = 18.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
@@ -321,7 +313,10 @@ fun OnboardingWizardScreen(
                                 }
                                 Text(
                                     text = nextLabel,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Icon(
@@ -338,7 +333,10 @@ fun OnboardingWizardScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Рассчитать ПФП",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -350,8 +348,8 @@ fun OnboardingWizardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
                     .statusBarsPadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

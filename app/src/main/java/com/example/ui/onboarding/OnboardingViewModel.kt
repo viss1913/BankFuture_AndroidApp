@@ -1208,7 +1208,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             5 -> {
                 val incompleteCredit = state.credits.any { it.balance > 0.0 && it.monthlyPayment <= 0.0 }
                 if (incompleteCredit) {
-                    "Укажите ежемесячный платёж по кредиту или нажмите «Пропустить»"
+                    "Укажите ежемесячный платёж по кредиту или удалите карточку"
                 } else {
                     null
                 }

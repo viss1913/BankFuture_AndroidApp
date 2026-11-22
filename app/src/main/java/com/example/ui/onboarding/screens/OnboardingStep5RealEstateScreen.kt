@@ -197,7 +197,7 @@ fun OnboardingStep5RealEstateScreen(
 
                 if (state.assets.isEmpty()) {
                     Text(
-                        text = "Добавьте квартиру, дом или другую недвижимость — либо нажмите «Пропустить» ниже.",
+                        text = "Добавьте квартиру, дом или другую недвижимость — либо сразу нажмите «Далее».",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

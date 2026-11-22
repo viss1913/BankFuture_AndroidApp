@@ -1,13 +1,19 @@
 package com.example.ui.onboarding.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
@@ -20,20 +26,38 @@ import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
+import com.example.ui.theme.BrassSecondary
+import com.example.ui.theme.CharcoalOnBackground
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.MintSageContainer
+import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.SubtleHairlineOutline
+import com.example.ui.theme.SuccessGreenLight
+import com.example.ui.theme.WarmCreamTop
+import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -42,20 +66,19 @@ fun OnboardingStep4ExpensesScreen(
     onUpdateForm: ((OnboardingFormState) -> OnboardingFormState) -> Unit
 ) {
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, SubtleHairlineOutline),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Расходы семьи (в месяц)",
+                text = "Расходы семьи в месяц",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = CharcoalOnBackground
             )
 
             ExpenseCategoryRow(
@@ -66,7 +89,7 @@ fun OnboardingStep4ExpensesScreen(
                 testTag = "onboarding_expense_credits_input"
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
 
             ExpenseCategoryRow(
                 icon = Icons.Outlined.Home,
@@ -76,17 +99,17 @@ fun OnboardingStep4ExpensesScreen(
                 testTag = "onboarding_expense_mortgage_input"
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
 
             ExpenseCategoryRow(
                 icon = Icons.Outlined.Apartment,
-                title = "Аренда недвижимости",
+                title = "Аренда жилья",
                 value = state.expenseRentText,
                 onValueChange = { digits -> onUpdateForm { it.copy(expenseRentText = digits) } },
                 testTag = "onboarding_expense_rent_input"
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
 
             ExpenseCategoryRow(
                 icon = Icons.Outlined.VolunteerActivism,
@@ -96,7 +119,7 @@ fun OnboardingStep4ExpensesScreen(
                 testTag = "onboarding_expense_alimony_input"
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
 
             ExpenseCategoryRow(
                 icon = Icons.Outlined.School,
@@ -108,7 +131,7 @@ fun OnboardingStep4ExpensesScreen(
                 testTag = "onboarding_expense_children_education_input"
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
 
             ExpenseCategoryRow(
                 icon = Icons.Outlined.FavoriteBorder,
@@ -120,36 +143,66 @@ fun OnboardingStep4ExpensesScreen(
                 testTag = "onboarding_expense_parents_support_input"
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
 
             ExpenseCategoryRow(
                 icon = Icons.Outlined.Payments,
                 title = "Другое",
-                subtitle = "(еда, транспорт, связь)",
+                subtitle = "Еда, транспорт, связь",
                 value = state.expenseOtherText,
                 onValueChange = { digits -> onUpdateForm { it.copy(expenseOtherText = digits) } },
                 imeAction = ImeAction.Done,
                 testTag = "onboarding_expense_other_input"
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = WarmStoneSurfaceVariant.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(top = 4.dp)
             ) {
-                Text(
-                    text = "Итого расходов в месяц",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = OnboardingFormatters.formatRub(state.expenseCategoriesTotal),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Итого в месяц",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MutedSageOnSurfaceVariant
+                        )
+                        Text(
+                            text = OnboardingFormatters.formatRub(state.expenseCategoriesTotal),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = EmeraldPrimary
+                        )
+                    }
+                    if (state.householdMonthlyIncome > 0.0) {
+                        val freeCashflow = state.householdMonthlyIncome - state.expenseCategoriesTotal
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Свободный остаток",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedSageOnSurfaceVariant
+                            )
+                            Text(
+                                text = "${OnboardingFormatters.formatRub(freeCashflow)}/мес",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (freeCashflow > 0.0) SuccessGreenLight else BrassSecondary
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -165,49 +218,144 @@ private fun ExpenseCategoryRow(
     subtitle: String? = null,
     imeAction: ImeAction = ImeAction.Next
 ) {
-    val thousandMask = remember { ThousandSeparatorVisualTransformation() }
+    val hasValue = (value.toLongOrNull() ?: 0L) > 0L
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
-        Column(modifier = Modifier.weight(1f)) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(
+                    if (hasValue) MintSageContainer else WarmStoneSurfaceVariant.copy(alpha = 0.65f)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (hasValue) EmeraldPrimary else MutedSageOnSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = if (hasValue) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = CharcoalOnBackground
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp
+                    ),
+                    color = MutedSageOnSurfaceVariant
                 )
             }
         }
-        OutlinedTextField(
+
+        EditorialCompactAmountField(
             value = value,
-            onValueChange = { raw -> onValueChange(raw.filter { it.isDigit() }) },
-            placeholder = { Text("0") },
-            suffix = { Text("₽") },
-            visualTransformation = thousandMask,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = imeAction
-            ),
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier
-                .width(156.dp)
-                .testTag(testTag)
+            onValueChange = onValueChange,
+            imeAction = imeAction,
+            testTag = testTag
         )
+    }
+}
+
+@Composable
+internal fun EditorialCompactAmountField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    imeAction: ImeAction,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val thousandMask = remember { ThousandSeparatorVisualTransformation() }
+    var isFocused by remember { mutableStateOf(false) }
+    val hasValue = (value.toLongOrNull() ?: 0L) > 0L
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isFocused || hasValue) PureCardSurface else WarmCreamTop,
+        border = BorderStroke(
+            width = if (isFocused) 1.5.dp else 1.dp,
+            color = when {
+                isFocused -> EmeraldPrimary
+                hasValue -> EmeraldPrimary.copy(alpha = 0.45f)
+                else -> SubtleHairlineOutline
+            }
+        ),
+        modifier = modifier
+            .width(128.dp)
+            .height(44.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = "0",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            textAlign = TextAlign.End
+                        ),
+                        color = MutedSageOnSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = { raw -> onValueChange(raw.filter { it.isDigit() }) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CharcoalOnBackground,
+                        textAlign = TextAlign.End
+                    ),
+                    visualTransformation = thousandMask,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = imeAction
+                    ),
+                    cursorBrush = SolidColor(EmeraldPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .testTag(testTag)
+                )
+            }
+            Text(
+                text = "₽",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = if (hasValue || isFocused) EmeraldPrimary else MutedSageOnSurfaceVariant.copy(alpha = 0.7f)
+            )
+        }
     }
 }
