@@ -272,46 +272,53 @@ class SmartGoalAdvisorEngineTest {
     }
 
     @Test
-    fun retirementIncomeReplacement_uses60And80PercentByYearsRemainingAndGender() {
-        // Male retires at 65: age 49 -> 16 years (> 15) -> 80% of 300k = 240k
-        val maleOver15 = SmartGoalAdvisorEngine.buildInitialSuggestions(
-            OnboardingFormState(gender = "male", age = 49, avgMonthlyIncomeText = "300000"),
+    fun retirementIncomeReplacement_uses40And60PercentByYearsRemainingAndGender() {
+        // Male retires at 65: age 54 -> 11 years (> 10) -> 60% of 300k = 180k
+        val maleOver10 = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(gender = "male", age = 54, avgMonthlyIncomeText = "300000"),
             buildIds()
         ).first { it.type == GoalCategoryType.RETIREMENT }
-        assertEquals("240000", maleOver15.previewGoal.targetAmountText)
-        assertEquals("65", maleOver15.previewGoal.details.startAgeText)
+        assertEquals("180000", maleOver10.previewGoal.targetAmountText)
+        assertEquals("65", maleOver10.previewGoal.details.startAgeText)
 
-        // Male retires at 65: age 50 -> 15 years (<= 15) -> 60% of 300k = 180k
-        val maleAtOrUnder15 = SmartGoalAdvisorEngine.buildInitialSuggestions(
-            OnboardingFormState(gender = "male", age = 50, avgMonthlyIncomeText = "300000"),
+        // Male retires at 65: age 55 -> 10 years (<= 10) -> 40% of 300k = 120k
+        val maleAtOrUnder10 = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(gender = "male", age = 55, avgMonthlyIncomeText = "300000"),
             buildIds()
         ).first { it.type == GoalCategoryType.RETIREMENT }
-        assertEquals("180000", maleAtOrUnder15.previewGoal.targetAmountText)
-        assertEquals("65", maleAtOrUnder15.previewGoal.details.startAgeText)
+        assertEquals("120000", maleAtOrUnder10.previewGoal.targetAmountText)
+        assertEquals("65", maleAtOrUnder10.previewGoal.details.startAgeText)
 
-        // Female retires at 60: age 44 -> 16 years (> 15) -> 80% of 300k = 240k
-        val femaleOver15 = SmartGoalAdvisorEngine.buildInitialSuggestions(
-            OnboardingFormState(gender = "female", age = 44, avgMonthlyIncomeText = "300000"),
+        // Lower income is not inflated to 80k when 40% is 60k
+        val maleModerateIncome = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(gender = "male", age = 55, avgMonthlyIncomeText = "150000"),
             buildIds()
         ).first { it.type == GoalCategoryType.RETIREMENT }
-        assertEquals("240000", femaleOver15.previewGoal.targetAmountText)
-        assertEquals("60", femaleOver15.previewGoal.details.startAgeText)
+        assertEquals("60000", maleModerateIncome.previewGoal.targetAmountText)
 
-        // Female retires at 60: age 45 -> 15 years (<= 15) -> 60% of 300k = 180k
-        val femaleAtOrUnder15 = SmartGoalAdvisorEngine.buildInitialSuggestions(
-            OnboardingFormState(gender = "female", age = 45, avgMonthlyIncomeText = "300000"),
+        // Female retires at 60: age 49 -> 11 years (> 10) -> 60% of 300k = 180k
+        val femaleOver10 = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(gender = "female", age = 49, avgMonthlyIncomeText = "300000"),
             buildIds()
         ).first { it.type == GoalCategoryType.RETIREMENT }
-        assertEquals("180000", femaleAtOrUnder15.previewGoal.targetAmountText)
-        assertEquals("60", femaleAtOrUnder15.previewGoal.details.startAgeText)
+        assertEquals("180000", femaleOver10.previewGoal.targetAmountText)
+        assertEquals("60", femaleOver10.previewGoal.details.startAgeText)
 
-        // Catalog creation uses same rule
+        // Female retires at 60: age 50 -> 10 years (<= 10) -> 40% of 300k = 120k
+        val femaleAtOrUnder10 = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(gender = "female", age = 50, avgMonthlyIncomeText = "300000"),
+            buildIds()
+        ).first { it.type == GoalCategoryType.RETIREMENT }
+        assertEquals("120000", femaleAtOrUnder10.previewGoal.targetAmountText)
+        assertEquals("60", femaleAtOrUnder10.previewGoal.details.startAgeText)
+
+        // Catalog creation uses same rule (male 49 -> 16 years > 10 -> 60% of 300k = 180k)
         val catalogMale49 = SmartGoalAdvisorEngine.createDraftFromCatalog(
             type = GoalCategoryType.RETIREMENT,
             state = OnboardingFormState(gender = "male", age = 49, avgMonthlyIncomeText = "300000"),
             allocateGoalId = buildIds()
         )
-        assertEquals("240000", catalogMale49.targetAmountText)
+        assertEquals("180000", catalogMale49.targetAmountText)
         assertEquals("65", catalogMale49.details.startAgeText)
     }
 }

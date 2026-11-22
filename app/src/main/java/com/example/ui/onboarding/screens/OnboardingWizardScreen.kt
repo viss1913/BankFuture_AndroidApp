@@ -227,6 +227,10 @@ fun OnboardingWizardScreen(
                     border = BorderStroke(1.dp, SubtleHairlineOutline),
                     shadowElevation = 6.dp
                 ) {
+                    val hideBottomNextOnGoalSuggestion = state.step == 7 &&
+                        state.goalFlowSubStep == GoalFlowSubStep.AI_SUGGESTIONS &&
+                        state.goalSuggestions.getOrNull(state.currentSuggestionIndex) != null
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -268,64 +272,66 @@ fun OnboardingWizardScreen(
                             }
                         }
 
-                        Button(
-                            onClick = {
-                                if (state.step < state.totalSteps) onNextStep() else onSubmitFirstRun()
-                            },
-                            enabled = choreography.isUiVisible && !state.isSubmitting,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = IvoryOnPrimary
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(
-                                defaultElevation = 4.dp,
-                                pressedElevation = 1.dp
-                            ),
-                            contentPadding = PaddingValues(horizontal = 18.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
-                                .graphicsLayer {
-                                    alpha = ctaRevealAlpha
-                                    translationY = (1f - ctaRevealAlpha) * 18f
+                        if (!hideBottomNextOnGoalSuggestion) {
+                            Button(
+                                onClick = {
+                                    if (state.step < state.totalSteps) onNextStep() else onSubmitFirstRun()
+                                },
+                                enabled = choreography.isUiVisible && !state.isSubmitting,
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldPrimary,
+                                    contentColor = IvoryOnPrimary
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(
+                                    defaultElevation = 4.dp,
+                                    pressedElevation = 1.dp
+                                ),
+                                contentPadding = PaddingValues(horizontal = 18.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(54.dp)
+                                    .graphicsLayer {
+                                        alpha = ctaRevealAlpha
+                                        translationY = (1f - ctaRevealAlpha) * 18f
+                                    }
+                                    .testTag("onboarding_next_or_submit_btn")
+                            ) {
+                                if (state.isSubmitting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = IvoryOnPrimary
+                                    )
+                                } else if (state.step < state.totalSteps) {
+                                    Text(
+                                        text = "Далее",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Рассчитать ПФП",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                .testTag("onboarding_next_or_submit_btn")
-                        ) {
-                            if (state.isSubmitting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = IvoryOnPrimary
-                                )
-                            } else if (state.step < state.totalSteps) {
-                                Text(
-                                    text = "Далее",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Рассчитать ПФП",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }

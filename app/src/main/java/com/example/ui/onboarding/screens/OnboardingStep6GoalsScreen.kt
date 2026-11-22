@@ -3,7 +3,6 @@ package com.example.ui.onboarding.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +27,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -126,7 +123,6 @@ private fun GoalSuggestionsSubStep(
     val isRetirement = suggestion.type == GoalCategoryType.RETIREMENT
     val isIncomeGoal = suggestion.type == GoalCategoryType.PASSIVE_INCOME || isRetirement
     val termYears = preview.termYearsText.toIntOrNull() ?: suggestion.type.defaultTermYears
-    val estimatedMonthlyContribution = SmartGoalAdvisorEngine.estimateMonthlyContribution(preview)
     val badgeText = buildString {
         if (state.goalSuggestions.size > 1) {
             append("${state.currentSuggestionIndex + 1} ИЗ ${state.goalSuggestions.size}")
@@ -247,8 +243,8 @@ private fun GoalSuggestionsSubStep(
                         }
                     }
 
-                    // Parameters strip (estimated monthly contribution + horizon, non-duplicate)
-                    if (!suggestion.isSimpleYesNo && !state.isEditingSuggestionInline) {
+                    // Show only goal horizon for non-retirement goals (no forecast replenishment)
+                    if (!suggestion.isSimpleYesNo && !isRetirement && !state.isEditingSuggestionInline) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = WarmStoneSurfaceVariant.copy(alpha = 0.48f),
@@ -258,77 +254,31 @@ private fun GoalSuggestionsSubStep(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Savings,
-                                        contentDescription = null,
-                                        tint = EmeraldPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = "Расчётный взнос",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MutedSageOnSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = if (estimatedMonthlyContribution > 0.0) {
-                                            "~${OnboardingFormatters.formatRub(estimatedMonthlyContribution)}/мес"
-                                        } else {
-                                            "От капитала"
-                                        },
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.5.sp
-                                        ),
-                                        color = CharcoalOnBackground,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-
-                                if (!isRetirement) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(48.dp)
-                                            .background(SubtleHairlineOutline)
-                                    )
-
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.CalendarMonth,
-                                            contentDescription = null,
-                                            tint = EmeraldPrimary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Text(
-                                            text = "Горизонт цели",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MutedSageOnSurfaceVariant,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        Text(
-                                            text = "$termYears ${SmartGoalAdvisorEngine.yearsWord(termYears)}",
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 15.5.sp
-                                            ),
-                                            color = CharcoalOnBackground,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Горизонт цели",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MutedSageOnSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "$termYears ${SmartGoalAdvisorEngine.yearsWord(termYears)}",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.5.sp
+                                    ),
+                                    color = CharcoalOnBackground,
+                                    textAlign = TextAlign.End
+                                )
                             }
                         }
                     }
@@ -346,58 +296,48 @@ private fun GoalSuggestionsSubStep(
                         }
                     }
 
-                    Button(
-                        onClick = callbacks.onAcceptCurrentSuggestion,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = IvoryOnPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("goal_suggestion_accept_btn")
-                    ) {
-                        Text(
-                            text = when {
-                                state.isEditingSuggestionInline -> "Сохранить и добавить"
-                                suggestion.isSimpleYesNo -> "Да, добавить"
-                                else -> "Принять цель"
-                            },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = callbacks.onAcceptCurrentSuggestion,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = IvoryOnPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("goal_suggestion_accept_btn")
+                        ) {
+                            Text(
+                                text = "Добавить цель",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = callbacks.onDeclineCurrentSuggestion,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, SubtleHairlineOutline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("goal_suggestion_decline_btn")
+                        ) {
+                            Text(
+                                text = "Отказаться",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                color = MutedSageOnSurfaceVariant
+                            )
+                        }
                     }
                 }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(
-                onClick = callbacks.onDeclineCurrentSuggestion,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("goal_suggestion_decline_btn")
-            ) {
-                Text("Не сейчас")
-            }
-
-            TextButton(
-                onClick = callbacks.onJumpToCatalog,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("goal_skip_to_catalog_btn")
-            ) {
-                Text("Выбрать в каталоге →")
             }
         }
     }
@@ -727,12 +667,6 @@ private fun GoalSummarySubStep(
     callbacks: GoalsFlowCallbacks
 ) {
     val totalInitial = state.goals.sumOf { it.initialCapital }
-    val totalEstimatedMonthly = state.goals.sumOf {
-        SmartGoalAdvisorEngine.estimateMonthlyContribution(it)
-    }
-    val hasBudgetWarning = state.householdMonthlyIncome > 0.0 &&
-        totalEstimatedMonthly > state.freeMonthlyCashflow.coerceAtLeast(0.0) &&
-        state.goals.isNotEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (state.goals.isNotEmpty()) {
@@ -766,47 +700,6 @@ private fun GoalSummarySubStep(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Ориентир взносов",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "~${OnboardingFormatters.formatRub(totalEstimatedMonthly)}/мес",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = EmeraldPrimary
-                        )
-                    }
-
-                    if (hasBudgetWarning) {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.WarningAmber,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Ориентир взносов превышает свободный остаток (${OnboardingFormatters.formatRub(state.freeMonthlyCashflow)}/мес). Расставьте приоритеты ↑/↓.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
-                    }
                 }
             }
         } else {
@@ -835,7 +728,6 @@ private fun GoalSummarySubStep(
         }
 
         state.goals.forEachIndexed { idx, goal ->
-            val estMonthly = SmartGoalAdvisorEngine.estimateMonthlyContribution(goal)
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = PureCardSurface,
@@ -881,8 +773,6 @@ private fun GoalSummarySubStep(
                                         if (monthly > 0.0) {
                                             append(" • +${OnboardingFormatters.formatRub(monthly)}/мес")
                                         }
-                                    } else if (estMonthly > 0.0) {
-                                        append(" • ~${OnboardingFormatters.formatRub(estMonthly)}/мес")
                                     }
                                 },
                                 style = MaterialTheme.typography.bodySmall,

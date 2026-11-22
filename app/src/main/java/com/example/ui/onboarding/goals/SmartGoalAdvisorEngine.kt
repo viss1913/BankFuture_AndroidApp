@@ -605,34 +605,13 @@ object SmartGoalAdvisorEngine {
         return maxOf(1.0, (fvInitial + fvMonthly).roundToLong().toDouble())
     }
 
-    fun estimateMonthlyContribution(goal: DraftGoal, annualYieldPercent: Double = 13.0): Double {
-        if (goal.goalCategory == GoalCategoryType.CAPITAL_PRESERVE) {
-            return goal.monthlyReplenishment ?: 0.0
-        }
-        goal.monthlyReplenishment?.let { if (it > 0.0) return it }
-        val months = goal.termMonths.coerceAtLeast(3)
-        val isMonthlyIncomeGoal = goal.goalCategory == GoalCategoryType.PASSIVE_INCOME ||
-            goal.goalCategory == GoalCategoryType.RETIREMENT ||
-            goal.goalTypeId == 2
-        val targetCapital = if (isMonthlyIncomeGoal) {
-            goal.targetAmount * 12.0 / (annualYieldPercent / 100.0).coerceAtLeast(0.05)
-        } else {
-            goal.targetAmount * (1.0 + config.defaultInflationRate).pow(months / 12.0)
-        }
-        val monthlyRate = (annualYieldPercent / 100.0) / 12.0
-        val fvInitial = goal.initialCapital * (1.0 + monthlyRate).pow(months.toDouble())
-        val remaining = (targetCapital - fvInitial).coerceAtLeast(0.0)
-        if (remaining <= 0.0) return 0.0
-        val annuity = ((1.0 + monthlyRate).pow(months.toDouble()) - 1.0) / monthlyRate
-        return (remaining / annuity.coerceAtLeast(1.0)).roundToLong().toDouble()
-    }
-
     fun computeSuggestedPensionMonthlyIncome(
         incomeBase: Double,
         yearsToRetirement: Int
     ): Double {
-        val ratio = if (yearsToRetirement <= 15) 0.60 else 0.80
-        return roundToNiceTenThousands((incomeBase * ratio).coerceIn(80_000.0, 1_500_000.0))
+        if (incomeBase <= 0.0) return 80_000.0
+        val ratio = if (yearsToRetirement <= 10) 0.40 else 0.60
+        return roundToNiceTenThousands((incomeBase * ratio).coerceIn(20_000.0, 1_500_000.0))
     }
 
     fun buildAthenaPromptForSubStep(
