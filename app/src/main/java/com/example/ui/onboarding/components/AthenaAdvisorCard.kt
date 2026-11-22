@@ -35,10 +35,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -165,6 +168,87 @@ object AthenaScripts {
     }
 }
 
+enum class AthenaRevealPhase {
+    THINKING,
+    TYPING,
+    PAUSE_BEFORE_UI,
+    READY
+}
+
+@Stable
+class AthenaChoreographyState(
+    val phase: AthenaRevealPhase,
+    val displayedText: String,
+    val isThinking: Boolean,
+    val isTyping: Boolean,
+    val isUiVisible: Boolean,
+    val skipToReady: () -> Unit
+)
+
+@Composable
+fun rememberAthenaChoreography(
+    transitionKey: Any,
+    message: String,
+    isExternalThinking: Boolean = false,
+    thinkingDurationMs: Long = 1200L,
+    pauseAfterTextMs: Long = 1000L
+): AthenaChoreographyState {
+    val latestMessage: State<String> = rememberUpdatedState(message)
+    val latestExternalThinking: State<Boolean> = rememberUpdatedState(isExternalThinking)
+
+    var phase by remember(transitionKey) { mutableStateOf(AthenaRevealPhase.THINKING) }
+    var visibleChars by remember(transitionKey) { mutableIntStateOf(0) }
+    var isSkipped by remember(transitionKey) { mutableStateOf(false) }
+
+    LaunchedEffect(transitionKey, isSkipped) {
+        if (isSkipped) {
+            visibleChars = latestMessage.value.length
+            phase = AthenaRevealPhase.READY
+            return@LaunchedEffect
+        }
+
+        phase = AthenaRevealPhase.THINKING
+        visibleChars = 0
+        delay(thinkingDurationMs)
+        while (latestExternalThinking.value) {
+            delay(60L)
+        }
+
+        phase = AthenaRevealPhase.TYPING
+        while (visibleChars < latestMessage.value.length) {
+            visibleChars = (visibleChars + 4).coerceAtMost(latestMessage.value.length)
+            delay(11L)
+        }
+
+        phase = AthenaRevealPhase.PAUSE_BEFORE_UI
+        delay(pauseAfterTextMs)
+
+        phase = AthenaRevealPhase.READY
+    }
+
+    val effectiveIsThinking = isExternalThinking || phase == AthenaRevealPhase.THINKING
+    val effectiveIsTyping = !effectiveIsThinking && phase == AthenaRevealPhase.TYPING
+    val effectiveUiVisible = !isExternalThinking && phase == AthenaRevealPhase.READY
+
+    val displayedText = remember(message, visibleChars, phase) {
+        when {
+            phase == AthenaRevealPhase.READY || phase == AthenaRevealPhase.PAUSE_BEFORE_UI -> message
+            else -> message.take(visibleChars)
+        }
+    }
+
+    return remember(phase, displayedText, effectiveIsThinking, effectiveIsTyping, effectiveUiVisible) {
+        AthenaChoreographyState(
+            phase = phase,
+            displayedText = displayedText,
+            isThinking = effectiveIsThinking,
+            isTyping = effectiveIsTyping,
+            isUiVisible = effectiveUiVisible,
+            skipToReady = { isSkipped = true }
+        )
+    }
+}
+
 /**
  * Editorial avatar-free advisor header block placed directly at the top of the canvas.
  * Includes the custom brass-leaf AI seal, Step 1 right-edge leaf clearance, and an animated
@@ -179,34 +263,18 @@ fun AthenaAdvisorCard(
     isIntroStep: Boolean = false,
     isExternalThinking: Boolean = false,
     thinkingLabel: String? = null,
+    choreographyState: AthenaChoreographyState? = null,
     modifier: Modifier = Modifier
 ) {
-    var isTransitionThinking by remember(step) { mutableStateOf(true) }
-    var visibleChars by remember(step, message) { mutableIntStateOf(0) }
+    val activeChoreography = choreographyState ?: rememberAthenaChoreography(
+        transitionKey = step,
+        message = message,
+        isExternalThinking = isExternalThinking
+    )
 
-    LaunchedEffect(step) {
-        isTransitionThinking = true
-        delay(520L)
-        isTransitionThinking = false
-    }
-
-    val isThinking = isExternalThinking || isTransitionThinking
-
-    LaunchedEffect(step, message, isThinking) {
-        if (isThinking) {
-            visibleChars = 0
-        } else {
-            while (visibleChars < message.length) {
-                visibleChars = (visibleChars + 4).coerceAtMost(message.length)
-                delay(10L)
-            }
-        }
-    }
-
-    val isTyping = !isThinking && visibleChars < message.length
-    val displayedText = remember(message, visibleChars) {
-        message.take(visibleChars)
-    }
+    val isThinking = activeChoreography.isThinking
+    val isTyping = activeChoreography.isTyping
+    val displayedText = activeChoreography.displayedText
 
     val rightClearance = if (isIntroStep) 104.dp else 0.dp
     val headlineStyle = if (isIntroStep) {
@@ -226,8 +294,7 @@ fun AthenaAdvisorCard(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                isTransitionThinking = false
-                visibleChars = message.length
+                activeChoreography.skipToReady()
             }
             .testTag("athena_advisor_card"),
         verticalArrangement = Arrangement.spacedBy(if (isIntroStep) 8.dp else 6.dp)
@@ -289,7 +356,7 @@ fun AthenaAdvisorCard(
         AnimatedContent(
             targetState = isThinking,
             transitionSpec = {
-                fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+                fadeIn(animationSpec = tween(260)) togetherWith fadeOut(animationSpec = tween(180))
             },
             label = "athena_thinking_transition"
         ) { thinking ->

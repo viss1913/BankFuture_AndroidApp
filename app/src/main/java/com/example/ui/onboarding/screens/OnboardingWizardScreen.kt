@@ -2,8 +2,14 @@ package com.example.ui.onboarding.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,11 +51,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +74,7 @@ import com.example.ui.onboarding.DraftCredit
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.AthenaAdvisorCard
 import com.example.ui.onboarding.components.AthenaScripts
+import com.example.ui.onboarding.components.rememberAthenaChoreography
 import com.example.ui.onboarding.goals.GoalFlowSubStep
 import com.example.ui.onboarding.goals.LifeProtectionAdvisor
 import com.example.ui.theme.AlabasterBackground
@@ -182,6 +194,21 @@ fun OnboardingWizardScreen(
         "ваш персональный финансовый советник Family Office."
     }
     val athenaBody = AthenaScripts.conciseBodyForStep(state)
+    val choreographyKey = if (state.step == 7) {
+        "7:${state.goalFlowSubStep}"
+    } else {
+        state.step.toString()
+    }
+    val choreography = rememberAthenaChoreography(
+        transitionKey = choreographyKey,
+        message = athenaBody,
+        isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire
+    )
+    val ctaRevealAlpha by animateFloatAsState(
+        targetValue = if (choreography.isUiVisible || state.isSubmitting) 1f else 0f,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "bottom_cta_reveal"
+    )
 
     EditorialBotanicalCanvas(
         modifier = Modifier.fillMaxSize(),
@@ -230,9 +257,13 @@ fun OnboardingWizardScreen(
                         if (canSkipCurrentStep) {
                             TextButton(
                                 onClick = onSkipStep,
-                                enabled = !state.isSubmitting,
+                                enabled = choreography.isUiVisible && !state.isSubmitting,
                                 modifier = Modifier
                                     .height(52.dp)
+                                    .graphicsLayer {
+                                        alpha = ctaRevealAlpha
+                                        translationY = (1f - ctaRevealAlpha) * 14f
+                                    }
                                     .testTag("onboarding_skip_btn")
                             ) {
                                 Text("Пропустить")
@@ -243,7 +274,7 @@ fun OnboardingWizardScreen(
                             onClick = {
                                 if (state.step < state.totalSteps) onNextStep() else onSubmitFirstRun()
                             },
-                            enabled = !state.isSubmitting,
+                            enabled = choreography.isUiVisible && !state.isSubmitting,
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = EmeraldPrimary,
@@ -256,6 +287,10 @@ fun OnboardingWizardScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
+                                .graphicsLayer {
+                                    alpha = ctaRevealAlpha
+                                    translationY = (1f - ctaRevealAlpha) * 18f
+                                }
                                 .testTag("onboarding_next_or_submit_btn")
                         ) {
                             if (state.isSubmitting) {
@@ -402,70 +437,85 @@ fun OnboardingWizardScreen(
                         displayLead = if (state.step == 1) step1Lead else null,
                         isIntroStep = state.step == 1,
                         isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
-                        thinkingLabel = externalThinkingLabel
+                        thinkingLabel = externalThinkingLabel,
+                        choreographyState = choreography
                     )
 
                     InlineFeedbackBanner(message = state.errorMessage)
 
-                    AnimatedContent(
-                        targetState = state.step,
-                        label = "onboarding_step_content"
-                    ) { currentStep ->
-                        when (currentStep) {
-                            1 -> OnboardingStep1IntroScreen(
-                                state = state,
-                                onUpdateForm = onUpdateForm,
-                                onBirthDateInputChange = onBirthDateInputChange
-                            )
-                            2 -> OnboardingStep2FamilyScreen(
-                                state = state,
-                                onUpdateForm = onUpdateForm,
-                                onAddChild = onAddChild,
-                                onUpdateChild = onUpdateChild,
-                                onChildBirthDateChange = onChildBirthDateChange,
-                                onRemoveChild = onRemoveChild
-                            )
-                            3 -> OnboardingStep3BudgetScreen(
-                                state = state,
-                                onUpdateForm = onUpdateForm
-                            )
-                            4 -> OnboardingStep4ExpensesScreen(
-                                state = state,
-                                onUpdateForm = onUpdateForm
-                            )
-                            5 -> OnboardingStep4CreditsScreen(
-                                state = state,
-                                onAddCredit = onAddCredit,
-                                onUpdateCredit = onUpdateCredit,
-                                onRemoveCredit = onRemoveCredit
-                            )
-                            6 -> OnboardingStep5RealEstateScreen(
-                                state = state,
-                                onAddAsset = onAddAsset,
-                                onUpdateAsset = onUpdateAsset,
-                                onRemoveAsset = onRemoveAsset
-                            )
-                            7 -> OnboardingStep6GoalsScreen(
-                                state = state,
-                                callbacks = goalsCallbacks
-                            )
-                            8 -> OnboardingStep8CapitalScreen(
-                                state = state,
-                                onUpdateForm = onUpdateForm
-                            )
-                            9 -> OnboardingStep9ReserveScreen(
-                                state = state,
-                                callbacks = reserveCallbacks
-                            )
-                            10 -> OnboardingStep10LifeProtectionScreen(
-                                state = state,
-                                callbacks = lifeProtectionCallbacks
-                            )
-                            else -> OnboardingStep5RiskAndRun(
-                                state = state,
-                                onSelectQuestionnaireOption = onSelectQuestionnaireOption,
-                                onSelectRiskLevel = onSelectRiskLevel
-                            )
+                    AnimatedVisibility(
+                        visible = choreography.isUiVisible,
+                        enter = fadeIn(
+                            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                        ) + slideInVertically(
+                            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                            initialOffsetY = { fullHeight -> (fullHeight / 10).coerceAtLeast(32) }
+                        ) + expandVertically(
+                            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                            expandFrom = Alignment.Top
+                        ),
+                        exit = fadeOut(animationSpec = tween(durationMillis = 150))
+                    ) {
+                        AnimatedContent(
+                            targetState = state.step,
+                            label = "onboarding_step_content"
+                        ) { currentStep ->
+                            when (currentStep) {
+                                1 -> OnboardingStep1IntroScreen(
+                                    state = state,
+                                    onUpdateForm = onUpdateForm,
+                                    onBirthDateInputChange = onBirthDateInputChange
+                                )
+                                2 -> OnboardingStep2FamilyScreen(
+                                    state = state,
+                                    onUpdateForm = onUpdateForm,
+                                    onAddChild = onAddChild,
+                                    onUpdateChild = onUpdateChild,
+                                    onChildBirthDateChange = onChildBirthDateChange,
+                                    onRemoveChild = onRemoveChild
+                                )
+                                3 -> OnboardingStep3BudgetScreen(
+                                    state = state,
+                                    onUpdateForm = onUpdateForm
+                                )
+                                4 -> OnboardingStep4ExpensesScreen(
+                                    state = state,
+                                    onUpdateForm = onUpdateForm
+                                )
+                                5 -> OnboardingStep4CreditsScreen(
+                                    state = state,
+                                    onAddCredit = onAddCredit,
+                                    onUpdateCredit = onUpdateCredit,
+                                    onRemoveCredit = onRemoveCredit
+                                )
+                                6 -> OnboardingStep5RealEstateScreen(
+                                    state = state,
+                                    onAddAsset = onAddAsset,
+                                    onUpdateAsset = onUpdateAsset,
+                                    onRemoveAsset = onRemoveAsset
+                                )
+                                7 -> OnboardingStep6GoalsScreen(
+                                    state = state,
+                                    callbacks = goalsCallbacks
+                                )
+                                8 -> OnboardingStep8CapitalScreen(
+                                    state = state,
+                                    onUpdateForm = onUpdateForm
+                                )
+                                9 -> OnboardingStep9ReserveScreen(
+                                    state = state,
+                                    callbacks = reserveCallbacks
+                                )
+                                10 -> OnboardingStep10LifeProtectionScreen(
+                                    state = state,
+                                    callbacks = lifeProtectionCallbacks
+                                )
+                                else -> OnboardingStep5RiskAndRun(
+                                    state = state,
+                                    onSelectQuestionnaireOption = onSelectQuestionnaireOption,
+                                    onSelectRiskLevel = onSelectRiskLevel
+                                )
+                            }
                         }
                     }
                 }
@@ -485,6 +535,13 @@ fun FirstRunResultScreen(
     val totalBenefit = calc?.summary?.totalStateBenefit
         ?: calc?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits
         ?: 0.0
+
+    val resultChoreography = rememberAthenaChoreography(
+        transitionKey = "result_${result.clientId ?: clientName}",
+        message = "Ваш персональный финансовый план готов. Проверьте прогноз капитала, налоговые льготы и параметры каждой цели.",
+        thinkingDurationMs = 900L,
+        pauseAfterTextMs = 1000L
+    )
 
     EditorialBotanicalCanvas(
         modifier = Modifier.fillMaxSize(),
@@ -522,135 +579,145 @@ fun FirstRunResultScreen(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = clientName,
-                        style = MaterialTheme.typography.displayLarge,
-                        color = EmeraldPrimary
-                    )
-                    Text(
-                        text = "Карточка клиента #${result.clientId ?: "—"} сохранена на платформе Family Office.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MutedSageOnSurfaceVariant
-                    )
-                }
+                AthenaAdvisorCard(
+                    step = 12,
+                    message = "Ваш персональный финансовый план готов. Карточка клиента #${result.clientId ?: "—"} сохранена на платформе Family Office.",
+                    displayHeadline = clientName,
+                    thinkingLabel = "Афина формирует итоговый отчёт",
+                    choreographyState = resultChoreography
+                )
 
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = EmeraldPrimary,
-                    modifier = Modifier.fillMaxWidth()
+                AnimatedVisibility(
+                    visible = resultChoreography.isUiVisible,
+                    enter = fadeIn(
+                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                    ) + slideInVertically(
+                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                        initialOffsetY = { (it / 10).coerceAtLeast(32) }
+                    ) + expandVertically(
+                        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Top
+                    )
                 ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "СОВОКУПНЫЙ ПРОГНОЗНЫЙ КАПИТАЛ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        )
-                        Text(
-                            text = OnboardingFormatters.formatRub(totalCapital),
-                            style = MaterialTheme.typography.displaySmall,
-                            color = IvoryOnPrimary
-                        )
-                        if (totalBenefit > 0.0) {
-                            HorizontalDivider(color = IvoryOnPrimary.copy(alpha = 0.2f))
-                            Text(
-                                text = "Налоговые вычеты и господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color(0xFFF6D58E)
-                            )
-                        }
-                    }
-                }
-
-                calc?.goals.orEmpty().forEachIndexed { idx, goal ->
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = PureCardSurface.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, SubtleHairlineOutline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = EmeraldPrimary,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(22.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = goal.goalName ?: "Цель #${idx + 1}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
+                                    text = "СОВОКУПНЫЙ ПРОГНОЗНЫЙ КАПИТАЛ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondaryContainer
                                 )
-                                goal.summary?.status?.let { status ->
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (status.equals("OK", ignoreCase = true)) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        }
+                                Text(
+                                    text = OnboardingFormatters.formatRub(totalCapital),
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = IvoryOnPrimary
+                                )
+                                if (totalBenefit > 0.0) {
+                                    HorizontalDivider(color = IvoryOnPrimary.copy(alpha = 0.2f))
+                                    Text(
+                                        text = "Налоговые вычеты и господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color(0xFFF6D58E)
+                                    )
+                                }
+                            }
+                        }
+
+                        calc?.goals.orEmpty().forEachIndexed { idx, goal ->
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = PureCardSurface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = status,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (status.equals("OK", ignoreCase = true)) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSecondaryContainer
-                                            },
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            text = goal.goalName ?: "Цель #${idx + 1}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
                                         )
+                                        goal.summary?.status?.let { status ->
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (status.equals("OK", ignoreCase = true)) {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.secondaryContainer
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = status,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (status.equals("OK", ignoreCase = true)) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    val endCap = goal.summary?.projectedCapitalAtEnd
+                                        ?: goal.summary?.totalCapitalAtEnd
+                                        ?: goal.passiveIncomeCalculation?.requiredCapital
+                                    if (endCap != null) {
+                                        ResultMetricRow("Капитал к концу срока", OnboardingFormatters.formatRub(endCap))
+                                    }
+                                    goal.summary?.monthlyReplenishment?.let { monthly ->
+                                        ResultMetricRow("Рекомендуемый взнос/мес", OnboardingFormatters.formatRub(monthly))
+                                    }
+                                    val yieldPct = goal.summary?.accumulationYieldPercent
+                                        ?: goal.summary?.portfolioYieldAnnual
+                                        ?: goal.passiveIncomeCalculation?.yieldPercent
+                                    if (yieldPct != null) {
+                                        ResultMetricRow("Доходность портфеля", OnboardingFormatters.formatPercent(yieldPct))
+                                    }
+                                    goal.details?.portfolioName?.let { pName ->
+                                        ResultMetricRow("Портфель", pName)
+                                    }
+                                    if (!goal.error.isNullOrBlank()) {
+                                        InlineFeedbackBanner(message = goal.error)
                                     }
                                 }
                             }
+                        }
 
-                            val endCap = goal.summary?.projectedCapitalAtEnd
-                                ?: goal.summary?.totalCapitalAtEnd
-                                ?: goal.passiveIncomeCalculation?.requiredCapital
-                            if (endCap != null) {
-                                ResultMetricRow("Капитал к концу срока", OnboardingFormatters.formatRub(endCap))
-                            }
-                            goal.summary?.monthlyReplenishment?.let { monthly ->
-                                ResultMetricRow("Рекомендуемый взнос/мес", OnboardingFormatters.formatRub(monthly))
-                            }
-                            val yieldPct = goal.summary?.accumulationYieldPercent
-                                ?: goal.summary?.portfolioYieldAnnual
-                                ?: goal.passiveIncomeCalculation?.yieldPercent
-                            if (yieldPct != null) {
-                                ResultMetricRow("Доходность портфеля", OnboardingFormatters.formatPercent(yieldPct))
-                            }
-                            goal.details?.portfolioName?.let { pName ->
-                                ResultMetricRow("Портфель", pName)
-                            }
-                            if (!goal.error.isNullOrBlank()) {
-                                InlineFeedbackBanner(message = goal.error)
-                            }
+                        Button(
+                            onClick = onContinueToWorkspace,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = IvoryOnPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("first_run_continue_btn")
+                        ) {
+                            Text(
+                                text = "Перейти в кабинет Family Office",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
                         }
                     }
-                }
-
-                Button(
-                    onClick = onContinueToWorkspace,
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = IvoryOnPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("first_run_continue_btn")
-                ) {
-                    Text(
-                        text = "Перейти в кабинет Family Office",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                    )
                 }
             }
         }
