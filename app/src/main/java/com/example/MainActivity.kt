@@ -379,7 +379,9 @@ fun PfpAgentApp(
                             onRestore = onboardingViewModel::restoreLifeProtection
                         ),
                         onSelectQuestionnaireOption = onboardingViewModel::selectQuestionnaireOption,
-                        onSelectRiskLevel = onboardingViewModel::selectRiskLevel,
+                        onSelectRiskQuestionIndex = onboardingViewModel::selectRiskQuestionIndex,
+                        onReopenRiskQuestionnaire = onboardingViewModel::reopenRiskQuestionnaire,
+                        onFinishRiskReview = onboardingViewModel::finishRiskQuestionReview,
                         onPrevStep = onboardingViewModel::goToPreviousStep,
                         onSkipStep = onboardingViewModel::skipCurrentStep,
                         onNextStep = onboardingViewModel::goToNextStep,

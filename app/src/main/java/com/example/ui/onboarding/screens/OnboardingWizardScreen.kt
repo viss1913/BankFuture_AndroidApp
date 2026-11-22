@@ -110,7 +110,9 @@ fun OnboardingWizardScreen(
     reserveCallbacks: ReserveStepCallbacks,
     lifeProtectionCallbacks: LifeProtectionStepCallbacks,
     onSelectQuestionnaireOption: (String, String) -> Unit,
-    onSelectRiskLevel: (String) -> Unit,
+    onSelectRiskQuestionIndex: (Int) -> Unit = {},
+    onReopenRiskQuestionnaire: (Int) -> Unit = {},
+    onFinishRiskReview: () -> Unit = {},
     onPrevStep: () -> Unit,
     onSkipStep: () -> Unit,
     onNextStep: () -> Unit,
@@ -221,8 +223,9 @@ fun OnboardingWizardScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 Surface(
-                    color = AlabasterBackground.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, SubtleHairlineOutline.copy(alpha = 0.7f))
+                    color = AlabasterBackground.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    shadowElevation = 6.dp
                 ) {
                     Row(
                         modifier = Modifier
@@ -230,7 +233,7 @@ fun OnboardingWizardScreen(
                             .navigationBarsPadding()
                             .imePadding()
                             .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (state.step > 1 || state.isVoluntaryLaunch) {
@@ -240,10 +243,14 @@ fun OnboardingWizardScreen(
                                 },
                                 enabled = !state.isSubmitting,
                                 shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = PureCardSurface,
+                                    contentColor = EmeraldPrimary
+                                ),
+                                border = BorderStroke(1.2.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                                contentPadding = PaddingValues(horizontal = 18.dp),
                                 modifier = Modifier
-                                    .height(52.dp)
+                                    .height(54.dp)
                                     .testTag("onboarding_prev_btn")
                             ) {
                                 Icon(
@@ -254,6 +261,7 @@ fun OnboardingWizardScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (state.step > 1) "Назад" else "Отмена",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -491,7 +499,9 @@ fun OnboardingWizardScreen(
                                 else -> OnboardingStep5RiskAndRun(
                                     state = state,
                                     onSelectQuestionnaireOption = onSelectQuestionnaireOption,
-                                    onSelectRiskLevel = onSelectRiskLevel
+                                    onSelectRiskQuestionIndex = onSelectRiskQuestionIndex,
+                                    onReopenRiskQuestionnaire = onReopenRiskQuestionnaire,
+                                    onFinishRiskReview = onFinishRiskReview
                                 )
                             }
                         }
@@ -608,6 +618,73 @@ fun FirstRunResultScreen(
                             }
                         }
 
+                        val resolvedRisk = result.riskProfileResult
+                        val resolvedExplanation = result.riskProfileExplanation ?: resolvedRisk?.explanation
+                        if (resolvedRisk != null || resolvedExplanation != null) {
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = PureCardSurface.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("first_run_risk_summary_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "ИТОГОВЫЙ РИСК-ПРОФИЛЬ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BrassSecondary
+                                    )
+                                    val riskCode = resolvedRisk?.riskProfileExtended ?: resolvedRisk?.riskProfile
+                                    if (!riskCode.isNullOrBlank()) {
+                                        Text(
+                                            text = com.example.ui.onboarding.risk.RiskProfileAdvisor.labelRu(riskCode),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = EmeraldPrimary
+                                        )
+                                    }
+                                    val scoreParts = buildList {
+                                        resolvedRisk?.baseScore?.let { add("Ёмкость: ${String.format(java.util.Locale.US, "%.2f", it)}") }
+                                        resolvedRisk?.behaviorScore?.let { add("Поведение: ${String.format(java.util.Locale.US, "%.2f", it)}") }
+                                        resolvedRisk?.finalScore?.let { add("Итог: ${String.format(java.util.Locale.US, "%.2f", it)}") }
+                                    }
+                                    if (scoreParts.isNotEmpty()) {
+                                        Text(
+                                            text = scoreParts.joinToString(" • "),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    resolvedExplanation?.summary?.takeIf { it.isNotBlank() }?.let { summaryTxt ->
+                                        Text(
+                                            text = summaryTxt,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    if (resolvedExplanation?.keyFactors?.isNotEmpty() == true) {
+                                        resolvedExplanation.keyFactors.forEach { factor ->
+                                            Text(
+                                                text = "• $factor",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    resolvedExplanation?.caution?.takeIf { it.isNotBlank() }?.let { caution ->
+                                        Text(
+                                            text = caution,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         calc?.goals.orEmpty().forEachIndexed { idx, goal ->
                             Surface(
                                 shape = MaterialTheme.shapes.large,
@@ -653,20 +730,36 @@ fun FirstRunResultScreen(
                                         }
                                     }
 
+                                    val costWithInfl = goal.financials?.costWithInflation
+                                        ?: goal.summary?.targetAmountFuture
+                                    if (costWithInfl != null && costWithInfl > 0.0) {
+                                        ResultMetricRow("Стоимость с инфляцией", OnboardingFormatters.formatRub(costWithInfl))
+                                    }
                                     val endCap = goal.summary?.projectedCapitalAtEnd
                                         ?: goal.summary?.totalCapitalAtEnd
                                         ?: goal.passiveIncomeCalculation?.requiredCapital
                                     if (endCap != null) {
                                         ResultMetricRow("Капитал к концу срока", OnboardingFormatters.formatRub(endCap))
                                     }
-                                    goal.summary?.monthlyReplenishment?.let { monthly ->
+                                    val monthly = goal.financials?.recommendedReplenishment
+                                        ?: goal.summary?.monthlyReplenishment
+                                    if (monthly != null) {
                                         ResultMetricRow("Рекомендуемый взнос/мес", OnboardingFormatters.formatRub(monthly))
                                     }
-                                    val yieldPct = goal.summary?.accumulationYieldPercent
+                                    val gap = goal.financials?.capitalGap
+                                    if (gap != null && gap > 0.0) {
+                                        ResultMetricRow("Нехватка капитала (GAP)", OnboardingFormatters.formatRub(gap))
+                                    }
+                                    val yieldPct = goal.financials?.portfolioYieldAnnualPercent
+                                        ?: goal.summary?.accumulationYieldPercent
                                         ?: goal.summary?.portfolioYieldAnnual
                                         ?: goal.passiveIncomeCalculation?.yieldPercent
                                     if (yieldPct != null) {
                                         ResultMetricRow("Доходность портфеля", OnboardingFormatters.formatPercent(yieldPct))
+                                    }
+                                    val pdsTotal = goal.pdsCofinancing?.totalCofinancingWithInvestment
+                                    if (pdsTotal != null && pdsTotal > 0.0) {
+                                        ResultMetricRow("Софинансирование ПДС (с инвест.)", "+${OnboardingFormatters.formatRub(pdsTotal)}")
                                     }
                                     goal.details?.portfolioName?.let { pName ->
                                         ResultMetricRow("Портфель", pName)

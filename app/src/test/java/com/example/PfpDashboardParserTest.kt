@@ -208,4 +208,112 @@ class PfpDashboardParserTest {
         assertEquals(2, calc!!.goals.size)
         assertEquals(5400000.0, calc.summary?.totalCapital ?: 0.0, 0.1)
     }
+
+    @Test
+    fun parseClientDashboardJson_extractsFinancialsPdsCofinancingAndRiskScores() {
+        val raw = """
+            {
+              "client": {
+                "id": 95,
+                "first_name": "Дарья",
+                "last_name": "Соколова",
+                "has_plan": true,
+                "risk_profile_result": {
+                  "risk_profile": "BALANCED",
+                  "risk_profile_extended": "MODERATELY_AGGRESSIVE",
+                  "questionnaire_version_id": 1,
+                  "questionnaire_version_code": "finam-risk-v1",
+                  "base_score": 2.95,
+                  "behavior_score": 2.125,
+                  "behavior_coefficient": 1.025,
+                  "final_score": 3.12,
+                  "max_final_score_by_capacity": 2.6
+                },
+                "risk_profile_explanation": {
+                  "version": "v2",
+                  "title": "Пояснение по риск-профилю клиента",
+                  "summary": "По итогам оценки определён умеренно-агрессивный профиль.",
+                  "key_factors": [
+                    "Базовая ёмкость риска: 2.95",
+                    "Устойчивая реакция на просадку рынка"
+                  ],
+                  "recommendations": [
+                    "Сохраняйте подушку безопасности на депозитах"
+                  ],
+                  "caution": "Пояснение носит информационный характер."
+                },
+                "goals_summary": {
+                  "summary": {
+                    "goals_count": 1,
+                    "total_capital": 12450000
+                  },
+                  "goals": [
+                    {
+                      "goal_id": 10,
+                      "goal_name": "Квартира у моря",
+                      "goal_type": "INVESTMENT",
+                      "goal_type_id": 3,
+                      "term_months": 96,
+                      "financials": {
+                        "cost_initial": 8000000,
+                        "cost_with_inflation": 12450000,
+                        "inflation_annual_percent": 5.6,
+                        "initial_capital": 1500000,
+                        "capital_gap": 4200000,
+                        "recommended_replenishment": 68500,
+                        "monthly_replenishment_without_pds": 74000,
+                        "portfolio_yield_annual_percent": 15.8
+                      },
+                      "pds_cofinancing": {
+                        "cofinancing_next_year": 36000,
+                        "total_cofinancing_nominal": 288000,
+                        "total_cofinancing_with_investment": 495000,
+                        "pds_yield_annual_percent": 14.5,
+                        "new_capital_gap": 3705000
+                      },
+                      "summary": {
+                        "status": "OK",
+                        "projected_capital_at_end": 12450000
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val dashboard = PfpDashboardParser.parseClientDashboardJson(raw)
+        assertNotNull(dashboard)
+        dashboard!!
+
+        val risk = dashboard.riskProfileResult!!
+        assertEquals("BALANCED", risk.riskProfile)
+        assertEquals("MODERATELY_AGGRESSIVE", risk.riskProfileExtended)
+        assertEquals(1, risk.questionnaireVersionId)
+        assertEquals("finam-risk-v1", risk.questionnaireVersionCode)
+        assertEquals(2.95, risk.baseScore ?: 0.0, 0.001)
+        assertEquals(2.125, risk.behaviorScore ?: 0.0, 0.001)
+        assertEquals(1.025, risk.behaviorCoefficient ?: 0.0, 0.001)
+        assertEquals(3.12, risk.finalScore ?: 0.0, 0.001)
+        assertEquals(2.6, risk.maxFinalScoreByCapacity ?: 0.0, 0.001)
+
+        val exp = risk.explanation!!
+        assertEquals("Пояснение по риск-профилю клиента", exp.title)
+        assertEquals(2, exp.keyFactors.size)
+        assertEquals("Пояснение носит информационный характер.", exp.caution)
+
+        val goal = dashboard.calculation!!.goals.single()
+        val fin = goal.financials!!
+        assertEquals(12450000.0, fin.costWithInflation ?: 0.0, 0.1)
+        assertEquals(4200000.0, fin.capitalGap ?: 0.0, 0.1)
+        assertEquals(68500.0, fin.recommendedReplenishment ?: 0.0, 0.1)
+        assertEquals(74000.0, fin.monthlyReplenishmentWithoutPds ?: 0.0, 0.1)
+        assertEquals(15.8, fin.portfolioYieldAnnualPercent ?: 0.0, 0.01)
+
+        val pds = goal.pdsCofinancing!!
+        assertEquals(36000.0, pds.cofinancingNextYear ?: 0.0, 0.1)
+        assertEquals(495000.0, pds.totalCofinancingWithInvestment ?: 0.0, 0.1)
+        assertEquals(3705000.0, pds.newCapitalGap ?: 0.0, 0.1)
+    }
 }
+

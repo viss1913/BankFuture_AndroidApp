@@ -54,7 +54,7 @@ object SmartGoalAdvisorEngine {
                         type = GoalCategoryType.PASSIVE_INCOME,
                         reasonRule = "age_group_A",
                         headline = "Пассивный доход в будущем",
-                        description = "Ориентир: ${OnboardingFormatters.formatRub(suggestedMonthlyIncome)}/мес с $targetAge лет",
+                        description = "Финансовая независимость и доход с $targetAge лет",
                         athenaPrompt = "${greeting}в вашем возрасте удобно заранее сформировать капитал для пассивного дохода. Предлагаю цель с ориентиром — примите или измените параметры.",
                         isSimpleYesNo = false,
                         previewGoal = DraftGoal(
@@ -85,7 +85,7 @@ object SmartGoalAdvisorEngine {
                         type = GoalCategoryType.RETIREMENT,
                         reasonRule = "age_group_B",
                         headline = "Достойная пенсия",
-                        description = "Сохранение привычного уровня жизни: ${OnboardingFormatters.formatRub(pensionMonthlyIncome)}/мес с $targetAge лет",
+                        description = "Сохранение привычного уровня жизни с $targetAge лет",
                         athenaPrompt = "${greeting}в вашем возрасте важно заложить личный пенсионный капитал, чтобы не зависеть только от госвыплат. Предлагаю цель с ориентиром — примите или измените параметры.",
                         isSimpleYesNo = false,
                         previewGoal = DraftGoal(

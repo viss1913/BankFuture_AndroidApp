@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -42,8 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -125,6 +126,7 @@ private fun GoalSuggestionsSubStep(
     val isRetirement = suggestion.type == GoalCategoryType.RETIREMENT
     val isIncomeGoal = suggestion.type == GoalCategoryType.PASSIVE_INCOME || isRetirement
     val termYears = preview.termYearsText.toIntOrNull() ?: suggestion.type.defaultTermYears
+    val estimatedMonthlyContribution = SmartGoalAdvisorEngine.estimateMonthlyContribution(preview)
     val badgeText = buildString {
         if (state.goalSuggestions.size > 1) {
             append("${state.currentSuggestionIndex + 1} ИЗ ${state.goalSuggestions.size}")
@@ -135,150 +137,215 @@ private fun GoalSuggestionsSubStep(
         }
     }.takeIf { it.isNotBlank() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = PureCardSurface.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
-            shadowElevation = 2.dp,
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Layered hero photo + clean rounded card overlap (no muddy transition)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("goal_suggestion_card")
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                GoalHeroBanner(
-                    type = suggestion.type,
-                    headline = suggestion.headline,
-                    subtitle = suggestion.description,
-                    badgeText = badgeText,
-                    height = 204.dp
-                )
+            GoalHeroBanner(
+                type = suggestion.type,
+                headline = suggestion.headline,
+                subtitle = suggestion.description,
+                badgeText = badgeText,
+                height = 232.dp,
+                contentBottomPadding = 38.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+            )
 
-                if (!suggestion.isSimpleYesNo && !state.isEditingSuggestionInline) {
-                    val primaryMetricValue = if (isIncomeGoal) {
-                        "${OnboardingFormatters.formatRub(preview.targetAmount)}/мес"
-                    } else {
-                        OnboardingFormatters.formatRub(preview.targetAmount)
-                    }
-                    val primaryMetricSubLabel = if (isIncomeGoal) {
-                        "Желаемый доход"
-                    } else {
-                        "Целевая сумма"
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(WarmStoneSurfaceVariant.copy(alpha = 0.45f))
-                            .padding(horizontal = 16.dp, vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Savings,
-                                contentDescription = null,
-                                tint = EmeraldPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(
-                                text = "ПРЕДЗАПОЛНЕННЫЕ\nОРИЕНТИРЫ",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.5.sp,
-                                    lineHeight = 13.sp,
-                                    letterSpacing = 0.6.sp
-                                ),
-                                color = MutedSageOnSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = primaryMetricSubLabel,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = CharcoalOnBackground.copy(alpha = 0.78f),
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = primaryMetricValue,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp
-                                ),
-                                color = EmeraldPrimary,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        if (!isRetirement) {
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(74.dp)
-                                    .background(SubtleHairlineOutline)
-                            )
-
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CalendarMonth,
-                                    contentDescription = null,
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Text(
-                                    text = "ГОРИЗОНТ ЦЕЛИ",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.5.sp,
-                                        letterSpacing = 0.6.sp
-                                    ),
-                                    color = MutedSageOnSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "$termYears ${SmartGoalAdvisorEngine.yearsWord(termYears)}",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp
-                                    ),
-                                    color = CharcoalOnBackground,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                    HorizontalDivider(color = SubtleHairlineOutline)
-                }
-
-                AnimatedVisibility(visible = state.isEditingSuggestionInline) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        GoalDetailEditorCard(
-                            goal = preview,
-                            state = state,
-                            onGoalChange = { updated ->
-                                callbacks.onUpdateCurrentSuggestionGoal { updated }
-                            }
-                        )
-                    }
-                }
-
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = PureCardSurface,
+                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 204.dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // Top anchor figure + corner pencil button for editing parameters
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (!suggestion.isSimpleYesNo) {
+                                Text(
+                                    text = OnboardingFormatters.formatRub(preview.targetAmount),
+                                    style = MaterialTheme.typography.displayMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 31.sp,
+                                        lineHeight = 36.sp,
+                                        letterSpacing = (-0.5).sp
+                                    ),
+                                    color = EmeraldPrimary
+                                )
+                                Text(
+                                    text = if (isIncomeGoal) "в месяц" else "целевая сумма",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = MutedSageOnSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    text = "РЕКОМЕНДУЕМАЯ ЦЕЛЬ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedSageOnSurfaceVariant
+                                )
+                                Text(
+                                    text = suggestion.headline,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = EmeraldPrimary
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = callbacks.onToggleEditSuggestionInline,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("goal_suggestion_edit_btn")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (state.isEditingSuggestionInline) {
+                                            Icons.Default.Close
+                                        } else {
+                                            Icons.Default.Edit
+                                        },
+                                        contentDescription = if (state.isEditingSuggestionInline) {
+                                            "Свернуть параметры"
+                                        } else {
+                                            "Изменить параметры"
+                                        },
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Parameters strip (estimated monthly contribution + horizon, non-duplicate)
+                    if (!suggestion.isSimpleYesNo && !state.isEditingSuggestionInline) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = WarmStoneSurfaceVariant.copy(alpha = 0.48f),
+                            border = BorderStroke(1.dp, SubtleHairlineOutline.copy(alpha = 0.7f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Savings,
+                                        contentDescription = null,
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Расчётный взнос",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MutedSageOnSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = if (estimatedMonthlyContribution > 0.0) {
+                                            "~${OnboardingFormatters.formatRub(estimatedMonthlyContribution)}/мес"
+                                        } else {
+                                            "От капитала"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.5.sp
+                                        ),
+                                        color = CharcoalOnBackground,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+
+                                if (!isRetirement) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(48.dp)
+                                            .background(SubtleHairlineOutline)
+                                    )
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.CalendarMonth,
+                                            contentDescription = null,
+                                            tint = EmeraldPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Горизонт цели",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MutedSageOnSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "$termYears ${SmartGoalAdvisorEngine.yearsWord(termYears)}",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.5.sp
+                                            ),
+                                            color = CharcoalOnBackground,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = state.isEditingSuggestionInline) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HorizontalDivider(color = SubtleHairlineOutline)
+                            GoalDetailEditorCard(
+                                goal = preview,
+                                state = state,
+                                onGoalChange = { updated ->
+                                    callbacks.onUpdateCurrentSuggestionGoal { updated }
+                                }
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = callbacks.onAcceptCurrentSuggestion,
                         shape = RoundedCornerShape(999.dp),
@@ -288,78 +355,49 @@ private fun GoalSuggestionsSubStep(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
                             .testTag("goal_suggestion_accept_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = when {
                                 state.isEditingSuggestionInline -> "Сохранить и добавить"
                                 suggestion.isSimpleYesNo -> "Да, добавить"
                                 else -> "Принять цель"
-                            }
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = callbacks.onToggleEditSuggestionInline,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .testTag("goal_suggestion_edit_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    state.isEditingSuggestionInline -> "Свернуть"
-                                    suggestion.isSimpleYesNo -> "Уточнить"
-                                    else -> "Изменить"
-                                }
-                            )
-                        }
-
-                        TextButton(
-                            onClick = callbacks.onDeclineCurrentSuggestion,
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .testTag("goal_suggestion_decline_btn")
-                        ) {
-                            Text("Не сейчас")
-                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
         }
 
-        Box(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.CenterStart
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            TextButton(
+                onClick = callbacks.onDeclineCurrentSuggestion,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("goal_suggestion_decline_btn")
+            ) {
+                Text("Не сейчас")
+            }
+
             TextButton(
                 onClick = callbacks.onJumpToCatalog,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("goal_skip_to_catalog_btn")
             ) {
-                Text("Выбрать цели в каталоге →")
+                Text("Выбрать в каталоге →")
             }
         }
     }
@@ -376,7 +414,7 @@ private fun GoalCatalogSubStep(
         // Added goals block ("что уже завели")
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface.copy(alpha = 0.94f),
+            color = PureCardSurface,
             border = BorderStroke(1.dp, SubtleHairlineOutline),
             modifier = Modifier
                 .fillMaxWidth()
@@ -492,11 +530,11 @@ private fun GoalCatalogSubStep(
             }
         }
 
-        // Available goal categories with bespoke hero artwork
+        // Available goal categories with matching clean rounded overlap cards
         if (availableCategories.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PureCardSurface.copy(alpha = 0.94f),
+                color = PureCardSurface,
                 border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -541,56 +579,51 @@ private fun CatalogGoalTile(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = WarmStoneSurfaceVariant.copy(alpha = 0.42f),
+        shape = RoundedCornerShape(18.dp),
+        color = PureCardSurface,
         border = BorderStroke(1.dp, SubtleHairlineOutline),
+        shadowElevation = 2.dp,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag("goal_catalog_tile_${category.code}")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = goalHeroDrawableRes(category)),
+                contentDescription = category.title,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(86.dp)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-            ) {
-                Image(
-                    painter = painterResource(id = goalHeroDrawableRes(category)),
-                    contentDescription = category.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                1.0f to Color.Black.copy(alpha = 0.25f)
-                            )
-                        )
-                )
-            }
+                    .height(98.dp)
+                    .align(Alignment.TopCenter)
+            )
 
-            Column(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            Surface(
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                color = PureCardSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 80.dp)
             ) {
-                Text(
-                    text = category.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = category.shortHint,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = category.title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = category.shortHint,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -607,75 +640,80 @@ private fun GoalEditSubStep(
         return
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        GoalHeroBanner(
+            type = goal.goalCategory,
+            headline = goal.goalCategory.title,
+            subtitle = goal.goalCategory.shortHint,
+            badgeText = goal.goalCategory.groupName.uppercase(),
+            height = 176.dp,
+            contentBottomPadding = 34.dp,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+        )
+
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = PureCardSurface.copy(alpha = 0.96f),
+            color = PureCardSurface,
             border = BorderStroke(1.dp, SubtleHairlineOutline),
-            modifier = Modifier.fillMaxWidth()
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 152.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                GoalHeroBanner(
-                    type = goal.goalCategory,
-                    headline = goal.goalCategory.title,
-                    subtitle = goal.goalCategory.shortHint,
-                    badgeText = goal.goalCategory.groupName.uppercase(),
-                    height = 152.dp
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                GoalDetailEditorCard(
+                    goal = goal,
+                    state = state,
+                    onGoalChange = { updated ->
+                        callbacks.onUpdateGoal(goal.id) { updated }
+                    }
                 )
 
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    GoalDetailEditorCard(
-                        goal = goal,
-                        state = state,
-                        onGoalChange = { updated ->
-                            callbacks.onUpdateGoal(goal.id) { updated }
-                        }
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    OutlinedButton(
+                        onClick = { callbacks.onRemoveGoal(goal.id) },
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("goal_editor_delete_btn")
                     ) {
-                        OutlinedButton(
-                            onClick = { callbacks.onRemoveGoal(goal.id) },
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("goal_editor_delete_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Удалить цель",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Удалить", color = MaterialTheme.colorScheme.error)
-                        }
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Удалить цель",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Удалить", color = MaterialTheme.colorScheme.error)
+                    }
 
-                        Button(
-                            onClick = callbacks.onFinishGoalEditor,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = IvoryOnPrimary
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("goal_editor_save_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Сохранить")
-                        }
+                    Button(
+                        onClick = callbacks.onFinishGoalEditor,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = IvoryOnPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("goal_editor_save_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Сохранить")
                     }
                 }
             }
@@ -700,7 +738,7 @@ private fun GoalSummarySubStep(
         if (state.goals.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PureCardSurface.copy(alpha = 0.94f),
+                color = PureCardSurface,
                 border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -774,7 +812,7 @@ private fun GoalSummarySubStep(
         } else {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PureCardSurface.copy(alpha = 0.94f),
+                color = PureCardSurface,
                 border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -800,7 +838,7 @@ private fun GoalSummarySubStep(
             val estMonthly = SmartGoalAdvisorEngine.estimateMonthlyContribution(goal)
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PureCardSurface.copy(alpha = 0.94f),
+                color = PureCardSurface,
                 border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -926,7 +964,7 @@ private fun GoalSummarySubStep(
         if (state.declinedSuggestions.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PureCardSurface.copy(alpha = 0.94f),
+                color = PureCardSurface,
                 border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {

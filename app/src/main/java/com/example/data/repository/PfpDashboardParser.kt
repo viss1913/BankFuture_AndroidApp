@@ -13,6 +13,7 @@ import com.example.data.model.ClientRawGoalDto
 import com.example.data.model.ConsolidatedPortfolioDto
 import com.example.data.model.GoalCalculationDetails
 import com.example.data.model.GoalCalculationSummary
+import com.example.data.model.GoalFinancialsDto
 import com.example.data.model.InsuranceMatrixRiskLine
 import com.example.data.model.InsuranceRiskLine
 import com.example.data.model.MonthlySchedulePoint
@@ -21,6 +22,7 @@ import com.example.data.model.NsjTaxBenefitDto
 import com.example.data.model.PaginationMeta
 import com.example.data.model.PassiveIncomeDetails
 import com.example.data.model.PdsBenefitDto
+import com.example.data.model.PdsCofinancingDto
 import com.example.data.model.PortfolioInstrumentLine
 import com.example.data.model.RiskProfileExplanationDto
 import com.example.data.model.RiskProfileResultDto
@@ -86,7 +88,10 @@ object PfpDashboardParser {
         val hasPlanSummary = isNonEmptyJsonValue(summaryRaw)
         val parsedSummary = parseCalculationResponseJson(summaryRaw)
 
-        val riskResult = parseRiskProfileResult(obj.optJSONObject("risk_profile_result"))
+        val riskResult = parseRiskProfileResult(
+            riskObj = obj.optJSONObject("risk_profile_result"),
+            fallbackExplanationObj = obj.optJSONObject("risk_profile_explanation")
+        )
         val familyObj = obj.optJSONObject("family_profile")
         val maritalStatus = familyObj?.let { optString(it, "marital_status") }
 
@@ -249,7 +254,12 @@ object PfpDashboardParser {
         val goals = parseCalculatedGoals(arr)
         if (goals.isEmpty()) return null
         val totalCap = goals.sumOf {
-            it.summary?.projectedCapitalAtEnd ?: it.summary?.totalCapitalAtEnd ?: it.summary?.initialCapital ?: 0.0
+            it.summary?.projectedCapitalAtEnd
+                ?: it.summary?.totalCapitalAtEnd
+                ?: it.financials?.costWithInflation
+                ?: it.passiveIncomeCalculation?.requiredCapital
+                ?: it.summary?.initialCapital
+                ?: 0.0
         }
         val totalTax = goals.sumOf { (it.summary?.totalTaxBenefit ?: 0.0) + (it.summary?.totalCofinancing ?: 0.0) }
         return CalculationResponse(
@@ -285,7 +295,12 @@ object PfpDashboardParser {
             }
             val taxSummary = s.optJSONObject("tax_benefits_summary")?.let(::parseTaxBenefitsSummary)
             val fallbackCap = goals.sumOf {
-                it.summary?.projectedCapitalAtEnd ?: it.summary?.totalCapitalAtEnd ?: it.summary?.initialCapital ?: 0.0
+                it.summary?.projectedCapitalAtEnd
+                    ?: it.summary?.totalCapitalAtEnd
+                    ?: it.financials?.costWithInflation
+                    ?: it.passiveIncomeCalculation?.requiredCapital
+                    ?: it.summary?.initialCapital
+                    ?: 0.0
             }
             CalculationSummary(
                 goalsCount = optInt(s, "goals_count") ?: goals.size.takeIf { it > 0 },
@@ -302,7 +317,12 @@ object PfpDashboardParser {
             CalculationSummary(
                 goalsCount = goals.size,
                 totalCapital = goals.sumOf {
-                    it.summary?.projectedCapitalAtEnd ?: it.summary?.totalCapitalAtEnd ?: it.summary?.initialCapital ?: 0.0
+                    it.summary?.projectedCapitalAtEnd
+                        ?: it.summary?.totalCapitalAtEnd
+                        ?: it.financials?.costWithInflation
+                        ?: it.passiveIncomeCalculation?.requiredCapital
+                        ?: it.summary?.initialCapital
+                        ?: 0.0
                 }
             )
         } else null
@@ -370,6 +390,8 @@ object PfpDashboardParser {
                 val detObj = g.optJSONObject("details")
                 val passiveObj = g.optJSONObject("passive_income_calculation")
                 val nsjObj = g.optJSONObject("nsj_calculation")
+                val financialsObj = g.optJSONObject("financials")
+                val pdsObj = g.optJSONObject("pds_cofinancing")
 
                 val goalSummary = sumObj?.let { s ->
                     GoalCalculationSummary(
@@ -420,6 +442,29 @@ object PfpDashboardParser {
                     )
                 }
 
+                val goalFinancials = financialsObj?.let { f ->
+                    GoalFinancialsDto(
+                        costInitial = optDouble(f, "cost_initial"),
+                        costWithInflation = optDouble(f, "cost_with_inflation"),
+                        inflationAnnualPercent = optDouble(f, "inflation_annual_percent"),
+                        initialCapital = optDouble(f, "initial_capital"),
+                        capitalGap = optDouble(f, "capital_gap"),
+                        recommendedReplenishment = optDouble(f, "recommended_replenishment"),
+                        monthlyReplenishmentWithoutPds = optDouble(f, "monthly_replenishment_without_pds"),
+                        portfolioYieldAnnualPercent = optDouble(f, "portfolio_yield_annual_percent")
+                    )
+                }
+
+                val pdsCofinancing = pdsObj?.let { p ->
+                    PdsCofinancingDto(
+                        cofinancingNextYear = optDouble(p, "cofinancing_next_year"),
+                        totalCofinancingNominal = optDouble(p, "total_cofinancing_nominal"),
+                        totalCofinancingWithInvestment = optDouble(p, "total_cofinancing_with_investment"),
+                        pdsYieldAnnualPercent = optDouble(p, "pds_yield_annual_percent"),
+                        newCapitalGap = optDouble(p, "new_capital_gap")
+                    )
+                }
+
                 val passiveCalc = passiveObj?.let { p ->
                     PassiveIncomeDetails(
                         desiredMonthlyIncomeInitial = optDouble(p, "desired_monthly_income_initial"),
@@ -449,6 +494,8 @@ object PfpDashboardParser {
                         riskProfileExtended = optString(g, "risk_profile_extended"),
                         summary = goalSummary,
                         details = goalDetails,
+                        financials = goalFinancials,
+                        pdsCofinancing = pdsCofinancing,
                         passiveIncomeCalculation = passiveCalc,
                         nsjCalculation = nsjCalc,
                         error = optString(g, "error")
@@ -554,24 +601,33 @@ object PfpDashboardParser {
         }
     }
 
-    private fun parseRiskProfileResult(riskObj: JSONObject?): RiskProfileResultDto? {
+    private fun parseRiskProfileResult(
+        riskObj: JSONObject?,
+        fallbackExplanationObj: JSONObject? = null
+    ): RiskProfileResultDto? {
         if (riskObj == null) return null
-        val explObj = riskObj.optJSONObject("explanation")
+        val explObj = fallbackExplanationObj ?: riskObj.optJSONObject("explanation")
         val explanation = explObj?.let { ex ->
             RiskProfileExplanationDto(
+                version = optString(ex, "version"),
                 title = optString(ex, "title"),
                 summary = optString(ex, "summary"),
                 keyFactors = parseStringList(ex.optJSONArray("key_factors")),
                 recommendations = parseStringList(ex.optJSONArray("recommendations")),
-                caution = optString(ex, "caution")
+                caution = optString(ex, "caution"),
+                agentNote = optString(ex, "agent_note")
             )
         }
         return RiskProfileResultDto(
             riskProfile = optString(riskObj, "risk_profile"),
             riskProfileExtended = optString(riskObj, "risk_profile_extended"),
+            questionnaireVersionId = optInt(riskObj, "questionnaire_version_id"),
+            questionnaireVersionCode = optString(riskObj, "questionnaire_version_code"),
             baseScore = optDouble(riskObj, "base_score"),
             behaviorScore = optDouble(riskObj, "behavior_score"),
+            behaviorCoefficient = optDouble(riskObj, "behavior_coefficient"),
             finalScore = optDouble(riskObj, "final_score"),
+            maxFinalScoreByCapacity = optDouble(riskObj, "max_final_score_by_capacity"),
             explanation = explanation
         )
     }

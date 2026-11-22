@@ -4,6 +4,8 @@ import com.example.data.model.AgentClientRow
 import com.example.data.model.AuthMeResponse
 import com.example.data.model.FirstRunResponse
 import com.example.data.model.PortfolioClassDto
+import com.example.data.model.RiskProfileExplanationDto
+import com.example.data.model.RiskProfileResultDto
 import com.example.data.model.RiskQuestionnaireV2
 import com.example.data.repository.PfpRepository
 import com.example.ui.onboarding.goals.GoalCategoryType
@@ -162,6 +164,12 @@ data class OnboardingFormState(
     val questionnaire: RiskQuestionnaireV2? = null,
     val isLoadingQuestionnaire: Boolean = false,
     val questionnaireAnswers: Map<String, String> = emptyMap(),
+    val currentRiskQuestionIndex: Int = 0,
+    val showRiskQuestionReview: Boolean = true,
+    val isEvaluatingRisk: Boolean = false,
+    val evaluatedRiskResult: RiskProfileResultDto? = null,
+    val evaluatedRiskExplanation: RiskProfileExplanationDto? = null,
+    val riskEvaluationError: String? = null,
     val selectedRiskProfile: String = "BALANCED",
     val selectedRiskExtended: String = "BALANCED",
 

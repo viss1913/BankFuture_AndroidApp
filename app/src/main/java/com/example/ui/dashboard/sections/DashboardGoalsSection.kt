@@ -170,6 +170,7 @@ private fun GoalResultDetailCard(
                 }
 
                 val monthly = summary?.monthlyReplenishment
+                    ?: goal.financials?.recommendedReplenishment
                     ?: summary?.annualPremium?.let { it / 12.0 }
                 if (monthly != null && monthly > 0.0) {
                     Column(horizontalAlignment = Alignment.End) {
@@ -194,14 +195,20 @@ private fun GoalResultDetailCard(
                 ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    summary?.initialCapital?.takeIf { it > 0.0 }?.let {
+                    (summary?.initialCapital ?: goal.financials?.initialCapital)?.takeIf { it > 0.0 }?.let {
                         GoalKeyMetric("Стартовый капитал", OnboardingFormatters.formatRub(it))
                     }
-                    summary?.targetAmountInitial?.takeIf { it > 0.0 && !isLife }?.let {
+                    (summary?.targetAmountInitial ?: goal.financials?.costInitial)?.takeIf { it > 0.0 && !isLife }?.let {
                         GoalKeyMetric("Цель (в текущих ценах)", OnboardingFormatters.formatRub(it))
                     }
-                    summary?.targetAmountFuture?.takeIf { it > 0.0 && !isLife }?.let {
+                    (summary?.targetAmountFuture ?: goal.financials?.costWithInflation)?.takeIf { it > 0.0 && !isLife }?.let {
                         GoalKeyMetric("Цель с учётом инфляции", OnboardingFormatters.formatRub(it))
+                    }
+                    goal.financials?.capitalGap?.takeIf { it > 0.0 && !isLife }?.let {
+                        GoalKeyMetric("Нехватка капитала (GAP)", OnboardingFormatters.formatRub(it))
+                    }
+                    goal.financials?.monthlyReplenishmentWithoutPds?.takeIf { it > 0.0 && !isLife }?.let {
+                        GoalKeyMetric("Взнос без ПДС/мес", OnboardingFormatters.formatRub(it))
                     }
 
                     if (isPassive) {
@@ -222,19 +229,26 @@ private fun GoalResultDetailCard(
                         ?: summary?.portfolioYieldAnnual
                         ?: summary?.payoutYieldPercent
                         ?: summary?.investmentYieldPercent
+                        ?: goal.financials?.portfolioYieldAnnualPercent
                         ?: goal.passiveIncomeCalculation?.yieldPercent
                     yieldVal?.takeIf { it > 0.0 }?.let {
                         GoalKeyMetric("Ожидаемая доходность", OnboardingFormatters.formatPercent(it))
                     }
 
                     val taxTotal = (summary?.totalTaxBenefit ?: 0.0) + (details?.totalTaxDeductions ?: 0.0)
-                    val cofin = summary?.totalCofinancing ?: 0.0
+                    val cofin = summary?.totalCofinancing
+                        ?: goal.pdsCofinancing?.totalCofinancingWithInvestment
+                        ?: goal.pdsCofinancing?.totalCofinancingNominal
+                        ?: 0.0
                     if (taxTotal > 0.0) {
                         val effectiveTax = summary?.totalTaxBenefit ?: details?.totalTaxDeductions
                         GoalKeyMetric("Налоговые вычеты", "+${OnboardingFormatters.formatRub(effectiveTax)}")
                     }
                     if (cofin > 0.0) {
                         GoalKeyMetric("Софинансирование ПДС", "+${OnboardingFormatters.formatRub(cofin)}")
+                    }
+                    goal.pdsCofinancing?.cofinancingNextYear?.takeIf { it > 0.0 }?.let { nextYr ->
+                        GoalKeyMetric("ПДС софинансирование (след. год)", "+${OnboardingFormatters.formatRub(nextYr)}")
                     }
 
                     details?.portfolioName?.let { pName ->

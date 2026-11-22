@@ -109,48 +109,121 @@ fun DashboardOverviewSection(
             TaxBenefitsBreakdownCard(taxBenefits = tax)
         }
 
-        dashboard.riskProfileResult?.explanation?.let { explanation ->
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        dashboard.riskProfileResult?.let { riskRes ->
+            val explanation = riskRes.explanation
+            val resolvedCode = riskRes.riskProfileExtended ?: riskRes.riskProfile
+            val hasScores = riskRes.baseScore != null || riskRes.behaviorScore != null || riskRes.finalScore != null
+            if (explanation != null || hasScores || !resolvedCode.isNullOrBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = explanation.title ?: "Аналитика риск-профиля",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    explanation.summary?.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (explanation.recommendations.isNotEmpty()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        explanation.recommendations.forEach { rec ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = explanation?.title ?: "Аналитика риск-профиля",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (!resolvedCode.isNullOrBlank()) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = com.example.ui.onboarding.risk.RiskProfileAdvisor.labelRu(resolvedCode),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (hasScores) {
+                            val scoreParts = buildList {
+                                riskRes.baseScore?.let {
+                                    add("Базовая ёмкость: ${String.format(java.util.Locale.US, "%.2f", it)}")
+                                }
+                                riskRes.behaviorScore?.let { b ->
+                                    val coef = riskRes.behaviorCoefficient?.let { c ->
+                                        " (×${String.format(java.util.Locale.US, "%.2f", c)})"
+                                    }.orEmpty()
+                                    add("Поведение: ${String.format(java.util.Locale.US, "%.2f", b)}$coef")
+                                }
+                                riskRes.finalScore?.let {
+                                    add("Итог: ${String.format(java.util.Locale.US, "%.2f", it)}")
+                                }
+                            }
                             Text(
-                                text = "• $rec",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = scoreParts.joinToString(" • "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        explanation?.summary?.takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (explanation?.keyFactors?.isNotEmpty() == true) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(
+                                text = "Ключевые факторы",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            explanation.keyFactors.forEach { factor ->
+                                Text(
+                                    text = "• $factor",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (explanation?.recommendations?.isNotEmpty() == true) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(
+                                text = "Рекомендации",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            explanation.recommendations.forEach { rec ->
+                                Text(
+                                    text = "• $rec",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        explanation?.caution?.takeIf { it.isNotBlank() }?.let { caution ->
+                            Text(
+                                text = caution,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

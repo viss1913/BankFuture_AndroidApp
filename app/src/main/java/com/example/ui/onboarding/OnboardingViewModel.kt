@@ -18,16 +18,20 @@ import com.example.data.model.ClientDashboardData
 import com.example.data.model.ClientExpenseItemDto
 import com.example.data.model.ClientExpensePayload
 import com.example.data.model.ClientGoalPayload
+import com.example.data.model.EvaluateRiskClientRef
+import com.example.data.model.EvaluateRiskGoalRef
+import com.example.data.model.EvaluateRiskProfileRequest
 import com.example.data.model.FamilyChildPayload
+import com.example.data.model.FamilyObligationPayload
 import com.example.data.model.FamilyProfilePayload
 import com.example.data.model.FamilySpousePayload
 import com.example.data.model.FirstRunResponse
 import com.example.data.model.FullClientRequest
 import com.example.data.model.GoalCalculationSummary
+import com.example.data.model.GoalFinancialsDto
 import com.example.data.model.OnboardingClientPayload
-import com.example.data.model.RiskOptionV2
+import com.example.data.model.RiskProfileExplanationDto
 import com.example.data.model.RiskProfileResultDto
-import com.example.data.model.RiskQuestionV2
 import com.example.data.model.RiskQuestionnaireV2
 import com.example.data.model.TaxChildPayload
 import com.example.data.repository.ApiResult
@@ -44,6 +48,7 @@ import com.example.ui.onboarding.goals.GoalPriority
 import com.example.ui.onboarding.goals.GoalSuggestion
 import com.example.ui.onboarding.goals.LifeProtectionAdvisor
 import com.example.ui.onboarding.goals.SmartGoalAdvisorEngine
+import com.example.ui.onboarding.risk.RiskProfileAdvisor
 import com.example.util.OnboardingFormatters
 import kotlin.math.pow
 import kotlin.math.roundToLong
@@ -232,43 +237,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun loadReferenceData() {
         if (isLocalPreviewMode) {
-            val localQuestionnaire = RiskQuestionnaireV2(
-                id = 1,
-                code = "FO_RISK_V2",
-                name = "Экспресс-оценка риск-профиля",
-                questions = listOf(
-                    RiskQuestionV2(
-                        code = "HORIZON",
-                        title = "На какой срок вы готовы размещать основную часть капитала?",
-                        sortOrder = 1,
-                        options = listOf(
-                            RiskOptionV2("SHORT", "До 2 лет", 1),
-                            RiskOptionV2("MEDIUM", "3–7 лет", 2),
-                            RiskOptionV2("LONG", "Более 7 лет", 3)
-                        )
-                    ),
-                    RiskQuestionV2(
-                        code = "DRAWDOWN",
-                        title = "Как вы отнесётесь к временной просадке портфеля на 10–15%?",
-                        sortOrder = 2,
-                        options = listOf(
-                            RiskOptionV2("EXIT", "Закрою позиции", 1),
-                            RiskOptionV2("HOLD", "Спокойно пережду", 2),
-                            RiskOptionV2("BUY_MORE", "Докуплены активы дешевле", 3)
-                        )
-                    )
-                )
-            )
             _formState.update {
                 it.copy(
                     portfolioClasses = PfpRepository.defaultPortfolioClasses(),
-                    questionnaire = localQuestionnaire,
+                    questionnaire = RiskProfileAdvisor.FINAM_RISK_V1_QUESTIONNAIRE,
                     isLoadingQuestionnaire = false,
-                    questionnaireAnswers = if (it.questionnaireAnswers.isEmpty()) {
-                        mapOf("HORIZON" to "MEDIUM", "DRAWDOWN" to "HOLD")
-                    } else {
-                        it.questionnaireAnswers
-                    }
+                    currentRiskQuestionIndex = 0,
+                    showRiskQuestionReview = true
                 )
             }
             return
@@ -282,22 +257,23 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             _formState.update { it.copy(isLoadingQuestionnaire = true) }
             when (val res = repository.fetchRiskQuestionnaire()) {
                 is ApiResult.Success -> {
-                    val q = res.data
-                    val defaults = q?.questions?.associate { question ->
-                        val middleOption = question.options.getOrNull(question.options.size / 2)
-                            ?: question.options.firstOrNull()
-                        question.code to (middleOption?.code ?: "")
-                    }?.filterValues { it.isNotBlank() }.orEmpty()
+                    val loaded = res.data?.takeIf { it.questions.isNotEmpty() }
+                        ?: RiskProfileAdvisor.FINAM_RISK_V1_QUESTIONNAIRE
                     _formState.update {
                         it.copy(
-                            questionnaire = q,
+                            questionnaire = loaded,
                             isLoadingQuestionnaire = false,
-                            questionnaireAnswers = if (it.questionnaireAnswers.isEmpty()) defaults else it.questionnaireAnswers
+                            currentRiskQuestionIndex = RiskProfileAdvisor.firstUnansweredIndex(loaded, it.questionnaireAnswers)
                         )
                     }
                 }
                 is ApiResult.Error -> {
-                    _formState.update { it.copy(isLoadingQuestionnaire = false) }
+                    _formState.update {
+                        it.copy(
+                            questionnaire = it.questionnaire ?: RiskProfileAdvisor.FINAM_RISK_V1_QUESTIONNAIRE,
+                            isLoadingQuestionnaire = false
+                        )
+                    }
                 }
             }
         }
@@ -923,20 +899,170 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     // ==================== RISK PROFILE ====================
 
     fun selectQuestionnaireOption(questionCode: String, optionCode: String) {
+        var shouldEvaluate = false
         _formState.update { state ->
+            val updatedAnswers = state.questionnaireAnswers + (questionCode to optionCode)
+            val ordered = RiskProfileAdvisor.orderedQuestions(state.questionnaire)
+            val answeredIdx = ordered.indexOfFirst { it.code == questionCode }.coerceAtLeast(0)
+            val isNowComplete = RiskProfileAdvisor.isQuestionnaireComplete(state.questionnaire, updatedAnswers)
+            val nextIdx = if (isNowComplete) {
+                answeredIdx
+            } else {
+                val afterUnanswered = (answeredIdx + 1 until ordered.size)
+                    .firstOrNull { updatedAnswers[ordered[it].code].isNullOrBlank() }
+                afterUnanswered ?: RiskProfileAdvisor.firstUnansweredIndex(state.questionnaire, updatedAnswers)
+            }
+            shouldEvaluate = isNowComplete
             state.copy(
-                questionnaireAnswers = state.questionnaireAnswers + (questionCode to optionCode),
+                questionnaireAnswers = updatedAnswers,
+                currentRiskQuestionIndex = nextIdx,
+                showRiskQuestionReview = !isNowComplete,
+                riskEvaluationError = null,
+                errorMessage = null
+            )
+        }
+        if (shouldEvaluate) {
+            evaluateCurrentRiskProfile()
+        }
+    }
+
+    fun selectRiskQuestionIndex(index: Int) {
+        _formState.update { state ->
+            val ordered = RiskProfileAdvisor.orderedQuestions(state.questionnaire)
+            val safeIdx = index.coerceIn(0, (ordered.size - 1).coerceAtLeast(0))
+            state.copy(
+                currentRiskQuestionIndex = safeIdx,
+                showRiskQuestionReview = true,
                 errorMessage = null
             )
         }
     }
 
-    fun selectRiskLevel(extended: String) {
-        val baseThree = when (extended) {
-            "CONSERVATIVE", "MODERATELY_CONSERVATIVE" -> "CONSERVATIVE"
-            "AGGRESSIVE", "MODERATELY_AGGRESSIVE" -> "AGGRESSIVE"
-            else -> "BALANCED"
+    fun reopenRiskQuestionnaire(startIndex: Int = 0) {
+        _formState.update { state ->
+            val ordered = RiskProfileAdvisor.orderedQuestions(state.questionnaire)
+            val safeIdx = startIndex.coerceIn(0, (ordered.size - 1).coerceAtLeast(0))
+            state.copy(
+                currentRiskQuestionIndex = safeIdx,
+                showRiskQuestionReview = true,
+                errorMessage = null
+            )
         }
+    }
+
+    fun finishRiskQuestionReview() {
+        val state = _formState.value
+        if (!RiskProfileAdvisor.isQuestionnaireComplete(state.questionnaire, state.questionnaireAnswers)) {
+            _formState.update {
+                it.copy(
+                    currentRiskQuestionIndex = RiskProfileAdvisor.firstUnansweredIndex(it.questionnaire, it.questionnaireAnswers),
+                    errorMessage = "Ответьте на все 8 вопросов риск-профиля"
+                )
+            }
+            return
+        }
+        _formState.update { it.copy(showRiskQuestionReview = false, errorMessage = null) }
+        if (state.evaluatedRiskResult == null) {
+            evaluateCurrentRiskProfile()
+        }
+    }
+
+    fun evaluateCurrentRiskProfile() {
+        val state = _formState.value
+        val answers = state.questionnaireAnswers
+        if (!RiskProfileAdvisor.isQuestionnaireComplete(state.questionnaire, answers)) return
+
+        if (isLocalPreviewMode) {
+            val (resultDto, explanationDto) = RiskProfileAdvisor.evaluateLocalFallback(
+                state = state,
+                answers = answers,
+                isGuestCapped = false
+            )
+            val threeLevel = RiskProfileAdvisor.foldToThreeLevels(resultDto.riskProfileExtended ?: resultDto.riskProfile)
+            val extended = resultDto.riskProfileExtended ?: threeLevel
+            _formState.update {
+                it.copy(
+                    isEvaluatingRisk = false,
+                    evaluatedRiskResult = resultDto,
+                    evaluatedRiskExplanation = explanationDto,
+                    selectedRiskProfile = threeLevel,
+                    selectedRiskExtended = extended,
+                    riskEvaluationError = null
+                )
+            }
+            return
+        }
+
+        val anchorGoal = state.goals.firstOrNull { it.goalTypeId != 7 && it.goalTypeId != 5 }
+            ?: state.goals.firstOrNull()
+        val effectiveBirthIso = OnboardingFormatters.parseDisplayOrIsoToIso(state.birthDateInput)
+            ?: state.birthDateIso
+        val req = EvaluateRiskProfileRequest(
+            riskProfileAnswers = answers,
+            goal = anchorGoal?.let {
+                EvaluateRiskGoalRef(
+                    goalTypeId = RiskProfileAdvisor.resolveGoalTypeId(
+                        category = it.goalCategory,
+                        portfolioClasses = state.portfolioClasses,
+                        fallbackId = it.goalTypeId
+                    ),
+                    termMonths = it.termMonths
+                )
+            } ?: EvaluateRiskGoalRef(goalTypeId = 3, termMonths = 60),
+            client = EvaluateRiskClientRef(
+                birthDate = effectiveBirthIso,
+                gender = state.gender
+            )
+        )
+
+        viewModelScope.launch {
+            _formState.update { it.copy(isEvaluatingRisk = true, riskEvaluationError = null) }
+            when (val res = repository.evaluateRiskProfile(req)) {
+                is ApiResult.Success -> {
+                    val serverRes = res.data.riskProfileResult
+                    val serverExp = res.data.riskProfileExplanation ?: serverRes?.explanation
+                    val resolvedExtended = serverRes?.riskProfileExtended
+                        ?: serverRes?.riskProfile
+                        ?: state.selectedRiskExtended
+                    val resolvedThree = RiskProfileAdvisor.foldToThreeLevels(
+                        serverRes?.riskProfile ?: resolvedExtended
+                    )
+                    _formState.update {
+                        it.copy(
+                            isEvaluatingRisk = false,
+                            evaluatedRiskResult = serverRes?.copy(
+                                explanation = serverRes.explanation ?: serverExp
+                            ),
+                            evaluatedRiskExplanation = serverExp,
+                            selectedRiskProfile = resolvedThree,
+                            selectedRiskExtended = resolvedExtended,
+                            riskEvaluationError = null
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    val (fallbackDto, fallbackExp) = RiskProfileAdvisor.evaluateLocalFallback(
+                        state = _formState.value,
+                        answers = answers,
+                        isGuestCapped = true
+                    )
+                    _formState.update {
+                        it.copy(
+                            isEvaluatingRisk = false,
+                            evaluatedRiskResult = fallbackDto,
+                            evaluatedRiskExplanation = fallbackExp,
+                            selectedRiskProfile = RiskProfileAdvisor.foldToThreeLevels(fallbackDto.riskProfileExtended),
+                            selectedRiskExtended = fallbackDto.riskProfileExtended ?: "BALANCED",
+                            riskEvaluationError = null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectRiskLevel(extended: String) {
+        val baseThree = RiskProfileAdvisor.foldToThreeLevels(extended)
         _formState.update {
             it.copy(
                 selectedRiskProfile = baseThree,
@@ -1234,6 +1360,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     null
                 }
             }
+            11 -> {
+                if (!RiskProfileAdvisor.isQuestionnaireComplete(state.questionnaire, state.questionnaireAnswers)) {
+                    "Заполни риск-профиль полностью (ответьте на все 8 вопросов)"
+                } else {
+                    null
+                }
+            }
             else -> null
         }
     }
@@ -1242,27 +1375,50 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         val state = _formState.value
         val stepError = validateStep(state)
         if (stepError != null) {
-            _formState.update { it.copy(errorMessage = stepError) }
+            _formState.update {
+                it.copy(
+                    errorMessage = stepError,
+                    currentRiskQuestionIndex = if (it.step == 11) {
+                        RiskProfileAdvisor.firstUnansweredIndex(it.questionnaire, it.questionnaireAnswers)
+                    } else it.currentRiskQuestionIndex,
+                    showRiskQuestionReview = if (it.step == 11) true else it.showRiskQuestionReview
+                )
+            }
             return
         }
 
         val effectiveBirthIso = OnboardingFormatters.parseDisplayOrIsoToIso(state.birthDateInput)
             ?: state.birthDateIso
 
+        // Map expenses cleanly to spec enum categories (LOANS, HOUSING, CHILDREN, OTHER)
         val expensesList = buildList {
-            if (state.expenseCredits > 0) add(ClientExpensePayload("CREDITS", "Кредиты", state.expenseCredits))
-            if (state.expenseMortgage > 0) add(ClientExpensePayload("MORTGAGE", "Ипотека", state.expenseMortgage))
-            if (state.expenseRent > 0) add(ClientExpensePayload("RENT", "Аренда недвижимости", state.expenseRent))
-            if (state.expenseAlimony > 0) add(ClientExpensePayload("ALIMONY", "Алименты", state.expenseAlimony))
+            if (state.expenseCredits > 0) add(ClientExpensePayload("LOANS", "Кредиты", state.expenseCredits))
+            val housingTotal = state.expenseMortgage + state.expenseRent
+            if (housingTotal > 0) {
+                val housingLabel = when {
+                    state.expenseMortgage > 0 && state.expenseRent > 0 -> "Ипотека и аренда"
+                    state.expenseMortgage > 0 -> "Ипотека"
+                    else -> "Аренда недвижимости"
+                }
+                add(ClientExpensePayload("HOUSING", housingLabel, housingTotal))
+            }
             if (state.expenseChildrenEducation > 0) {
-                add(ClientExpensePayload("CHILDREN_EDUCATION", "Обучение детей", state.expenseChildrenEducation))
+                add(ClientExpensePayload("CHILDREN", "Обучение детей", state.expenseChildrenEducation))
             }
-            if (state.expenseParentsSupport > 0) {
-                add(ClientExpensePayload("PARENTS_SUPPORT", "Поддержка родителей", state.expenseParentsSupport))
+            val otherTotal = state.expenseAlimony + state.expenseParentsSupport + state.expenseOther
+            if (otherTotal > 0) {
+                add(ClientExpensePayload("OTHER", "Другое (еда, транспорт, поддержка близких)", otherTotal))
             }
-            if (state.expenseOther > 0) {
-                add(ClientExpensePayload("OTHER", "Другое (еда, транспорт, связь)", state.expenseOther))
-            }
+        }.takeIf { it.isNotEmpty() }
+
+        val familyObligations = buildList {
+            if (state.expenseCredits > 0) add(FamilyObligationPayload("loans", state.expenseCredits))
+            if (state.expenseMortgage > 0) add(FamilyObligationPayload("mortgage", state.expenseMortgage))
+            if (state.expenseRent > 0) add(FamilyObligationPayload("rent", state.expenseRent))
+            if (state.expenseAlimony > 0) add(FamilyObligationPayload("alimony", state.expenseAlimony))
+            if (state.expenseChildrenEducation > 0) add(FamilyObligationPayload("education", state.expenseChildrenEducation))
+            if (state.expenseParentsSupport > 0) add(FamilyObligationPayload("elder_support", state.expenseParentsSupport))
+            if (state.expenseOther > 0) add(FamilyObligationPayload("other", state.expenseOther))
         }.takeIf { it.isNotEmpty() }
 
         val assetsList = buildList {
@@ -1302,8 +1458,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 if (state.capitalInvestments > 0.0) {
                     add(
                         ClientAssetPayload(
-                            type = "INVESTMENTS",
-                            name = "Инвестиции",
+                            type = "BROKERAGE",
+                            name = "Инвестиции (брокерский счёт, ИИС, ПДС)",
                             currentValue = state.capitalInvestments,
                             yieldPercent = 15.0
                         )
@@ -1343,7 +1499,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             } else {
                 null
-            }
+            },
+            familyObligations = familyObligations
         )
 
         val taxChildren = state.children.mapNotNull { child ->
@@ -1393,26 +1550,46 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
         val allDraftGoals = buildList {
             effectiveReserveGoal?.let { add(it) }
-            addAll(state.goals)
+            addAll(state.goals.map { g ->
+                val resolvedTypeId = if (g.goalTypeId == 7 || g.goalTypeId == 5) {
+                    g.goalTypeId
+                } else {
+                    RiskProfileAdvisor.resolveGoalTypeId(
+                        category = g.goalCategory,
+                        portfolioClasses = state.portfolioClasses,
+                        fallbackId = g.goalTypeId
+                    )
+                }
+                g.copy(goalTypeId = resolvedTypeId)
+            })
             effectiveLifeProtectionGoal?.let { add(it) }
         }
 
-        val goalsPayload = allDraftGoals.map { goal ->
-            val isPassiveIncome = goal.goalTypeId == 2
-            val payloadTarget = SmartGoalAdvisorEngine.effectiveTargetAmountForPayload(goal)
-            ClientGoalPayload(
-                goalTypeId = goal.goalTypeId,
-                name = goal.name.trim(),
-                targetAmount = payloadTarget,
-                desiredMonthlyIncome = if (isPassiveIncome) goal.targetAmount else null,
-                termMonths = goal.termMonths,
-                riskProfile = if (goal.goalTypeId == 7 || goal.goalTypeId == 5) "CONSERVATIVE" else state.selectedRiskProfile,
-                riskProfileExtended = if (goal.goalTypeId == 7 || goal.goalTypeId == 5) "CONSERVATIVE" else state.selectedRiskExtended,
-                initialCapital = goal.initialCapital,
-                avgMonthlyIncome = state.avgMonthlyIncome,
-                monthlyReplenishment = goal.monthlyReplenishment
-            )
+        fun buildGoalsPayload(riskThree: String, riskExtended: String): List<ClientGoalPayload> {
+            return allDraftGoals.map { goal ->
+                val isPassiveIncome = goal.goalTypeId == 2
+                val isConservativeOnly = goal.goalTypeId == 7 || goal.goalTypeId == 5
+                val payloadTarget = SmartGoalAdvisorEngine.effectiveTargetAmountForPayload(goal)
+                ClientGoalPayload(
+                    goalTypeId = goal.goalTypeId,
+                    name = goal.name.trim(),
+                    targetAmount = payloadTarget,
+                    desiredMonthlyIncome = if (isPassiveIncome) goal.targetAmount else null,
+                    termMonths = goal.termMonths,
+                    riskProfile = if (isConservativeOnly) "CONSERVATIVE" else riskThree,
+                    riskProfileExtended = if (isConservativeOnly) "CONSERVATIVE" else riskExtended,
+                    initialCapital = goal.initialCapital,
+                    avgMonthlyIncome = state.avgMonthlyIncome,
+                    monthlyReplenishment = goal.monthlyReplenishment
+                )
+            }
         }
+
+        val initialThreeRisk = RiskProfileAdvisor.foldToThreeLevels(
+            state.evaluatedRiskResult?.riskProfile ?: state.selectedRiskExtended
+        )
+        val initialExtendedRisk = state.evaluatedRiskResult?.riskProfileExtended ?: state.selectedRiskExtended
+        val versionId = state.questionnaire?.id ?: RiskProfileAdvisor.QUESTIONNAIRE_ID
 
         val request = FullClientRequest(
             client = OnboardingClientPayload(
@@ -1436,12 +1613,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 enableChildrenTaxDeduction = state.enableChildrenTaxDeduction && state.children.isNotEmpty(),
                 taxChildren = taxChildren,
                 riskProfileAnswers = state.questionnaireAnswers.takeIf { it.isNotEmpty() },
-                riskQuestionnaireVersionId = state.questionnaire?.id
+                riskQuestionnaireVersionId = versionId
             ),
             assets = assetsList,
             credits = creditsList,
             expenses = expensesList,
-            goals = goalsPayload
+            goals = buildGoalsPayload(initialThreeRisk, initialExtendedRisk)
         )
 
         val profile = state.currentAgentProfile
@@ -1451,32 +1628,42 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
         if (isLocalPreviewMode) {
             val newClientId = nextLocalClientId++
-            val annualYield = when (state.selectedRiskExtended) {
+            val (localRiskDto, localRiskExp) = if (state.evaluatedRiskResult != null) {
+                state.evaluatedRiskResult to (state.evaluatedRiskExplanation ?: state.evaluatedRiskResult.explanation)
+            } else {
+                RiskProfileAdvisor.evaluateLocalFallback(state, state.questionnaireAnswers, isGuestCapped = false)
+            }
+            val effectiveExt = localRiskDto.riskProfileExtended ?: state.selectedRiskExtended
+            val effectiveThree = RiskProfileAdvisor.foldToThreeLevels(localRiskDto.riskProfile ?: effectiveExt)
+            val annualYield = when (effectiveExt) {
                 "CONSERVATIVE" -> 12.0
                 "MODERATELY_CONSERVATIVE" -> 14.0
                 "MODERATELY_AGGRESSIVE" -> 17.5
-                "AGGRESSIVE" -> 20.0
-                else -> 15.5
+                "AGGRESSIVE" -> 18.7
+                else -> 15.2
             }
-            val portfolioTitle = when (state.selectedRiskExtended) {
+            val portfolioTitle = when (effectiveExt) {
                 "CONSERVATIVE" -> "Консервативный (ОФЗ + депозиты)"
                 "MODERATELY_CONSERVATIVE" -> "Умеренно-консервативный (Облигации + дивиденды)"
                 "MODERATELY_AGGRESSIVE" -> "Рост и дивиденды (Акции + ОФЗ)"
-                "AGGRESSIVE" -> "Максимальный рост капитала"
+                "AGGRESSIVE" -> "Агрессивный рост капитала"
                 else -> "Сбалансированный Family Office"
             }
             val monthlyRate = (annualYield / 100.0) / 12.0
             val calculatedGoals = allDraftGoals.mapIndexed { idx, goal ->
+                val isConservativeOnly = goal.goalTypeId == 7 || goal.goalTypeId == 5
+                val goalYield = if (isConservativeOnly) 12.0 else annualYield
+                val goalMonthlyRate = (goalYield / 100.0) / 12.0
                 val months = goal.termMonths.coerceAtLeast(1)
                 val targetCap = if (goal.goalTypeId == 2) {
-                    goal.targetAmount * 12.0 / (annualYield / 100.0).coerceAtLeast(0.05)
+                    goal.targetAmount * 12.0 / (goalYield / 100.0).coerceAtLeast(0.05)
                 } else {
-                    SmartGoalAdvisorEngine.effectiveTargetAmountForPayload(goal, annualYield)
+                    SmartGoalAdvisorEngine.effectiveTargetAmountForPayload(goal, goalYield)
                 }
-                val fvInitial = goal.initialCapital * (1.0 + monthlyRate).pow(months.toDouble())
+                val fvInitial = goal.initialCapital * (1.0 + goalMonthlyRate).pow(months.toDouble())
                 val remaining = (targetCap - fvInitial).coerceAtLeast(0.0)
-                val annuityFactor = if (monthlyRate > 0.0) {
-                    ((1.0 + monthlyRate).pow(months.toDouble()) - 1.0) / monthlyRate
+                val annuityFactor = if (goalMonthlyRate > 0.0) {
+                    ((1.0 + goalMonthlyRate).pow(months.toDouble()) - 1.0) / goalMonthlyRate
                 } else {
                     months.toDouble()
                 }
@@ -1488,8 +1675,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     goalName = goal.name.trim(),
                     goalTypeId = goal.goalTypeId,
                     termMonths = months,
-                    riskProfile = state.selectedRiskProfile,
-                    riskProfileExtended = state.selectedRiskExtended,
+                    riskProfile = if (isConservativeOnly) "CONSERVATIVE" else effectiveThree,
+                    riskProfileExtended = if (isConservativeOnly) "CONSERVATIVE" else effectiveExt,
                     summary = GoalCalculationSummary(
                         status = "OK",
                         initialCapital = goal.initialCapital,
@@ -1497,12 +1684,21 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         targetMonths = months,
                         projectedCapitalAtEnd = targetCap,
                         totalCapitalAtEnd = targetCap,
-                        accumulationYieldPercent = annualYield,
-                        portfolioYieldAnnual = annualYield
+                        accumulationYieldPercent = goalYield,
+                        portfolioYieldAnnual = goalYield
+                    ),
+                    financials = GoalFinancialsDto(
+                        costInitial = goal.targetAmount,
+                        costWithInflation = targetCap,
+                        inflationAnnualPercent = 7.0,
+                        initialCapital = goal.initialCapital,
+                        capitalGap = 0.0,
+                        recommendedReplenishment = monthlyNeed,
+                        portfolioYieldAnnualPercent = goalYield
                     ),
                     details = GoalCalculationDetails(
                         portfolioId = idx + 1,
-                        portfolioName = portfolioTitle
+                        portfolioName = if (isConservativeOnly) "Консервативный резерв" else portfolioTitle
                     )
                 )
             }
@@ -1512,6 +1708,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             } else {
                 0.0
             }
+            val mergedRiskDto = localRiskDto.copy(explanation = localRiskDto.explanation ?: localRiskExp)
             val localResult = FirstRunResponse(
                 clientId = newClientId,
                 calculation = CalculationResponse(
@@ -1521,13 +1718,22 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         totalStateBenefit = taxBenefit
                     ),
                     goals = calculatedGoals
-                )
+                ),
+                riskProfileResult = mergedRiskDto,
+                riskProfileExplanation = localRiskExp
             )
             val localDashboard = buildDashboardFromSubmission(
                 clientId = newClientId,
-                state = state,
+                state = state.copy(
+                    selectedRiskProfile = effectiveThree,
+                    selectedRiskExtended = effectiveExt,
+                    evaluatedRiskResult = mergedRiskDto,
+                    evaluatedRiskExplanation = localRiskExp
+                ),
                 request = request,
-                calculation = localResult.calculation
+                calculation = localResult.calculation,
+                overrideRiskResult = mergedRiskDto,
+                overrideRiskExplanation = localRiskExp
             )
             localPreviewDashboards[newClientId] = localDashboard
             localPreviewClients.add(
@@ -1552,10 +1758,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     maritalStatus = state.maritalStatus,
                     parsedSummaryGoalsCount = calculatedGoals.size,
                     parsedSummaryTotalCapital = totalCap,
-                    riskProfileResult = RiskProfileResultDto(
-                        riskProfile = state.selectedRiskProfile,
-                        riskProfileExtended = state.selectedRiskExtended
-                    )
+                    riskProfileResult = mergedRiskDto
                 )
             )
             _dashboardState.value = DashboardUiState(
@@ -1568,6 +1771,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 current.copy(
                     isSubmitting = false,
                     firstRunResult = localResult,
+                    evaluatedRiskResult = mergedRiskDto,
+                    evaluatedRiskExplanation = localRiskExp,
+                    selectedRiskProfile = effectiveThree,
+                    selectedRiskExtended = effectiveExt,
                     errorMessage = null
                 )
             }
@@ -1584,12 +1791,83 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             ) {
                 is ApiResult.Success -> {
-                    val createdClientId = res.data.clientId ?: profile?.clientId
+                    var finalResponse = res.data
+                    val createdClientId = finalResponse.clientId ?: profile?.clientId
+                    var serverRiskDto: RiskProfileResultDto? = finalResponse.riskProfileResult
+                        ?: state.evaluatedRiskResult
+                    var serverRiskExp: RiskProfileExplanationDto? = finalResponse.riskProfileExplanation
+                        ?: serverRiskDto?.explanation
+                        ?: state.evaluatedRiskExplanation
+
+                    // Step 4-5 from live cabinet spec §6: save answers on the client_id so server computes
+                    // uncapped risk_profile_result (using full client capacity) + risk_profile_explanation.
+                    if (state.questionnaireAnswers.isNotEmpty() && (createdClientId != null || isClientRole)) {
+                        val saveRes = repository.saveRiskProfileAnswers(
+                            clientId = if (isClientRole) null else createdClientId,
+                            answers = state.questionnaireAnswers,
+                            versionId = versionId
+                        )
+                        if (saveRes is ApiResult.Success) {
+                            val savedBody = saveRes.data
+                            val fetchedExp = savedBody.riskProfileExplanation
+                                ?: savedBody.riskProfileResult?.explanation
+                            val fetchedRisk = savedBody.riskProfileResult?.let { dto ->
+                                if (dto.explanation == null && fetchedExp != null) {
+                                    dto.copy(explanation = fetchedExp)
+                                } else dto
+                            }
+                            if (fetchedRisk != null) {
+                                serverRiskDto = fetchedRisk
+                                serverRiskExp = fetchedExp ?: fetchedRisk.explanation
+                            } else if (fetchedExp != null) {
+                                serverRiskExp = fetchedExp
+                            }
+                        }
+                    }
+
+                    // If server computed a different uncapped risk profile than guest evaluate sent,
+                    // update goals & recalculate so portfolios/yields reflect the authoritative profile.
+                    val finalExtended = serverRiskDto?.riskProfileExtended
+                        ?: serverRiskDto?.riskProfile
+                        ?: initialExtendedRisk
+                    val finalThree = RiskProfileAdvisor.foldToThreeLevels(
+                        serverRiskDto?.riskProfile ?: finalExtended
+                    )
+                    val nonReserveGoalChanged = finalResponse.calculation?.goals.orEmpty().any { g ->
+                        g.goalTypeId != 7 && g.goalTypeId != 5 &&
+                            !g.riskProfile.equals(finalThree, ignoreCase = true)
+                    }
+                    if ((finalThree != initialThreeRisk || nonReserveGoalChanged) &&
+                        !isClientRole && !request.client.email.isNullOrBlank()
+                    ) {
+                        val updatedReq = request.copy(goals = buildGoalsPayload(finalThree, finalExtended))
+                        val recalcRes = repository.submitFirstRun(
+                            request = updatedReq,
+                            isClientRole = false,
+                            knownClientId = createdClientId
+                        )
+                        if (recalcRes is ApiResult.Success) {
+                            finalResponse = recalcRes.data
+                        }
+                    }
+
+                    val enrichedFirstRun = finalResponse.copy(
+                        riskProfileResult = serverRiskDto,
+                        riskProfileExplanation = serverRiskExp
+                    )
+
                     val builtDashboard = buildDashboardFromSubmission(
                         clientId = createdClientId ?: 0,
-                        state = state,
+                        state = state.copy(
+                            selectedRiskProfile = finalThree,
+                            selectedRiskExtended = finalExtended,
+                            evaluatedRiskResult = serverRiskDto,
+                            evaluatedRiskExplanation = serverRiskExp
+                        ),
                         request = request,
-                        calculation = res.data.calculation
+                        calculation = enrichedFirstRun.calculation,
+                        overrideRiskResult = serverRiskDto,
+                        overrideRiskExplanation = serverRiskExp
                     )
                     _dashboardState.value = DashboardUiState(
                         isOpen = true,
@@ -1608,7 +1886,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         }
                         current.copy(
                             isSubmitting = false,
-                            firstRunResult = res.data,
+                            firstRunResult = enrichedFirstRun,
+                            evaluatedRiskResult = serverRiskDto,
+                            evaluatedRiskExplanation = serverRiskExp,
+                            selectedRiskProfile = finalThree,
+                            selectedRiskExtended = finalExtended,
                             currentAgentProfile = updatedProfile,
                             errorMessage = null
                         )
@@ -2013,13 +2295,27 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         clientId: Int,
         state: OnboardingFormState,
         request: FullClientRequest,
-        calculation: CalculationResponse?
+        calculation: CalculationResponse?,
+        overrideRiskResult: RiskProfileResultDto? = null,
+        overrideRiskExplanation: RiskProfileExplanationDto? = null
     ): ClientDashboardData {
         val fullName = listOf(state.lastName, state.firstName, state.middleName)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .joinToString(" ")
             .ifBlank { state.email.ifBlank { "Новый клиент" } }
+
+        val effectiveExp = overrideRiskExplanation
+            ?: overrideRiskResult?.explanation
+            ?: state.evaluatedRiskExplanation
+            ?: state.evaluatedRiskResult?.explanation
+        val effectiveRiskDto = (overrideRiskResult ?: state.evaluatedRiskResult)?.let { dto ->
+            if (dto.explanation == null && effectiveExp != null) dto.copy(explanation = effectiveExp) else dto
+        } ?: RiskProfileResultDto(
+            riskProfile = state.selectedRiskProfile,
+            riskProfileExtended = state.selectedRiskExtended,
+            explanation = effectiveExp
+        )
 
         return ClientDashboardData(
             clientId = clientId,
@@ -2035,10 +2331,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             liabilitiesTotal = state.creditsTotal,
             netWorth = state.netWorth,
             hasPlan = true,
-            riskProfileResult = RiskProfileResultDto(
-                riskProfile = state.selectedRiskProfile,
-                riskProfileExtended = state.selectedRiskExtended
-            ),
+            riskProfileResult = effectiveRiskDto,
             calculation = calculation,
             assets = request.assets.orEmpty().map {
                 ClientBalanceItemDto(

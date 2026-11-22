@@ -72,19 +72,25 @@ data class AgentClientRow(
 data class RiskProfileResultDto(
     @Json(name = "risk_profile") val riskProfile: String? = null,
     @Json(name = "risk_profile_extended") val riskProfileExtended: String? = null,
+    @Json(name = "questionnaire_version_id") val questionnaireVersionId: Int? = null,
+    @Json(name = "questionnaire_version_code") val questionnaireVersionCode: String? = null,
     @Json(name = "base_score") val baseScore: Double? = null,
     @Json(name = "behavior_score") val behaviorScore: Double? = null,
+    @Json(name = "behavior_coefficient") val behaviorCoefficient: Double? = null,
     @Json(name = "final_score") val finalScore: Double? = null,
+    @Json(name = "max_final_score_by_capacity") val maxFinalScoreByCapacity: Double? = null,
     val explanation: RiskProfileExplanationDto? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class RiskProfileExplanationDto(
+    val version: String? = null,
     val title: String? = null,
     val summary: String? = null,
     @Json(name = "key_factors") val keyFactors: List<String> = emptyList(),
     val recommendations: List<String> = emptyList(),
-    val caution: String? = null
+    val caution: String? = null,
+    @Json(name = "agent_note") val agentNote: String? = null
 )
 
 // ==================== PORTFOLIO CLASSES ====================
@@ -96,7 +102,7 @@ data class PortfolioClassDto(
     val name: String
 )
 
-// ==================== RISK PROFILE QUESTIONNAIRE V2 ====================
+// ==================== RISK PROFILE QUESTIONNAIRE V2 & EVALUATION ====================
 
 @JsonClass(generateAdapter = true)
 data class RiskQuestionnaireV2Envelope(
@@ -127,6 +133,45 @@ data class RiskOptionV2(
     val code: String,
     val label: String,
     @Json(name = "sort_order") val sortOrder: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class EvaluateRiskGoalRef(
+    @Json(name = "goal_type_id") val goalTypeId: Int,
+    @Json(name = "term_months") val termMonths: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class EvaluateRiskClientRef(
+    @Json(name = "birth_date") val birthDate: String? = null,
+    val gender: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class EvaluateRiskProfileRequest(
+    @Json(name = "risk_profile_answers") val riskProfileAnswers: Map<String, String>,
+    val goal: EvaluateRiskGoalRef? = null,
+    val client: EvaluateRiskClientRef? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class EvaluateRiskProfileResponse(
+    @Json(name = "risk_profile_result") val riskProfileResult: RiskProfileResultDto? = null,
+    @Json(name = "risk_profile_explanation") val riskProfileExplanation: RiskProfileExplanationDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SaveRiskProfileAnswersRequest(
+    @Json(name = "risk_profile_answers") val riskProfileAnswers: Map<String, String>,
+    @Json(name = "risk_questionnaire_version_id") val riskQuestionnaireVersionId: Int = 1
+)
+
+@JsonClass(generateAdapter = true)
+data class SaveRiskProfileAnswersResponse(
+    @Json(name = "risk_profile_answers") val riskProfileAnswers: Map<String, String>? = null,
+    @Json(name = "risk_questionnaire_version_id") val riskQuestionnaireVersionId: Int? = null,
+    @Json(name = "risk_profile_result") val riskProfileResult: RiskProfileResultDto? = null,
+    @Json(name = "risk_profile_explanation") val riskProfileExplanation: RiskProfileExplanationDto? = null
 )
 
 // ==================== FIRST RUN REQUEST (/client/first-run) ====================
@@ -166,7 +211,14 @@ data class OnboardingClientPayload(
 data class FamilyProfilePayload(
     @Json(name = "marital_status") val maritalStatus: String? = null,
     val children: List<FamilyChildPayload>? = null,
-    val spouse: FamilySpousePayload? = null
+    val spouse: FamilySpousePayload? = null,
+    @Json(name = "family_obligations") val familyObligations: List<FamilyObligationPayload>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class FamilyObligationPayload(
+    val type: String,
+    @Json(name = "amount_monthly") val amountMonthly: Double
 )
 
 @JsonClass(generateAdapter = true)
@@ -225,15 +277,33 @@ data class ClientGoalPayload(
     @Json(name = "risk_profile") val riskProfile: String,
     @Json(name = "risk_profile_extended") val riskProfileExtended: String? = null,
     @Json(name = "initial_capital") val initialCapital: Double = 0.0,
+    @Json(name = "inflation_rate") val inflationRate: Double? = null,
     @Json(name = "avg_monthly_income") val avgMonthlyIncome: Double? = null,
     @Json(name = "monthly_replenishment") val monthlyReplenishment: Double? = null
 )
 
-// ==================== B2C CLIENT FIRST RUN (/my/plan/first-run) ====================
+// ==================== CALCULATION REQUEST (/client/calculate, /my/plan/*) ====================
 
 @JsonClass(generateAdapter = true)
-data class MyPlanFirstRunRequest(
-    val goals: List<ClientGoalPayload>,
+data class CalculationGoalPayload(
+    @Json(name = "goal_type_id") val goalTypeId: Int,
+    val name: String,
+    @Json(name = "target_amount") val targetAmount: Double,
+    @Json(name = "term_months") val termMonths: Int,
+    @Json(name = "risk_profile") val riskProfile: String,
+    @Json(name = "risk_profile_extended") val riskProfileExtended: String? = null,
+    @Json(name = "initial_capital") val initialCapital: Double = 0.0,
+    @Json(name = "inflation_rate") val inflationRate: Double? = null,
+    @Json(name = "avg_monthly_income") val avgMonthlyIncome: Double? = null,
+    @Json(name = "start_date") val startDate: String? = null,
+    @Json(name = "monthly_replenishment") val monthlyReplenishment: Double? = null,
+    @Json(name = "payment_variant") val paymentVariant: Int? = null,
+    val program: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CalculationRequest(
+    val goals: List<CalculationGoalPayload>,
     val client: MyPlanClientData? = null
 )
 
@@ -258,7 +328,9 @@ data class MyPlanClientData(
 @JsonClass(generateAdapter = true)
 data class FirstRunResponse(
     @Json(name = "client_id") val clientId: Int? = null,
-    val calculation: CalculationResponse? = null
+    val calculation: CalculationResponse? = null,
+    @Json(name = "risk_profile_result") val riskProfileResult: RiskProfileResultDto? = null,
+    @Json(name = "risk_profile_explanation") val riskProfileExplanation: RiskProfileExplanationDto? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -338,6 +410,8 @@ data class CalculatedGoalResultDto(
     @Json(name = "risk_profile_extended") val riskProfileExtended: String? = null,
     val summary: GoalCalculationSummary? = null,
     val details: GoalCalculationDetails? = null,
+    val financials: GoalFinancialsDto? = null,
+    @Json(name = "pds_cofinancing") val pdsCofinancing: PdsCofinancingDto? = null,
     @Json(name = "passive_income_calculation") val passiveIncomeCalculation: PassiveIncomeDetails? = null,
     @Json(name = "nsj_calculation") val nsjCalculation: NsjCalculationDetails? = null,
     val error: String? = null
@@ -446,6 +520,27 @@ data class PassiveIncomeDetails(
     @Json(name = "desired_monthly_income_with_inflation") val desiredMonthlyIncomeWithInflation: Double? = null,
     @Json(name = "required_capital") val requiredCapital: Double? = null,
     @Json(name = "yield_percent") val yieldPercent: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GoalFinancialsDto(
+    @Json(name = "cost_initial") val costInitial: Double? = null,
+    @Json(name = "cost_with_inflation") val costWithInflation: Double? = null,
+    @Json(name = "inflation_annual_percent") val inflationAnnualPercent: Double? = null,
+    @Json(name = "initial_capital") val initialCapital: Double? = null,
+    @Json(name = "capital_gap") val capitalGap: Double? = null,
+    @Json(name = "recommended_replenishment") val recommendedReplenishment: Double? = null,
+    @Json(name = "monthly_replenishment_without_pds") val monthlyReplenishmentWithoutPds: Double? = null,
+    @Json(name = "portfolio_yield_annual_percent") val portfolioYieldAnnualPercent: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PdsCofinancingDto(
+    @Json(name = "cofinancing_next_year") val cofinancingNextYear: Double? = null,
+    @Json(name = "total_cofinancing_nominal") val totalCofinancingNominal: Double? = null,
+    @Json(name = "total_cofinancing_with_investment") val totalCofinancingWithInvestment: Double? = null,
+    @Json(name = "pds_yield_annual_percent") val pdsYieldAnnualPercent: Double? = null,
+    @Json(name = "new_capital_gap") val newCapitalGap: Double? = null
 )
 
 @JsonClass(generateAdapter = true)

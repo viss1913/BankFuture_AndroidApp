@@ -5,13 +5,19 @@ import com.example.data.local.SessionPreferences
 import com.example.data.model.AgentClientRow
 import com.example.data.model.AgentClientsListResponse
 import com.example.data.model.AuthMeResponse
+import com.example.data.model.CalculationGoalPayload
+import com.example.data.model.CalculationRequest
+import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
+import com.example.data.model.EvaluateRiskProfileRequest
+import com.example.data.model.EvaluateRiskProfileResponse
 import com.example.data.model.FirstRunResponse
 import com.example.data.model.FullClientRequest
 import com.example.data.model.MyPlanClientData
-import com.example.data.model.MyPlanFirstRunRequest
 import com.example.data.model.PortfolioClassDto
 import com.example.data.model.RiskQuestionnaireV2
+import com.example.data.model.SaveRiskProfileAnswersRequest
+import com.example.data.model.SaveRiskProfileAnswersResponse
 import com.example.data.model.SendReportEmailRequest
 import com.example.data.model.SendReportEmailResponse
 import com.example.data.remote.PfpApi
@@ -199,7 +205,9 @@ class PfpRepository(
             if (firstResp.isSuccessful) {
                 val raw = firstResp.body()?.string().orEmpty()
                 val parsed = PfpDashboardParser.parseClientDashboardJson(raw, fallbackRow)
-                if (parsed != null) return ApiResult.Success(parsed)
+                if (parsed != null) {
+                    return ApiResult.Success(enrichRiskProfileExplanationIfNeeded(api, projectKey, parsed, isClientRole))
+                }
             }
 
             // Fallback to the alternative endpoint
@@ -211,7 +219,9 @@ class PfpRepository(
             if (altResp.isSuccessful) {
                 val raw = altResp.body()?.string().orEmpty()
                 val parsed = PfpDashboardParser.parseClientDashboardJson(raw, fallbackRow)
-                if (parsed != null) return ApiResult.Success(parsed)
+                if (parsed != null) {
+                    return ApiResult.Success(enrichRiskProfileExplanationIfNeeded(api, projectKey, parsed, isClientRole))
+                }
             }
 
             if (fallbackRow != null) {
@@ -495,9 +505,70 @@ class PfpRepository(
     suspend fun fetchRiskQuestionnaire(): ApiResult<RiskQuestionnaireV2?> {
         val config = preferences.sessionFlow.first()
         val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
-        return when (val result = executeApiCall { api -> api.getRiskQuestionnaireV2(projectKey) }) {
-            is ApiResult.Success -> ApiResult.Success(result.data.questionnaire)
-            is ApiResult.Error -> ApiResult.Error(result.message, result.code)
+        val primary = executeApiCall { api -> api.getRiskQuestionnaireV2(projectKey) }
+        if (primary is ApiResult.Success && primary.data.questionnaire != null) {
+            return ApiResult.Success(primary.data.questionnaire)
+        }
+        return when (val guest = executeApiCall { api -> api.getClientRiskQuestionnaireV2(projectKey) }) {
+            is ApiResult.Success -> ApiResult.Success(guest.data.questionnaire)
+            is ApiResult.Error -> {
+                if (primary is ApiResult.Error) ApiResult.Error(primary.message, primary.code)
+                else ApiResult.Error(guest.message, guest.code)
+            }
+        }
+    }
+
+    suspend fun evaluateRiskProfile(
+        request: EvaluateRiskProfileRequest
+    ): ApiResult<EvaluateRiskProfileResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api -> api.evaluateRiskProfile(projectKey = projectKey, body = request) }
+    }
+
+    suspend fun saveRiskProfileAnswers(
+        clientId: Int?,
+        answers: Map<String, String>,
+        versionId: Int
+    ): ApiResult<SaveRiskProfileAnswersResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api ->
+            api.saveRiskProfileAnswers(
+                projectKey = projectKey,
+                clientId = clientId,
+                body = SaveRiskProfileAnswersRequest(
+                    riskProfileAnswers = answers,
+                    riskQuestionnaireVersionId = versionId
+                )
+            )
+        }
+    }
+
+    suspend fun fetchRiskProfileAnswers(
+        clientId: Int?
+    ): ApiResult<SaveRiskProfileAnswersResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api -> api.getRiskProfileAnswers(projectKey = projectKey, clientId = clientId) }
+    }
+
+    suspend fun calculateClientPlan(
+        request: CalculationRequest
+    ): ApiResult<CalculationResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api -> api.calculateClientPlan(projectKey = projectKey, body = request) }
+    }
+
+    suspend fun recalculateGoal(
+        goalId: Int,
+        goal: CalculationGoalPayload
+    ): ApiResult<CalculationResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api ->
+            api.recalculateMyGoal(projectKey = projectKey, goalId = goalId, body = goal)
         }
     }
 
@@ -516,8 +587,24 @@ class PfpRepository(
                 request.client.middleName.orEmpty()
             ).filter { it.isNotBlank() }.joinToString(" ")
 
-            val myPlanBody = MyPlanFirstRunRequest(
-                goals = request.goals.orEmpty(),
+            val calcGoals = request.goals.orEmpty().map { g ->
+                CalculationGoalPayload(
+                    goalTypeId = g.goalTypeId,
+                    name = g.name,
+                    targetAmount = g.targetAmount,
+                    termMonths = g.termMonths,
+                    riskProfile = g.riskProfile,
+                    riskProfileExtended = g.riskProfileExtended,
+                    initialCapital = g.initialCapital,
+                    inflationRate = g.inflationRate,
+                    avgMonthlyIncome = g.avgMonthlyIncome,
+                    monthlyReplenishment = g.monthlyReplenishment,
+                    paymentVariant = if (g.goalTypeId == 5) 12 else null,
+                    program = if (g.goalTypeId == 5) "base" else null
+                )
+            }
+            val myPlanBody = CalculationRequest(
+                goals = calcGoals,
                 client = MyPlanClientData(
                     birthDate = request.client.birthDate,
                     sex = request.client.sex ?: request.client.gender,
@@ -554,6 +641,30 @@ class PfpRepository(
         }
 
         return executeApiCall { api -> api.submitFirstRun(projectKey = projectKey, body = request) }
+    }
+
+    private suspend fun enrichRiskProfileExplanationIfNeeded(
+        api: PfpApi,
+        projectKey: String,
+        dashboard: ClientDashboardData,
+        isClientRole: Boolean
+    ): ClientDashboardData {
+        if (dashboard.riskProfileResult?.explanation != null) return dashboard
+        return try {
+            val resp = api.getRiskProfileAnswers(
+                projectKey = projectKey,
+                clientId = if (isClientRole) null else dashboard.clientId
+            )
+            if (!resp.isSuccessful) return dashboard
+            val body = resp.body() ?: return dashboard
+            val mergedExplanation = body.riskProfileExplanation ?: body.riskProfileResult?.explanation
+            val serverResult = body.riskProfileResult?.let { r ->
+                if (r.explanation == null && mergedExplanation != null) r.copy(explanation = mergedExplanation) else r
+            } ?: dashboard.riskProfileResult?.copy(explanation = mergedExplanation)
+            if (serverResult != null) dashboard.copy(riskProfileResult = serverResult) else dashboard
+        } catch (_: Exception) {
+            dashboard
+        }
     }
 
     private fun parsePortfolioClassesJson(raw: String): List<PortfolioClassDto> {

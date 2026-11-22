@@ -84,6 +84,7 @@ fun GoalHeroBanner(
     subtitle: String? = null,
     badgeText: String? = null,
     height: Dp = 204.dp,
+    contentBottomPadding: Dp = 16.dp,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -103,10 +104,10 @@ fun GoalHeroBanner(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.14f),
-                        0.38f to Color.Transparent,
-                        0.66f to Color(0xFF141816).copy(alpha = 0.42f),
-                        1.0f to Color(0xFF111613).copy(alpha = 0.78f)
+                        0.0f to Color.Transparent,
+                        0.45f to Color.Transparent,
+                        0.72f to Color(0xFF0E1411).copy(alpha = 0.36f),
+                        1.0f to Color(0xFF0E1411).copy(alpha = 0.64f)
                     )
                 )
         )
@@ -114,7 +115,7 @@ fun GoalHeroBanner(
         if (!badgeText.isNullOrBlank()) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color.Black.copy(alpha = 0.40f),
+                color = Color(0xFF0E1411).copy(alpha = 0.42f),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(14.dp)
@@ -125,7 +126,7 @@ fun GoalHeroBanner(
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 0.6.sp
                     ),
-                    color = Color.White.copy(alpha = 0.94f),
+                    color = Color.White.copy(alpha = 0.96f),
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -135,7 +136,7 @@ fun GoalHeroBanner(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = contentBottomPadding),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
@@ -156,7 +157,7 @@ fun GoalHeroBanner(
                         fontSize = 14.sp,
                         lineHeight = 19.sp
                     ),
-                    color = Color.White.copy(alpha = 0.90f),
+                    color = Color.White.copy(alpha = 0.92f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

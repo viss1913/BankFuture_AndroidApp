@@ -1,10 +1,15 @@
 package com.example.data.remote
 
+import com.example.data.model.CalculationGoalPayload
+import com.example.data.model.CalculationRequest
 import com.example.data.model.CalculationResponse
+import com.example.data.model.EvaluateRiskProfileRequest
+import com.example.data.model.EvaluateRiskProfileResponse
 import com.example.data.model.FirstRunResponse
 import com.example.data.model.FullClientRequest
-import com.example.data.model.MyPlanFirstRunRequest
 import com.example.data.model.RiskQuestionnaireV2Envelope
+import com.example.data.model.SaveRiskProfileAnswersRequest
+import com.example.data.model.SaveRiskProfileAnswersResponse
 import com.example.data.model.SendReportEmailRequest
 import com.example.data.model.SendReportEmailResponse
 import okhttp3.ResponseBody
@@ -59,16 +64,53 @@ interface PfpApi {
         @Header("x-project-key") projectKey: String
     ): Response<RiskQuestionnaireV2Envelope>
 
+    @GET("client/risk-profile/questionnaire-v2")
+    suspend fun getClientRiskQuestionnaireV2(
+        @Header("x-project-key") projectKey: String
+    ): Response<RiskQuestionnaireV2Envelope>
+
+    @POST("client/risk-profile/evaluate")
+    suspend fun evaluateRiskProfile(
+        @Header("x-project-key") projectKey: String,
+        @Body body: EvaluateRiskProfileRequest
+    ): Response<EvaluateRiskProfileResponse>
+
+    @POST("my/risk-profile/answers")
+    suspend fun saveRiskProfileAnswers(
+        @Header("x-project-key") projectKey: String,
+        @Query("client_id") clientId: Int? = null,
+        @Body body: SaveRiskProfileAnswersRequest
+    ): Response<SaveRiskProfileAnswersResponse>
+
+    @GET("my/risk-profile/answers")
+    suspend fun getRiskProfileAnswers(
+        @Header("x-project-key") projectKey: String,
+        @Query("client_id") clientId: Int? = null
+    ): Response<SaveRiskProfileAnswersResponse>
+
     @POST("client/first-run")
     suspend fun submitFirstRun(
         @Header("x-project-key") projectKey: String,
         @Body body: FullClientRequest
     ): Response<FirstRunResponse>
 
+    @POST("client/calculate")
+    suspend fun calculateClientPlan(
+        @Header("x-project-key") projectKey: String,
+        @Body body: CalculationRequest
+    ): Response<CalculationResponse>
+
     @POST("my/plan/first-run")
     suspend fun submitMyPlanFirstRun(
         @Header("x-project-key") projectKey: String,
-        @Body body: MyPlanFirstRunRequest
+        @Body body: CalculationRequest
+    ): Response<CalculationResponse>
+
+    @POST("my/plan/{goalId}/recalculate")
+    suspend fun recalculateMyGoal(
+        @Header("x-project-key") projectKey: String,
+        @Path("goalId") goalId: Int,
+        @Body body: CalculationGoalPayload
     ): Response<CalculationResponse>
 
     @Streaming
