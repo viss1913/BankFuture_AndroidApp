@@ -78,7 +78,6 @@ import com.example.ui.onboarding.components.AthenaAdvisorCard
 import com.example.ui.onboarding.components.AthenaScripts
 import com.example.ui.onboarding.components.rememberAthenaChoreography
 import com.example.ui.onboarding.goals.GoalFlowSubStep
-import com.example.ui.onboarding.goals.LifeProtectionAdvisor
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.EditorialBotanicalCanvas
@@ -161,9 +160,9 @@ fun OnboardingWizardScreen(
         7 -> {
             val subSubtitle = when (state.goalFlowSubStep) {
                 GoalFlowSubStep.AI_SUGGESTIONS -> "Умный подбор целей"
-                GoalFlowSubStep.CATALOG -> "Выбор дополнительных целей"
-                GoalFlowSubStep.EDIT_GOAL -> "Параметры выбранной цели"
-                GoalFlowSubStep.SUMMARY -> "Приоритизация и проверка целей"
+                GoalFlowSubStep.CATALOG -> "Каталог и заведённые цели"
+                GoalFlowSubStep.EDIT_GOAL -> "Параметры цели"
+                GoalFlowSubStep.SUMMARY -> "Список целей"
             }
             "ЦЕЛИ СЕМЬИ" to ("Финансовые цели" to subSubtitle)
         }
@@ -292,27 +291,8 @@ fun OnboardingWizardScreen(
                                     color = IvoryOnPrimary
                                 )
                             } else if (state.step < state.totalSteps) {
-                                val nextLabel = when {
-                                    state.step == 6 -> "К целям"
-                                    state.step == 7 -> when (state.goalFlowSubStep) {
-                                        GoalFlowSubStep.AI_SUGGESTIONS -> if (state.goals.isNotEmpty()) "К списку (${state.goals.size})" else "Каталог"
-                                        GoalFlowSubStep.CATALOG -> "К списку (${state.goals.size})"
-                                        GoalFlowSubStep.EDIT_GOAL -> "Сохранить цель"
-                                        GoalFlowSubStep.SUMMARY -> if (state.hasCapitalPreserveGoal) "К финрезерву" else "К капиталу"
-                                    }
-                                    state.step == 8 -> "К финрезерву"
-                                    state.step == 9 -> {
-                                        if (LifeProtectionAdvisor.calculateRecommendation(state).isEligible) {
-                                            "К защите жизни"
-                                        } else {
-                                            "К риск-профилю"
-                                        }
-                                    }
-                                    state.step == 10 -> "К риск-профилю"
-                                    else -> "Далее"
-                                }
                                 Text(
-                                    text = nextLabel,
+                                    text = "Далее",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                     softWrap = false,

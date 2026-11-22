@@ -55,7 +55,7 @@ object SmartGoalAdvisorEngine {
                         reasonRule = "age_group_A",
                         headline = "Пассивный доход в будущем",
                         description = "Ориентир: ${OnboardingFormatters.formatRub(suggestedMonthlyIncome)}/мес с $targetAge лет",
-                        athenaPrompt = "${greeting}вам $age — это отличное время, чтобы начать строить капитал для пассивного дохода. Я уже подставила ориентир дохода и старт с $targetAge лет — можно сразу принять или подправить под себя.",
+                        athenaPrompt = "${greeting}в вашем возрасте удобно заранее сформировать капитал для пассивного дохода. Предлагаю цель с ориентиром — примите или измените параметры.",
                         isSimpleYesNo = false,
                         previewGoal = DraftGoal(
                             id = allocateGoalId(),
@@ -75,22 +75,26 @@ object SmartGoalAdvisorEngine {
                 age in pensionFrom..pensionTo -> {
                     val defaultRetireAge = if (isFemale) config.retirementStartAgeFemale else config.retirementStartAgeMale
                     val targetAge = maxOf(defaultRetireAge, age + 5)
-                    val termYears = (targetAge - age).coerceIn(3, 45)
+                    val yearsToRetirement = (targetAge - age).coerceIn(3, 45)
+                    val pensionMonthlyIncome = computeSuggestedPensionMonthlyIncome(
+                        incomeBase = incomeBase,
+                        yearsToRetirement = yearsToRetirement
+                    )
                     suggestions += GoalSuggestion(
                         id = "sug_age_group_b",
                         type = GoalCategoryType.RETIREMENT,
                         reasonRule = "age_group_B",
                         headline = "Достойная пенсия",
-                        description = "Сохранение привычного уровня жизни: ${OnboardingFormatters.formatRub(suggestedMonthlyIncome)}/мес с $targetAge лет",
-                        athenaPrompt = "${greeting}в вашем возрасте важно заложить личный пенсионный капитал, чтобы не зависеть только от госвыплат. Предлагаю цель «Достойная пенсия» с комфортным ориентиром — примите или измените параметры.",
+                        description = "Сохранение привычного уровня жизни: ${OnboardingFormatters.formatRub(pensionMonthlyIncome)}/мес с $targetAge лет",
+                        athenaPrompt = "${greeting}в вашем возрасте важно заложить личный пенсионный капитал, чтобы не зависеть только от госвыплат. Предлагаю цель с ориентиром — примите или измените параметры.",
                         isSimpleYesNo = false,
                         previewGoal = DraftGoal(
                             id = allocateGoalId(),
                             goalCategory = GoalCategoryType.RETIREMENT,
                             goalTypeId = GoalCategoryType.RETIREMENT.backendPortfolioClassId,
                             name = "Достойная пенсия",
-                            targetAmountText = suggestedMonthlyIncome.toLong().toString(),
-                            termYearsText = termYears.toString(),
+                            targetAmountText = pensionMonthlyIncome.toLong().toString(),
+                            termYearsText = yearsToRetirement.toString(),
                             initialCapitalText = "0",
                             priority = GoalPriority.HIGH,
                             source = "ai_suggested",
@@ -111,7 +115,7 @@ object SmartGoalAdvisorEngine {
                         reasonRule = "age_group_C_capital",
                         headline = "Сохранить и приумножить капитал",
                         description = "Защита накоплений от инфляции и стабильный рост",
-                        athenaPrompt = "${greeting}на этом этапе главное — чтобы накопленные средства были надёжно защищены от инфляции и продолжали работать на вас. Добавим цель «Сохранить и приумножить капитал»?",
+                        athenaPrompt = "${greeting}на этом этапе важно защитить накопления от инфляции. Добавим цель «Сохранить и приумножить капитал»?",
                         isSimpleYesNo = true,
                         previewGoal = DraftGoal(
                             id = allocateGoalId(),
@@ -133,7 +137,7 @@ object SmartGoalAdvisorEngine {
                         reasonRule = "age_group_C_legacy",
                         headline = "Наследство и защита семьи",
                         description = "Адресная передача капитала детям и близким",
-                        athenaPrompt = "И второй важный вопрос${if (name.isNotBlank()) ", $name" else ""} — актуально ли для вас сформировать целевой капитал для передачи детям и защиты семьи («Наследство»)?",
+                        athenaPrompt = "Актуально ли${if (name.isNotBlank()) ", $name," else ""} сформировать целевой капитал для передачи детям и защиты семьи?",
                         isSimpleYesNo = true,
                         previewGoal = DraftGoal(
                             id = allocateGoalId(),
@@ -158,7 +162,7 @@ object SmartGoalAdvisorEngine {
                 reasonRule = "age_fallback",
                 headline = "Пассивный доход в будущем",
                 description = "Долгосрочный капитал для финансовой свободы",
-                athenaPrompt = "${greeting}предлагаю начать с базовой цели «Пассивный доход в будущем» — вы всегда можете принять её, подправить сумму или выбрать другую из каталога.",
+                athenaPrompt = "${greeting}предлагаю начать с цели «Пассивный доход в будущем» — примите или измените параметры.",
                 isSimpleYesNo = false,
                 previewGoal = DraftGoal(
                     id = allocateGoalId(),
@@ -188,8 +192,8 @@ object SmartGoalAdvisorEngine {
                     type = GoalCategoryType.CHILD_EDUCATION,
                     reasonRule = "child_under_16",
                     headline = "Образование: $childLabel",
-                    description = "Ребёнку $childAge ${yearsWord(childAge)} • ориентир к ${config.educationStartAge} годам (через $yearsToCollege ${yearsWord(yearsToCollege)})",
-                    athenaPrompt = "Вижу, что у вас есть $childLabel ($childAge ${yearsWord(childAge)}). До поступления в вуз около $yearsToCollege ${yearsWord(yearsToCollege)} — за это время можно спокойно накопить на обучение без нагрузки на бюджет. Добавим?",
+                    description = "Ребёнку $childAge ${yearsWord(childAge)} • к ${config.educationStartAge} годам",
+                    athenaPrompt = "До поступления в вуз ($childLabel) около $yearsToCollege ${yearsWord(yearsToCollege)}. Заложим капитал на обучение?",
                     isSimpleYesNo = false,
                     linkedChildId = child.id,
                     previewGoal = DraftGoal(
@@ -230,8 +234,8 @@ object SmartGoalAdvisorEngine {
                 type = GoalCategoryType.MORTGAGE_DOWN_PAYMENT,
                 reasonRule = "rent_without_property",
                 headline = "Первый взнос на квартиру",
-                description = "В расходах указана аренда ${OnboardingFormatters.formatRub(state.expenseRent)}/мес — можно накопить на своё жильё",
-                athenaPrompt = "Я заметила в анкете расходы на аренду жилья (${OnboardingFormatters.formatRub(state.expenseRent)}/мес), при этом своей квартиры пока нет. Предлагаю цель «Первый взнос на квартиру» — подправим стоимость под ваш город или пропустим?",
+                description = "Аренда ${OnboardingFormatters.formatRub(state.expenseRent)}/мес — стартовый капитал на своё жильё",
+                athenaPrompt = "В расходах указана аренда жилья (${OnboardingFormatters.formatRub(state.expenseRent)}/мес). Предлагаю цель с ориентиром — примите или измените параметры.",
                 isSimpleYesNo = false,
                 previewGoal = DraftGoal(
                     id = allocateGoalId(),
@@ -302,23 +306,27 @@ object SmartGoalAdvisorEngine {
                 source = "catalog",
                 details = GoalDetails(startAgeText = config.passiveIncomeStartAge.toString())
             )
-            GoalCategoryType.RETIREMENT -> DraftGoal(
-                id = allocateGoalId(),
-                goalCategory = type,
-                goalTypeId = type.backendPortfolioClassId,
-                name = finalTitle,
-                targetAmountText = incomeHint.toString(),
-                termYearsText = "15",
-                priority = GoalPriority.HIGH,
-                source = "catalog",
-                details = GoalDetails(
-                    startAgeText = if (state.gender == "female") {
-                        config.retirementStartAgeFemale.toString()
-                    } else {
-                        config.retirementStartAgeMale.toString()
-                    }
+            GoalCategoryType.RETIREMENT -> {
+                val isFemale = state.gender == "female"
+                val defaultRetireAge = if (isFemale) config.retirementStartAgeFemale else config.retirementStartAgeMale
+                val targetAge = state.age?.let { maxOf(defaultRetireAge, it + 5) } ?: defaultRetireAge
+                val yearsToRetirement = state.age?.let { (targetAge - it).coerceIn(3, 45) } ?: 15
+                val pensionMonthly = computeSuggestedPensionMonthlyIncome(
+                    incomeBase = incomeBase,
+                    yearsToRetirement = yearsToRetirement
+                ).toLong()
+                DraftGoal(
+                    id = allocateGoalId(),
+                    goalCategory = type,
+                    goalTypeId = type.backendPortfolioClassId,
+                    name = finalTitle,
+                    targetAmountText = pensionMonthly.toString(),
+                    termYearsText = yearsToRetirement.toString(),
+                    priority = GoalPriority.HIGH,
+                    source = "catalog",
+                    details = GoalDetails(startAgeText = targetAge.toString())
                 )
-            )
+            }
             GoalCategoryType.APARTMENT -> DraftGoal(
                 id = allocateGoalId(),
                 goalCategory = type,
@@ -619,6 +627,14 @@ object SmartGoalAdvisorEngine {
         return (remaining / annuity.coerceAtLeast(1.0)).roundToLong().toDouble()
     }
 
+    fun computeSuggestedPensionMonthlyIncome(
+        incomeBase: Double,
+        yearsToRetirement: Int
+    ): Double {
+        val ratio = if (yearsToRetirement <= 15) 0.60 else 0.80
+        return roundToNiceTenThousands((incomeBase * ratio).coerceIn(80_000.0, 1_500_000.0))
+    }
+
     fun buildAthenaPromptForSubStep(
         subStep: GoalFlowSubStep,
         activeSuggestion: GoalSuggestion?,
@@ -630,32 +646,34 @@ object SmartGoalAdvisorEngine {
         return when (subStep) {
             GoalFlowSubStep.AI_SUGGESTIONS -> {
                 activeSuggestion?.athenaPrompt
-                    ?: "Отлично$greeting! Основные рекомендации просмотрены — теперь можете добавить дополнительные цели из каталога или перейти к проверке списка."
+                    ?: "Все рекомендации просмотрены — дополните план из каталога или нажмите «Далее»."
             }
             GoalFlowSubStep.CATALOG -> {
                 if (state.goals.isEmpty()) {
-                    "Выберите цели из списка ниже — каждую можно сразу настроить под ваши планы."
+                    "Выберите нужные цели из каталога ниже."
                 } else {
-                    "Сверху показаны уже заведённые цели, а ниже — категории, которыми можно дополнить план."
+                    "Сверху — уже заведённые цели, ниже — категории для дополнения плана."
                 }
             }
             GoalFlowSubStep.EDIT_GOAL -> {
                 when (editingGoal?.goalCategory) {
                     GoalCategoryType.CAPITAL_PRESERVE ->
-                        "Укажите ваш текущий первоначальный капитал для сохранения и приумножения, срок и комфортное пополнение в месяц. Этот капитал учтётся сразу при расчёте финрезерва."
-                    GoalCategoryType.PASSIVE_INCOME, GoalCategoryType.RETIREMENT ->
-                        "Укажите желаемый ежемесячный доход в сегодняшних деньгах и срок достижения цели."
+                        "Укажите первоначальный капитал, срок и комфортное пополнение в месяц."
+                    GoalCategoryType.RETIREMENT ->
+                        "Укажите желаемый ежемесячный доход на пенсии в сегодняшних деньгах."
+                    GoalCategoryType.PASSIVE_INCOME ->
+                        "Укажите желаемый ежемесячный доход и срок достижения цели."
                     GoalCategoryType.CUSTOM ->
-                        "Укажите название вашей цели, ориентировочную стоимость и срок."
+                        "Укажите название цели, стоимость и срок."
                     else ->
-                        "Уточним детали по цели «${editingGoal?.name.orEmpty()}»: укажите стоимость в сегодняшних деньгах и срок."
+                        "Укажите стоимость цели «${editingGoal?.name.orEmpty()}» и срок."
                 }
             }
             GoalFlowSubStep.SUMMARY -> {
                 if (state.goals.isEmpty()) {
-                    "Список целей пока пуст. Добавьте хотя бы одну цель из каталога или верните отложенную рекомендацию."
+                    "Список целей пока пуст. Добавьте хотя бы одну цель из каталога."
                 } else {
-                    "Вот ваш итоговый список целей$greeting. Все суммы указаны в сегодняшних деньгах, инфляцию учтём при расчёте. Расставьте приоритеты и двигайтесь дальше."
+                    "Проверьте итоговый список целей$greeting и расставьте приоритеты."
                 }
             }
         }
@@ -670,7 +688,7 @@ object SmartGoalAdvisorEngine {
         return ((value / 1_000_000.0).roundToLong() * 1_000_000L).toDouble()
     }
 
-    private fun yearsWord(n: Int): String {
+    fun yearsWord(n: Int): String {
         val mod100 = n % 100
         val mod10 = n % 10
         return when {

@@ -1,48 +1,58 @@
 package com.example.ui.onboarding.components
 
-import androidx.compose.foundation.Canvas
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.Apartment
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Celebration
-import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Elderly
-import androidx.compose.material.icons.outlined.FamilyRestroom
-import androidx.compose.material.icons.outlined.FlightTakeoff
-import androidx.compose.material.icons.outlined.FormatPaint
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.onboarding.goals.GoalCategoryType
+import com.example.ui.theme.SubtleHairlineOutline
 
-private data class GoalVisualStyle(
-    val icon: ImageVector,
-    val startColor: Color,
-    val endColor: Color,
-    val accentColor: Color
-)
+@DrawableRes
+fun goalHeroDrawableRes(type: GoalCategoryType): Int {
+    return when (type) {
+        GoalCategoryType.PASSIVE_INCOME -> R.drawable.img_goal_passive_income_1795361118546
+        GoalCategoryType.RETIREMENT -> R.drawable.img_goal_retirement_1795361119371
+        GoalCategoryType.CAPITAL_PRESERVE -> R.drawable.img_goal_capital_preserve_1795361118079
+        GoalCategoryType.LEGACY -> R.drawable.img_goal_legacy_1795361119788
+        GoalCategoryType.CHILD_EDUCATION -> R.drawable.img_goal_child_education_1795361119610
+        GoalCategoryType.APARTMENT -> R.drawable.img_goal_apartment_1795361136640
+        GoalCategoryType.COUNTRY_HOUSE -> R.drawable.img_goal_country_house_1795361138236
+        GoalCategoryType.MORTGAGE_DOWN_PAYMENT -> R.drawable.img_goal_mortgage_down_payment_1795361137820
+        GoalCategoryType.RENOVATION -> R.drawable.img_goal_renovation_1795361137888
+        GoalCategoryType.TRAVEL -> R.drawable.img_goal_travel_1795361137819
+        GoalCategoryType.CAR -> R.drawable.img_goal_car_1795361190343
+        GoalCategoryType.WEDDING_EVENT -> R.drawable.img_goal_wedding_event_1795361194256
+        GoalCategoryType.CAPITAL -> R.drawable.img_goal_capital_1795361194487
+        GoalCategoryType.BUSINESS -> R.drawable.img_goal_business_1795361193651
+        GoalCategoryType.CUSTOM -> R.drawable.img_goal_custom_1795361195075
+    }
+}
 
 @Composable
 fun GoalTypeVisualBadge(
@@ -50,134 +60,107 @@ fun GoalTypeVisualBadge(
     size: Dp = 52.dp,
     modifier: Modifier = Modifier
 ) {
-    val style = visualStyleFor(type)
-    val shape = RoundedCornerShape(size * 0.30f)
-
+    val shape = RoundedCornerShape(size * 0.26f)
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(style.startColor, style.endColor)
-                )
-            )
-            .border(1.dp, style.accentColor.copy(alpha = 0.22f), shape),
+            .border(1.dp, SubtleHairlineOutline, shape),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = style.accentColor.copy(alpha = 0.08f),
-                radius = this.size.minDimension * 0.56f,
-                center = Offset(this.size.width * 0.85f, this.size.height * 0.15f)
-            )
-            drawCircle(
-                color = style.accentColor.copy(alpha = 0.12f),
-                radius = this.size.minDimension * 0.38f,
-                center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
-                style = Stroke(width = 1.2f)
-            )
-        }
-        Icon(
-            imageVector = style.icon,
+        Image(
+            painter = painterResource(id = goalHeroDrawableRes(type)),
             contentDescription = type.title,
-            tint = style.accentColor,
-            modifier = Modifier.size(size * 0.50f)
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
 
-private fun visualStyleFor(type: GoalCategoryType): GoalVisualStyle {
-    return when (type) {
-        GoalCategoryType.PASSIVE_INCOME -> GoalVisualStyle(
-            icon = Icons.AutoMirrored.Outlined.TrendingUp,
-            startColor = Color(0xFFDCE8DF),
-            endColor = Color(0xFFEBF2EC),
-            accentColor = Color(0xFF0D3B2B)
+@Composable
+fun GoalHeroBanner(
+    type: GoalCategoryType,
+    headline: String,
+    subtitle: String? = null,
+    badgeText: String? = null,
+    height: Dp = 204.dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        Image(
+            painter = painterResource(id = goalHeroDrawableRes(type)),
+            contentDescription = headline,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
-        GoalCategoryType.RETIREMENT -> GoalVisualStyle(
-            icon = Icons.Outlined.Elderly,
-            startColor = Color(0xFFDCE7EC),
-            endColor = Color(0xFFEBF2F5),
-            accentColor = Color(0xFF1A4658)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.14f),
+                        0.38f to Color.Transparent,
+                        0.66f to Color(0xFF141816).copy(alpha = 0.42f),
+                        1.0f to Color(0xFF111613).copy(alpha = 0.78f)
+                    )
+                )
         )
-        GoalCategoryType.CAPITAL_PRESERVE -> GoalVisualStyle(
-            icon = Icons.Outlined.Shield,
-            startColor = Color(0xFFF2E8D0),
-            endColor = Color(0xFFF8F2E2),
-            accentColor = Color(0xFF6B4E16)
-        )
-        GoalCategoryType.LEGACY -> GoalVisualStyle(
-            icon = Icons.Outlined.FamilyRestroom,
-            startColor = Color(0xFFEAE1EE),
-            endColor = Color(0xFFF3EEF6),
-            accentColor = Color(0xFF4D2E5E)
-        )
-        GoalCategoryType.CHILD_EDUCATION -> GoalVisualStyle(
-            icon = Icons.Outlined.School,
-            startColor = Color(0xFFDDE7F2),
-            endColor = Color(0xFFECF2F8),
-            accentColor = Color(0xFF1A4570)
-        )
-        GoalCategoryType.APARTMENT -> GoalVisualStyle(
-            icon = Icons.Outlined.Apartment,
-            startColor = Color(0xFFDCE8E2),
-            endColor = Color(0xFFEAF2EE),
-            accentColor = Color(0xFF114434)
-        )
-        GoalCategoryType.COUNTRY_HOUSE -> GoalVisualStyle(
-            icon = Icons.Outlined.Home,
-            startColor = Color(0xFFE0EAD8),
-            endColor = Color(0xFFEEF4E8),
-            accentColor = Color(0xFF2B4D21)
-        )
-        GoalCategoryType.MORTGAGE_DOWN_PAYMENT -> GoalVisualStyle(
-            icon = Icons.Outlined.Key,
-            startColor = Color(0xFFF1E6CF),
-            endColor = Color(0xFFF8F1E1),
-            accentColor = Color(0xFF6A4D18)
-        )
-        GoalCategoryType.RENOVATION -> GoalVisualStyle(
-            icon = Icons.Outlined.FormatPaint,
-            startColor = Color(0xFFE7E2EE),
-            endColor = Color(0xFFF2EEF6),
-            accentColor = Color(0xFF463960)
-        )
-        GoalCategoryType.TRAVEL -> GoalVisualStyle(
-            icon = Icons.Outlined.FlightTakeoff,
-            startColor = Color(0xFFD9EAEF),
-            endColor = Color(0xFFE9F4F7),
-            accentColor = Color(0xFF154E5E)
-        )
-        GoalCategoryType.CAR -> GoalVisualStyle(
-            icon = Icons.Outlined.DirectionsCar,
-            startColor = Color(0xFFF0E0DE),
-            endColor = Color(0xFFF7ECEA),
-            accentColor = Color(0xFF692D2D)
-        )
-        GoalCategoryType.WEDDING_EVENT -> GoalVisualStyle(
-            icon = Icons.Outlined.Celebration,
-            startColor = Color(0xFFF0DFEA),
-            endColor = Color(0xFFF7ECF3),
-            accentColor = Color(0xFF642B4F)
-        )
-        GoalCategoryType.CAPITAL -> GoalVisualStyle(
-            icon = Icons.Outlined.Savings,
-            startColor = Color(0xFFEFE6D1),
-            endColor = Color(0xFFF6F0E3),
-            accentColor = Color(0xFF5D4B19)
-        )
-        GoalCategoryType.BUSINESS -> GoalVisualStyle(
-            icon = Icons.Outlined.Storefront,
-            startColor = Color(0xFFDDE7EC),
-            endColor = Color(0xFFECF2F5),
-            accentColor = Color(0xFF1F4558)
-        )
-        GoalCategoryType.CUSTOM -> GoalVisualStyle(
-            icon = Icons.Outlined.AutoAwesome,
-            startColor = Color(0xFFDDE9E2),
-            endColor = Color(0xFFECF4EF),
-            accentColor = Color(0xFF1E4B3B)
-        )
+
+        if (!badgeText.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color.Black.copy(alpha = 0.40f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.6.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.94f),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = headline,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp
+                ),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.90f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }

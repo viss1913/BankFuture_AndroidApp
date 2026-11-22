@@ -94,7 +94,33 @@ fun GoalDetailEditorCard(
                 )
             }
 
-            GoalCategoryType.PASSIVE_INCOME, GoalCategoryType.RETIREMENT -> {
+            GoalCategoryType.RETIREMENT -> {
+                val startAgeText = goal.details.startAgeText.ifBlank {
+                    if (state.gender == "female") "60" else "65"
+                }
+
+                OutlinedTextField(
+                    value = goal.targetAmountText,
+                    onValueChange = { raw ->
+                        onGoalChange(goal.copy(targetAmountText = raw.filter { it.isDigit() }))
+                    },
+                    label = { Text("Желаемый доход в месяц, ₽ *") },
+                    supportingText = { Text("Пенсия с $startAgeText лет") },
+                    suffix = { Text("₽/мес") },
+                    visualTransformation = thousandMask,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("goal_editor_amount_input")
+                )
+            }
+
+            GoalCategoryType.PASSIVE_INCOME -> {
                 val termYears = goal.termYearsText.toIntOrNull()
                 val startAgeHint = if (state.age != null && termYears != null && termYears > 0) {
                     "Ориентир: старт с ${state.age + termYears} лет"

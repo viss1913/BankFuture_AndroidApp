@@ -1063,11 +1063,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 GoalFlowSubStep.AI_SUGGESTIONS -> {
                     _formState.update {
                         it.copy(
-                            goalFlowSubStep = if (it.goals.isNotEmpty()) {
-                                GoalFlowSubStep.SUMMARY
-                            } else {
-                                GoalFlowSubStep.CATALOG
-                            },
+                            goalFlowSubStep = GoalFlowSubStep.CATALOG,
                             isEditingSuggestionInline = false,
                             errorMessage = null
                         )
