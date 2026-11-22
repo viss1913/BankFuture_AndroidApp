@@ -1,0 +1,738 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.example.ui.auth.AuthViewModel
+import com.example.ui.auth.ServerConfigUiState
+import com.example.ui.auth.SessionState
+import com.example.ui.auth.components.InlineFeedbackBanner
+import com.example.ui.auth.components.ServerConfigBottomSheet
+import com.example.ui.auth.components.ServerStatusPill
+import com.example.ui.auth.screens.AgentProfileScreen
+import com.example.ui.auth.screens.AgentRegisterScreen
+import com.example.ui.auth.screens.FamilyOfficeRegisterScreen
+import com.example.ui.auth.screens.InviteActivationScreen
+import com.example.ui.auth.screens.LoginScreen
+import com.example.ui.auth.screens.PartnerWizardScreen
+import com.example.ui.dashboard.ClientPfpDashboardScreen
+import com.example.ui.onboarding.OnboardingViewModel
+import com.example.ui.onboarding.WorkspaceLoadState
+import com.example.ui.onboarding.screens.FamilyOfficeWorkspaceScreen
+import com.example.ui.onboarding.screens.GoalsFlowCallbacks
+import com.example.ui.onboarding.screens.OnboardingWizardScreen
+import com.example.ui.onboarding.screens.ReserveStepCallbacks
+import com.example.ui.theme.PfpAgentTheme
+
+object AuthRoutes {
+    const val ROUTE_SPLASH = "splash"
+    const val ROUTE_LOGIN = "login"
+    const val ROUTE_REGISTER_AGENT = "register_agent"
+    const val ROUTE_REGISTER_FO = "register_family_office"
+    const val ROUTE_ACTIVATE_INVITE = "activate_invite"
+    const val ROUTE_PARTNER_WIZARD = "partner_wizard"
+    const val ROUTE_WORKSPACE_CHECK = "workspace_check"
+    const val ROUTE_CLIENT_ONBOARDING = "client_onboarding"
+    const val ROUTE_WORKSPACE = "workspace"
+    const val ROUTE_CLIENT_DASHBOARD = "client_dashboard"
+    const val ROUTE_AGENT_PROFILE = "agent_profile"
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            PfpAgentTheme {
+                PfpAgentApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun PfpAgentApp(
+    authViewModel: AuthViewModel = viewModel(),
+    onboardingViewModel: OnboardingViewModel = viewModel()
+) {
+    val navController = rememberNavController()
+    val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
+    val serverConfig by authViewModel.serverConfig.collectAsStateWithLifecycle()
+    val loginForm by authViewModel.loginForm.collectAsStateWithLifecycle()
+    val agentRegForm by authViewModel.agentRegisterForm.collectAsStateWithLifecycle()
+    val foRegForm by authViewModel.foRegisterForm.collectAsStateWithLifecycle()
+    val inviteForm by authViewModel.inviteForm.collectAsStateWithLifecycle()
+    val partnerWizardForm by authViewModel.partnerWizardForm.collectAsStateWithLifecycle()
+    val isRefreshingProfile by authViewModel.isRefreshingProfile.collectAsStateWithLifecycle()
+
+    val workspaceState by onboardingViewModel.workspaceState.collectAsStateWithLifecycle()
+    val onboardingForm by onboardingViewModel.formState.collectAsStateWithLifecycle()
+    val workspaceSearchQuery by onboardingViewModel.searchQuery.collectAsStateWithLifecycle()
+    val dashboardState by onboardingViewModel.dashboardState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(sessionState) {
+        val currentSession = sessionState
+        if (currentSession is SessionState.Authenticated) {
+            onboardingViewModel.onAuthenticated(
+                profile = currentSession.profile,
+                isLocalPreview = currentSession.isLocalPreview
+            )
+        }
+    }
+
+    LaunchedEffect(sessionState, workspaceState, dashboardState.isOpen) {
+        val currentRoute = navController.currentBackStackEntry?.destination?.route
+        when (sessionState) {
+            SessionState.Loading,
+            is SessionState.BootstrapError -> {
+                if (currentRoute != AuthRoutes.ROUTE_SPLASH) {
+                    navController.navigate(AuthRoutes.ROUTE_SPLASH) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            SessionState.Unauthenticated -> {
+                val authFlowRoutes = setOf(
+                    AuthRoutes.ROUTE_LOGIN,
+                    AuthRoutes.ROUTE_REGISTER_AGENT,
+                    AuthRoutes.ROUTE_REGISTER_FO,
+                    AuthRoutes.ROUTE_ACTIVATE_INVITE
+                )
+                if (currentRoute !in authFlowRoutes) {
+                    navController.navigate(AuthRoutes.ROUTE_LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            is SessionState.NeedsPartnerWizard -> {
+                if (currentRoute != AuthRoutes.ROUTE_PARTNER_WIZARD) {
+                    navController.navigate(AuthRoutes.ROUTE_PARTNER_WIZARD) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            is SessionState.Authenticated -> {
+                val isViewingOverlayRoute = currentRoute == AuthRoutes.ROUTE_AGENT_PROFILE ||
+                    currentRoute == AuthRoutes.ROUTE_PARTNER_WIZARD
+                if (!isViewingOverlayRoute) {
+                    val targetRoute = if (dashboardState.isOpen) {
+                        AuthRoutes.ROUTE_CLIENT_DASHBOARD
+                    } else {
+                        when (workspaceState) {
+                            WorkspaceLoadState.Idle,
+                            WorkspaceLoadState.Loading,
+                            is WorkspaceLoadState.Error -> AuthRoutes.ROUTE_WORKSPACE_CHECK
+                            WorkspaceLoadState.NeedsOnboarding -> AuthRoutes.ROUTE_CLIENT_ONBOARDING
+                            is WorkspaceLoadState.Ready -> AuthRoutes.ROUTE_WORKSPACE
+                        }
+                    }
+                    if (currentRoute != targetRoute) {
+                        navController.navigate(targetRoute) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = AuthRoutes.ROUTE_SPLASH
+            ) {
+                composable(AuthRoutes.ROUTE_SPLASH) {
+                    SessionBootstrapScreen(
+                        sessionState = sessionState,
+                        onRetry = authViewModel::bootstrapSession,
+                        onOpenServerConfig = authViewModel::openServerConfigSheet,
+                        onProceedToLogin = authViewModel::proceedToLoginFromBootstrapError,
+                        onContinueWithoutAuth = authViewModel::enterWithoutAuthPreview
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_LOGIN) {
+                    LoginScreen(
+                        loginState = loginForm,
+                        serverConfig = serverConfig,
+                        onEmailChange = authViewModel::onLoginEmailChanged,
+                        onPasswordChange = authViewModel::onLoginPasswordChanged,
+                        onTogglePasswordVisibility = authViewModel::toggleLoginPasswordVisibility,
+                        onLoginClick = authViewModel::submitLogin,
+                        onContinueWithoutAuth = authViewModel::enterWithoutAuthPreview,
+                        onOpenServerConfig = authViewModel::openServerConfigSheet,
+                        onNavigateRegisterAgent = {
+                            navController.navigate(AuthRoutes.ROUTE_REGISTER_AGENT)
+                        },
+                        onNavigateRegisterFamilyOffice = {
+                            navController.navigate(AuthRoutes.ROUTE_REGISTER_FO)
+                        },
+                        onNavigateActivateInvite = {
+                            navController.navigate(AuthRoutes.ROUTE_ACTIVATE_INVITE)
+                        }
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_REGISTER_AGENT) {
+                    AgentRegisterScreen(
+                        state = agentRegForm,
+                        serverConfig = serverConfig,
+                        onUpdateForm = authViewModel::updateAgentRegForm,
+                        onParsePartnerClick = authViewModel::parseAgentPartnerLink,
+                        onSubmitStep1 = authViewModel::submitAgentRegisterStep1,
+                        onSubmitStep2 = authViewModel::submitAgentRegisterStep2,
+                        onBackToStep1 = authViewModel::backToAgentStep1,
+                        onOpenServerConfig = authViewModel::openServerConfigSheet,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_REGISTER_FO) {
+                    FamilyOfficeRegisterScreen(
+                        state = foRegForm,
+                        serverConfig = serverConfig,
+                        onUpdateForm = authViewModel::updateFoRegForm,
+                        onSubmitStep1 = authViewModel::submitFamilyOfficeStep1,
+                        onSubmitStep2 = authViewModel::submitFamilyOfficeStep2,
+                        onBackToStep1 = authViewModel::backToFoStep1,
+                        onOpenServerConfig = authViewModel::openServerConfigSheet,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_ACTIVATE_INVITE) {
+                    InviteActivationScreen(
+                        state = inviteForm,
+                        serverConfig = serverConfig,
+                        onUpdateForm = authViewModel::updateInviteForm,
+                        onCheckInvite = authViewModel::checkInvitePreview,
+                        onActivateInvite = authViewModel::activateInvite,
+                        onOpenServerConfig = authViewModel::openServerConfigSheet,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_PARTNER_WIZARD) {
+                    val activeProfile = when (val state = sessionState) {
+                        is SessionState.NeedsPartnerWizard -> state.profile
+                        is SessionState.Authenticated -> state.profile
+                        else -> null
+                    }
+                    val canNavigateBack = sessionState is SessionState.Authenticated &&
+                        navController.previousBackStackEntry != null
+
+                    if (activeProfile != null) {
+                        PartnerWizardScreen(
+                            profile = activeProfile,
+                            state = partnerWizardForm,
+                            serverConfig = serverConfig,
+                            canNavigateBack = canNavigateBack,
+                            onUpdateForm = authViewModel::updatePartnerWizardForm,
+                            onSubmitSet = authViewModel::submitPartnerWizardSet,
+                            onSubmitSkip = authViewModel::submitPartnerWizardSkip,
+                            onLogout = {
+                                onboardingViewModel.reset()
+                                authViewModel.logout()
+                            },
+                            onOpenServerConfig = authViewModel::openServerConfigSheet,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                }
+
+                composable(AuthRoutes.ROUTE_WORKSPACE_CHECK) {
+                    WorkspaceCheckScreen(
+                        workspaceState = workspaceState,
+                        serverConfig = serverConfig,
+                        onRetry = onboardingViewModel::refreshWorkspace,
+                        onEnterOnboarding = onboardingViewModel::forceEnterOnboardingFromError,
+                        onOpenProfile = {
+                            navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
+                        },
+                        onOpenServerConfig = authViewModel::openServerConfigSheet
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_CLIENT_ONBOARDING) {
+                    OnboardingWizardScreen(
+                        state = onboardingForm,
+                        serverConfig = serverConfig,
+                        onUpdateForm = onboardingViewModel::updateForm,
+                        onFillSelf = onboardingViewModel::fillFromAgentProfile,
+                        onBirthDateInputChange = onboardingViewModel::onBirthDateInputChanged,
+                        onAddChild = onboardingViewModel::addChild,
+                        onUpdateChild = onboardingViewModel::updateChild,
+                        onChildBirthDateChange = onboardingViewModel::onChildBirthDateChanged,
+                        onRemoveChild = onboardingViewModel::removeChild,
+                        onAddAsset = onboardingViewModel::addAsset,
+                        onUpdateAsset = onboardingViewModel::updateAsset,
+                        onRemoveAsset = onboardingViewModel::removeAsset,
+                        onAddCredit = onboardingViewModel::addCredit,
+                        onUpdateCredit = onboardingViewModel::updateCredit,
+                        onRemoveCredit = onboardingViewModel::removeCredit,
+                        goalsCallbacks = GoalsFlowCallbacks(
+                            onToggleEditSuggestionInline = onboardingViewModel::toggleEditSuggestionInline,
+                            onUpdateCurrentSuggestionGoal = onboardingViewModel::updateCurrentSuggestionGoal,
+                            onAcceptCurrentSuggestion = onboardingViewModel::acceptCurrentSuggestion,
+                            onDeclineCurrentSuggestion = onboardingViewModel::declineCurrentSuggestion,
+                            onJumpToCatalog = onboardingViewModel::jumpToGoalCatalog,
+                            onOpenSubStep = onboardingViewModel::openGoalSubStep,
+                            onFreeTextQueryChange = onboardingViewModel::updateFreeTextGoalQuery,
+                            onAddFromFreeText = onboardingViewModel::addGoalFromFreeText,
+                            onAddFromCatalog = { type ->
+                                onboardingViewModel.addGoalFromCatalog(type = type, openEditor = true)
+                            },
+                            onOpenGoalEditor = onboardingViewModel::openGoalEditor,
+                            onUpdateGoal = onboardingViewModel::updateGoal,
+                            onFinishGoalEditor = onboardingViewModel::finishGoalEditor,
+                            onRemoveGoal = onboardingViewModel::removeGoal,
+                            onMoveGoalUp = onboardingViewModel::moveGoalPriorityUp,
+                            onMoveGoalDown = onboardingViewModel::moveGoalPriorityDown,
+                            onRestoreDeclinedSuggestion = onboardingViewModel::restoreDeclinedSuggestion
+                        ),
+                        reserveCallbacks = ReserveStepCallbacks(
+                            onReserveAmountChange = onboardingViewModel::onReserveAmountChanged,
+                            onReserveCommentChange = onboardingViewModel::onReserveCommentChanged,
+                            onResetToRecommendation = onboardingViewModel::resetReserveToRecommendation,
+                            onDeclineReserve = onboardingViewModel::declineReserve,
+                            onRestoreReserve = onboardingViewModel::restoreReserve
+                        ),
+                        lifeProtectionCallbacks = com.example.ui.onboarding.screens.LifeProtectionStepCallbacks(
+                            onAmountChange = onboardingViewModel::onLifeProtectionAmountChanged,
+                            onTermChange = onboardingViewModel::onLifeProtectionTermChanged,
+                            onResetToRecommendation = onboardingViewModel::resetLifeProtectionToRecommendation,
+                            onDecline = onboardingViewModel::declineLifeProtection,
+                            onRestore = onboardingViewModel::restoreLifeProtection
+                        ),
+                        onSelectQuestionnaireOption = onboardingViewModel::selectQuestionnaireOption,
+                        onSelectRiskLevel = onboardingViewModel::selectRiskLevel,
+                        onPrevStep = onboardingViewModel::goToPreviousStep,
+                        onSkipStep = onboardingViewModel::skipCurrentStep,
+                        onNextStep = onboardingViewModel::goToNextStep,
+                        onSubmitFirstRun = onboardingViewModel::submitFirstRun,
+                        onFinishResult = onboardingViewModel::finishResultAndOpenWorkspace,
+                        onCancelVoluntary = onboardingViewModel::cancelVoluntaryOnboarding,
+                        onOpenProfile = {
+                            navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
+                        },
+                        onOpenServerConfig = authViewModel::openServerConfigSheet
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_WORKSPACE) {
+                    val authenticated = sessionState as? SessionState.Authenticated
+                    val readyState = workspaceState as? WorkspaceLoadState.Ready
+                    if (authenticated != null && readyState != null) {
+                        FamilyOfficeWorkspaceScreen(
+                            agentProfile = authenticated.profile,
+                            clients = readyState.clients,
+                            searchQuery = workspaceSearchQuery,
+                            serverConfig = serverConfig,
+                            onSearchChange = onboardingViewModel::updateSearchQuery,
+                            onRefresh = onboardingViewModel::refreshWorkspace,
+                            onOpenClient = onboardingViewModel::openClientDashboard,
+                            onStartNewOnboarding = {
+                                onboardingViewModel.startNewClientOnboarding(voluntary = true)
+                            },
+                            onOpenProfile = {
+                                navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
+                            },
+                            onOpenServerConfig = authViewModel::openServerConfigSheet
+                        )
+                    }
+                }
+
+                composable(AuthRoutes.ROUTE_CLIENT_DASHBOARD) {
+                    val authenticated = sessionState as? SessionState.Authenticated
+                    val profile = authenticated?.profile
+                    val role = profile?.role?.trim()?.lowercase()
+                    val isClientRole = role == "client" ||
+                        (profile != null && profile.agentId == null && role !in setOf("agent", "admin", "super_admin"))
+                    val canGoBack = !isClientRole || !dashboardState.openedAutoForClient
+                    ClientPfpDashboardScreen(
+                        state = dashboardState,
+                        isClientRole = isClientRole,
+                        canNavigateBack = canGoBack,
+                        onBack = onboardingViewModel::closeDashboard,
+                        onSelectTab = onboardingViewModel::selectDashboardTab,
+                        onRefreshDashboard = onboardingViewModel::refreshActiveDashboard,
+                        onOpenProfile = {
+                            navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
+                        },
+                        onRecalculateOrEdit = onboardingViewModel::recalculateFromDashboard,
+                        onToggleIncludeCover = onboardingViewModel::setReportIncludeCover,
+                        onToggleIncludeSummary = onboardingViewModel::setReportIncludeSummary,
+                        onOpenHtmlReport = onboardingViewModel::openHtmlReport,
+                        onOpenPdfReport = onboardingViewModel::openPdfReport,
+                        onSendPdfEmail = onboardingViewModel::sendReportPdfEmail,
+                        onDismissReportViewer = onboardingViewModel::dismissReportViewer
+                    )
+                }
+
+                composable(AuthRoutes.ROUTE_AGENT_PROFILE) {
+                    val authenticated = sessionState as? SessionState.Authenticated
+                    if (authenticated != null) {
+                        val canGoBack = navController.previousBackStackEntry != null
+                        AgentProfileScreen(
+                            profile = authenticated.profile,
+                            serverConfig = serverConfig,
+                            isRefreshing = isRefreshingProfile,
+                            onRefreshProfile = authViewModel::refreshProfile,
+                            onOpenPartnerWizard = {
+                                navController.navigate(AuthRoutes.ROUTE_PARTNER_WIZARD)
+                            },
+                            onOpenServerConfig = authViewModel::openServerConfigSheet,
+                            onLogout = {
+                                onboardingViewModel.reset()
+                                authViewModel.logout()
+                            },
+                            onBack = if (canGoBack) {
+                                { navController.popBackStack() }
+                            } else {
+                                null
+                            }
+                        )
+                    }
+                }
+            }
+
+            ServerConfigBottomSheet(
+                state = serverConfig,
+                onUrlChange = authViewModel::onServerUrlChanged,
+                onProjectKeyChange = authViewModel::onServerProjectKeyChanged,
+                onSave = authViewModel::saveServerConfig,
+                onDismiss = authViewModel::closeServerConfigSheet
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceCheckScreen(
+    workspaceState: WorkspaceLoadState,
+    serverConfig: ServerConfigUiState,
+    onRetry: () -> Unit,
+    onEnterOnboarding: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenServerConfig: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF0A3025),
+                        Color(0xFF103F31),
+                        MaterialTheme.colorScheme.background
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ServerStatusPill(
+                serverConfig = serverConfig,
+                onClick = onOpenServerConfig
+            )
+            IconButton(
+                onClick = onOpenProfile,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("workspace_check_profile_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = "Профиль кабинета",
+                    tint = Color(0xFFFAF9F5)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
+                contentDescription = stringResource(R.string.app_name),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(RoundedCornerShape(20.dp))
+            )
+
+            Text(
+                text = if (workspaceState is WorkspaceLoadState.Error) {
+                    "Не удалось проверить планы"
+                } else {
+                    "Проверяем наличие ПФП"
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color(0xFFFAF9F5),
+                textAlign = TextAlign.Center
+            )
+
+            if (workspaceState is WorkspaceLoadState.Error) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        InlineFeedbackBanner(message = workspaceState.message)
+
+                        Button(
+                            onClick = onRetry,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("workspace_check_retry_btn")
+                        ) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+
+                        OutlinedButton(
+                            onClick = onEnterOnboarding,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("workspace_check_onboarding_btn")
+                        ) {
+                            Text("Перейти к анкете нового клиента")
+                        }
+
+                        TextButton(
+                            onClick = onOpenProfile,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("workspace_check_open_profile_btn")
+                        ) {
+                            Text("Открыть профиль кабинета")
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Ищем действующие финансовые планы клиентов. Если планов ещё нет — сразу откроем анкету онбординга.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFD5DFDA),
+                    textAlign = TextAlign.Center
+                )
+                CircularProgressIndicator(
+                    color = Color(0xFFE5BE6D),
+                    strokeWidth = 3.dp,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("workspace_check_loading")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionBootstrapScreen(
+    sessionState: SessionState,
+    onRetry: () -> Unit,
+    onOpenServerConfig: () -> Unit,
+    onProceedToLogin: () -> Unit,
+    onContinueWithoutAuth: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF0A3025),
+                        Color(0xFF103F31),
+                        MaterialTheme.colorScheme.background
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
+                contentDescription = stringResource(R.string.app_name),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(22.dp))
+            )
+
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall,
+                color = Color(0xFFFAF9F5),
+                textAlign = TextAlign.Center
+            )
+
+            if (sessionState is SessionState.BootstrapError) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        InlineFeedbackBanner(message = sessionState.message)
+
+                        Button(
+                            onClick = onContinueWithoutAuth,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("bootstrap_guest_preview_button")
+                        ) {
+                            Text("Пройти без авторизации (Новый клиент)")
+                        }
+
+                        OutlinedButton(
+                            onClick = onRetry,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("bootstrap_retry_button")
+                        ) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenServerConfig,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("bootstrap_server_config_button")
+                        ) {
+                            Text(stringResource(R.string.server_config_title))
+                        }
+
+                        TextButton(
+                            onClick = onProceedToLogin,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("bootstrap_to_login_button")
+                        ) {
+                            Text(stringResource(R.string.login_submit_button))
+                        }
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(4.dp))
+                CircularProgressIndicator(
+                    color = Color(0xFFE5BE6D),
+                    strokeWidth = 3.dp,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("bootstrap_loading_indicator")
+                )
+            }
+        }
+    }
+}

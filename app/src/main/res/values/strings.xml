@@ -1,0 +1,123 @@
+<resources>
+    <string name="app_name">Family Office</string>
+
+    <!-- Server configuration -->
+    <string name="server_status_not_configured">API • Настроить</string>
+    <string name="server_status_connected">Сервер: %1$s</string>
+    <string name="server_config_title">Подключение к платформе</string>
+    <string name="server_config_subtitle">Сервер API и ключ проекта Family Office настроены по умолчанию. При необходимости вы можете указать другой стенд.</string>
+    <string name="server_base_url_label">Базовый URL API</string>
+    <string name="server_base_url_hint">https://pfp-api.bank-future.com/api/</string>
+    <string name="server_project_key_label">Ключ проекта (project_key)</string>
+    <string name="server_project_key_hint">pk_7f1ccfe5b2598134a575320d</string>
+    <string name="server_save_action">Сохранить подключение</string>
+    <string name="server_error_invalid_url">Введите корректный URL, начинающийся с http:// или https://</string>
+    <string name="server_error_not_configured">Укажите URL вашего сервера API для входа и регистрации</string>
+    <string name="project_badge_label">Проект: %1$s</string>
+    <string name="action_edit">Изменить</string>
+
+    <!-- Navigation & common actions -->
+    <string name="action_back">Назад</string>
+    <string name="action_close">Закрыть</string>
+    <string name="action_continue">Продолжить</string>
+    <string name="action_logout">Выйти из кабинета</string>
+    <string name="action_refresh">Обновить данные</string>
+    <string name="action_retry">Повторить</string>
+    <string name="action_show_password">Показать пароль</string>
+    <string name="action_hide_password">Скрыть пароль</string>
+
+    <!-- Login screen -->
+    <string name="login_badge">FAMILY OFFICE • PFP</string>
+    <string name="login_title">Финансовое планирование</string>
+    <string name="login_subtitle">Персональная стратегия капитала, цели семьи и аналитика инвестиционных решений.</string>
+    <string name="login_pillar_plan">Финплан ПФП</string>
+    <string name="login_pillar_goals">Цели и активы</string>
+    <string name="login_pillar_tax">Налоги и защита</string>
+    <string name="login_card_heading">Вход в кабинет</string>
+    <string name="login_email_label">Электронная почта</string>
+    <string name="login_password_label">Пароль</string>
+    <string name="login_submit_button">Войти в Family Office</string>
+    <string name="login_divider_other">Регистрация и подключение</string>
+    <string name="login_card_register_fo_badge">НОВЫЙ КАБИНЕТ</string>
+    <string name="login_card_register_fo_title">Открыть Family Office</string>
+    <string name="login_card_register_fo_desc">Создайте персональный офис управления капиталом и финансового планирования</string>
+    <string name="login_card_register_agent_title">Подключение советника</string>
+    <string name="login_card_register_agent_desc">Регистрация финансового консультанта с подтверждением по коду и Finam ID</string>
+    <string name="login_card_activate_invite_title">Активировать приглашение</string>
+    <string name="login_card_activate_invite_desc">Вход по персональной ссылке или одноразовому токену</string>
+
+    <!-- Validation errors -->
+    <string name="error_invalid_email">Введите корректный адрес электронной почты</string>
+    <string name="error_password_too_short">Пароль должен содержать минимум 6 символов</string>
+    <string name="error_passwords_mismatch">Пароли не совпадают</string>
+    <string name="error_project_key_required">Укажите project_key (публичный ключ проекта)</string>
+    <string name="error_otp_invalid">Введите 6-значный код подтверждения</string>
+    <string name="error_required_fields">Заполните все обязательные поля</string>
+    <string name="error_invite_token_required">Вставьте токен или ссылку приглашения</string>
+
+    <!-- Agent registration -->
+    <string name="reg_agent_badge">ADVISOR ACCESS</string>
+    <string name="reg_agent_title">Подключение советника</string>
+    <string name="reg_agent_subtitle">Регистрация финансового консультанта и настройка партнёрских инструментов.</string>
+    <string name="reg_agent_step_1_label">Анкета</string>
+    <string name="reg_agent_step_2_label">Код и пароль</string>
+    <string name="reg_agent_project_key_label">Ключ проекта (project_key) *</string>
+    <string name="reg_agent_first_name_label">Имя</string>
+    <string name="reg_agent_last_name_label">Фамилия</string>
+    <string name="reg_agent_phone_label">Телефон</string>
+    <string name="reg_agent_partner_section">Партнёрские данные и реферал (опционально)</string>
+    <string name="reg_agent_partner_id_label">Finam ID / ID партнёра</string>
+    <string name="reg_agent_partner_url_label">Реферальная ссылка партнёра</string>
+    <string name="reg_agent_parse_partner_btn">Распознать ID из ссылки</string>
+    <string name="reg_agent_ref_label">Код приглашения куратора (ref)</string>
+    <string name="reg_agent_send_code_btn">Получить 6-значный код</string>
+    <string name="reg_agent_code_sent_banner">Код подтверждения отправлен на %1$s (действует %2$d мин.)</string>
+    <string name="reg_agent_otp_label">Код подтверждения (6 цифр)</string>
+    <string name="reg_agent_password_label">Придумайте пароль (мин. 6 символов)</string>
+    <string name="reg_agent_password_confirm_label">Повторите пароль</string>
+    <string name="reg_agent_finish_btn">Завершить регистрацию</string>
+    <string name="reg_agent_change_email_btn">Изменить email или отправить код снова</string>
+
+    <!-- Family Office registration -->
+    <string name="reg_fo_badge">PRIVATE WEALTH</string>
+    <string name="reg_fo_title">Открыть Family Office</string>
+    <string name="reg_fo_subtitle">Регистрация руководителя Family Office. Подтвердите email кодом и задайте пароль.</string>
+    <string name="reg_fo_middle_name_label">Отчество (опционально)</string>
+    <string name="reg_fo_gender_label">Обращение / пол *</string>
+    <string name="gender_male">Мужской</string>
+    <string name="gender_female">Женский</string>
+    <string name="reg_fo_finish_btn">Создать Family Office</string>
+
+    <!-- Invite activation -->
+    <string name="invite_badge">INVITATION</string>
+    <string name="invite_title">Активация приглашения</string>
+    <string name="invite_subtitle">Вставьте персональную ссылку из письма или одноразовый токен приглашения в Family Office.</string>
+    <string name="invite_token_label">Токен или ссылка активации</string>
+    <string name="invite_check_btn">Проверить приглашение</string>
+    <string name="invite_status_valid">Приглашение активно</string>
+    <string name="invite_status_expired">Срок действия ссылки истёк</string>
+    <string name="invite_status_used">Приглашение уже использовано</string>
+    <string name="invite_status_invalid">Недействительный токен приглашения</string>
+    <string name="invite_activate_btn">Задать пароль и войти</string>
+
+    <!-- Partner ID Wizard -->
+    <string name="wizard_badge">PARTNER ACCESS</string>
+    <string name="wizard_title">Настройка Finam ID</string>
+    <string name="wizard_subtitle">Для доступа к расчётам ПФП, отчётам и персональным ссылкам укажите ваш партнёрский ID.</string>
+    <string name="wizard_open_finam_reg">Открыть регистрацию партнёра Финам</string>
+    <string name="wizard_save_btn">Сохранить ID</string>
+    <string name="wizard_skip_btn">Пропустить (использовать ID куратора)</string>
+
+    <!-- Authenticated profile landing -->
+    <string name="profile_welcome_label">FAMILY OFFICE • АКТИВНАЯ СЕССИЯ</string>
+    <string name="profile_card_identity_title">Данные кабинета</string>
+    <string name="profile_partner_card_title">Партнёрский доступ и атрибуция</string>
+    <string name="profile_full_access_yes">Полный доступ активен</string>
+    <string name="profile_full_access_no">Требуется настройка Finam ID</string>
+    <string name="profile_configure_partner_btn">Настроить / обновить Finam ID</string>
+    <string name="profile_open_referral_btn">Открыть реферальную ссылку</string>
+    <string name="profile_copy_referral_btn">Скопировать ссылку</string>
+    <string name="profile_workspace_title">Контур финансового планирования</string>
+    <string name="profile_workspace_subtitle">Вход выполнен. Ваши права и проектный контур активны для следующих разделов Family Office:</string>
+    <string name="profile_server_card_title">Подключение к API</string>
+</resources>

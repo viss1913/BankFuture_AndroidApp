@@ -1,0 +1,689 @@
+package com.example.data.repository
+
+import android.util.Base64
+import com.example.data.local.SessionPreferences
+import com.example.data.model.AgentClientRow
+import com.example.data.model.AgentClientsListResponse
+import com.example.data.model.AuthMeResponse
+import com.example.data.model.ClientDashboardData
+import com.example.data.model.FirstRunResponse
+import com.example.data.model.FullClientRequest
+import com.example.data.model.MyPlanClientData
+import com.example.data.model.MyPlanFirstRunRequest
+import com.example.data.model.PortfolioClassDto
+import com.example.data.model.RiskQuestionnaireV2
+import com.example.data.model.SendReportEmailRequest
+import com.example.data.model.SendReportEmailResponse
+import com.example.data.remote.PfpApi
+import com.example.data.remote.RetrofitClientFactory
+import com.example.util.AuthValidators
+import com.example.util.OnboardingFormatters
+import com.squareup.moshi.Types
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import retrofit2.Response
+
+data class ReportHtmlResult(
+    val html: String,
+    val baseUrl: String
+)
+
+data class ReportPdfFileResult(
+    val file: File,
+    val fileName: String
+)
+
+class PfpRepository(
+    private val preferences: SessionPreferences
+) {
+    @Volatile
+    private var inMemoryToken: String? = null
+
+    private val clientFactory = RetrofitClientFactory { inMemoryToken }
+
+    private val unsignedDownloadClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    suspend fun fetchPlansForProfile(
+        profile: AuthMeResponse?,
+        page: Int = 1,
+        limit: Int = 50
+    ): ApiResult<AgentClientsListResponse> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
+
+        val role = profile?.role?.trim()?.lowercase()
+        val isClientRole = role == "client" ||
+            (profile != null && profile.agentId == null && role !in setOf("agent", "admin", "super_admin"))
+
+        if (isClientRole) {
+            return fetchSingleClientPlan(api, projectKey, profile?.clientId)
+        }
+
+        return try {
+            val primaryResponse = api.getClientsRaw(
+                projectKey = projectKey,
+                page = page,
+                limit = limit,
+                includeChatAi = "0"
+            )
+            if (primaryResponse.isSuccessful) {
+                val raw = primaryResponse.body()?.string().orEmpty()
+                return ApiResult.Success(PfpDashboardParser.parseClientsListJson(raw))
+            }
+
+            val code = primaryResponse.code()
+            val errorBody = primaryResponse.errorBody()?.string()
+
+            if (code != 401) {
+                val fallbackResponse = api.getAgentClientsFallbackRaw(
+                    projectKey = projectKey,
+                    page = page,
+                    limit = limit
+                )
+                if (fallbackResponse.isSuccessful) {
+                    val raw = fallbackResponse.body()?.string().orEmpty()
+                    return ApiResult.Success(PfpDashboardParser.parseClientsListJson(raw))
+                }
+            }
+
+            val lowerError = errorBody.orEmpty().lowercase()
+            val missingAgentInToken = code == 400 && (
+                lowerError.contains("agent") || lowerError.contains("агент")
+                )
+            if (missingAgentInToken || (code == 403 && profile?.clientId != null)) {
+                return fetchSingleClientPlan(api, projectKey, profile?.clientId)
+            }
+
+            ApiResult.Error(clientFactory.parseErrorMessage(errorBody, code), code)
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Не удалось обработать список планов")
+        }
+    }
+
+    private suspend fun fetchSingleClientPlan(
+        api: PfpApi,
+        projectKey: String,
+        clientId: Int?
+    ): ApiResult<AgentClientsListResponse> {
+        if (clientId == null || clientId <= 0) {
+            return ApiResult.Success(AgentClientsListResponse(data = emptyList()))
+        }
+        return try {
+            val response = api.getClientByIdRaw(projectKey = projectKey, clientId = clientId)
+            if (response.isSuccessful) {
+                val raw = response.body()?.string()?.trim().orEmpty()
+                if (raw.isBlank()) {
+                    ApiResult.Success(AgentClientsListResponse(data = emptyList()))
+                } else {
+                    val obj = JSONObject(raw)
+                    val targetObj = obj.optJSONObject("client")
+                        ?: obj.optJSONObject("data")
+                        ?: obj
+                    val row = PfpDashboardParser.parseClientRow(targetObj)
+                    val list = if (row != null) listOf(row) else emptyList()
+                    ApiResult.Success(AgentClientsListResponse(data = list))
+                }
+            } else if (response.code() == 404) {
+                ApiResult.Success(AgentClientsListResponse(data = emptyList()))
+            } else {
+                val errorBody = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorBody, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Не удалось загрузить профиль планов клиента")
+        }
+    }
+
+    suspend fun fetchClientCard(clientId: Int): AgentClientRow? {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl) ?: return null
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return try {
+            val response = clientFactory.getPfpApi(baseUrl).getClientByIdRaw(projectKey, clientId)
+            if (!response.isSuccessful) return null
+            val raw = response.body()?.string()?.trim().orEmpty()
+            if (raw.isBlank()) return null
+            val obj = JSONObject(raw)
+            val targetObj = obj.optJSONObject("client")
+                ?: obj.optJSONObject("data")
+                ?: obj
+            PfpDashboardParser.parseClientRow(targetObj)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun fetchClientDashboard(
+        clientId: Int,
+        fallbackRow: AgentClientRow? = null,
+        isClientRole: Boolean = false
+    ): ApiResult<ClientDashboardData> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
+
+        return try {
+            val firstResp = if (!isClientRole) {
+                api.getClientPlansRaw(projectKey = projectKey, clientId = clientId, includeChatAi = "0")
+            } else {
+                api.getClientByIdRaw(projectKey = projectKey, clientId = clientId, includeChatAi = "0")
+            }
+            if (firstResp.isSuccessful) {
+                val raw = firstResp.body()?.string().orEmpty()
+                val parsed = PfpDashboardParser.parseClientDashboardJson(raw, fallbackRow)
+                if (parsed != null) return ApiResult.Success(parsed)
+            }
+
+            // Fallback to the alternative endpoint
+            val altResp = if (!isClientRole) {
+                api.getClientByIdRaw(projectKey = projectKey, clientId = clientId, includeChatAi = "0")
+            } else {
+                api.getClientPlansRaw(projectKey = projectKey, clientId = clientId, includeChatAi = "0")
+            }
+            if (altResp.isSuccessful) {
+                val raw = altResp.body()?.string().orEmpty()
+                val parsed = PfpDashboardParser.parseClientDashboardJson(raw, fallbackRow)
+                if (parsed != null) return ApiResult.Success(parsed)
+            }
+
+            if (fallbackRow != null) {
+                val fallbackCalc = PfpDashboardParser.parseCalculationResponseJson(fallbackRow.goalsSummary)
+                return ApiResult.Success(
+                    ClientDashboardData(
+                        clientId = fallbackRow.id,
+                        displayName = fallbackRow.displayName,
+                        email = fallbackRow.email,
+                        phone = fallbackRow.phone,
+                        birthDate = fallbackRow.birthDate,
+                        gender = fallbackRow.gender,
+                        maritalStatus = fallbackRow.maritalStatus,
+                        avgMonthlyIncome = fallbackRow.avgMonthlyIncome,
+                        assetsTotal = fallbackRow.assetsTotal,
+                        liabilitiesTotal = fallbackRow.liabilitiesTotal,
+                        netWorth = fallbackRow.netWorth,
+                        lastRebalanceAt = fallbackRow.lastRebalanceAt,
+                        hasPlan = fallbackRow.hasAnyPfp,
+                        riskProfileResult = fallbackRow.riskProfileResult,
+                        calculation = fallbackCalc
+                    )
+                )
+            }
+
+            val code = altResp.code()
+            val errorText = altResp.errorBody()?.string()
+            ApiResult.Error(clientFactory.parseErrorMessage(errorText, code), code)
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Не удалось загрузить дашборд клиента")
+        }
+    }
+
+    suspend fun fetchReportHtml(
+        clientId: Int,
+        includeCover: Boolean = true,
+        includeSummary: Boolean = true,
+        isClientRole: Boolean = false
+    ): ApiResult<ReportHtmlResult> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
+
+        val query = "includeCover=${if (includeCover) "true" else "false"}&includeSummary=${if (includeSummary) "true" else "false"}"
+        val candidates = if (isClientRole) {
+            listOf(
+                "my/plan/report/html?$query",
+                "my/reports/html?$query",
+                "my/plan/report?format=html&$query",
+                "pfp/reports/$clientId/html?$query",
+                "pfp/reports/$clientId?format=html&$query",
+                "pfp/reports/$clientId?$query"
+            )
+        } else {
+            listOf(
+                "pfp/reports/$clientId/html?$query",
+                "pfp/reports/$clientId?format=html&$query",
+                "pfp/reports/$clientId?$query",
+                "my/plan/report/html?$query"
+            )
+        }
+
+        var lastCode = 404
+        var lastErrorMsg: String? = null
+
+        for (endpoint in candidates) {
+            try {
+                val response = api.fetchRawEndpoint(projectKey = projectKey, relativeOrAbsoluteUrl = endpoint)
+                if (response.isSuccessful) {
+                    val contentType = response.headers()["Content-Type"].orEmpty().lowercase()
+                    val bodyStr = withContext(Dispatchers.IO) {
+                        response.body()?.string().orEmpty()
+                    }
+                    val trimmed = bodyStr.trim()
+                    if (contentType.contains("text/html") ||
+                        trimmed.startsWith("<!doctype", ignoreCase = true) ||
+                        trimmed.startsWith("<html", ignoreCase = true) ||
+                        trimmed.startsWith("<div", ignoreCase = true)
+                    ) {
+                        return ApiResult.Success(ReportHtmlResult(html = bodyStr, baseUrl = baseUrl))
+                    }
+                    if (trimmed.startsWith("{")) {
+                        val obj = JSONObject(trimmed)
+                        val htmlInline = obj.optString("html", "").ifBlank {
+                            obj.optString("report_html", "")
+                        }.ifBlank {
+                            obj.optString("content", "")
+                        }
+                        if (htmlInline.isNotBlank()) {
+                            return ApiResult.Success(ReportHtmlResult(html = htmlInline, baseUrl = baseUrl))
+                        }
+                        val remoteUrl = obj.optString("url", "").ifBlank {
+                            obj.optString("report_url", "")
+                        }.ifBlank {
+                            obj.optString("html_url", "")
+                        }
+                        if (remoteUrl.startsWith("http")) {
+                            val downloadedHtml = downloadTextFromExternalUrl(remoteUrl)
+                            if (!downloadedHtml.isNullOrBlank()) {
+                                return ApiResult.Success(ReportHtmlResult(html = downloadedHtml, baseUrl = baseUrl))
+                            }
+                        }
+                    }
+                } else {
+                    lastCode = response.code()
+                    lastErrorMsg = response.errorBody()?.string()
+                    if (lastCode == 401) {
+                        return ApiResult.Error(clientFactory.parseErrorMessage(lastErrorMsg, lastCode), lastCode)
+                    }
+                }
+            } catch (e: IOException) {
+                return ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+            } catch (_: Exception) {
+                // try next candidate
+            }
+        }
+        return ApiResult.Error(clientFactory.parseErrorMessage(lastErrorMsg, lastCode), lastCode)
+    }
+
+    suspend fun fetchReportPdfToFile(
+        cacheDir: File,
+        clientId: Int,
+        includeCover: Boolean = true,
+        includeSummary: Boolean = true,
+        isClientRole: Boolean = false
+    ): ApiResult<ReportPdfFileResult> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
+
+        val query = "includeCover=${if (includeCover) "true" else "false"}&includeSummary=${if (includeSummary) "true" else "false"}"
+        val candidates = if (isClientRole) {
+            listOf(
+                "my/reports/pdf?$query",
+                "my/plan/report/pdf?$query",
+                "pfp/reports/$clientId/pdf?$query"
+            )
+        } else {
+            listOf(
+                "pfp/reports/$clientId/pdf?$query",
+                "my/reports/pdf?$query"
+            )
+        }
+
+        var lastCode = 404
+        var lastErrorMsg: String? = null
+
+        for (endpoint in candidates) {
+            try {
+                val response = api.fetchRawEndpoint(projectKey = projectKey, relativeOrAbsoluteUrl = endpoint)
+                if (response.isSuccessful) {
+                    val bytes = withContext(Dispatchers.IO) {
+                        response.body()?.bytes() ?: ByteArray(0)
+                    }
+                    val disposition = response.headers()["Content-Disposition"]
+                    val suggestedName = parseFilenameFromHeader(disposition)
+                        ?: "Finplan-otchyot-$clientId.pdf"
+
+                    val resolvedBytes = resolvePdfBytesFromPayload(bytes)
+                    if (resolvedBytes != null && resolvedBytes.isNotEmpty()) {
+                        val file = withContext(Dispatchers.IO) {
+                            val dir = File(cacheDir, "reports").apply { mkdirs() }
+                            val target = File(dir, suggestedName)
+                            target.writeBytes(resolvedBytes)
+                            target
+                        }
+                        return ApiResult.Success(ReportPdfFileResult(file = file, fileName = suggestedName))
+                    }
+                } else {
+                    lastCode = response.code()
+                    lastErrorMsg = response.errorBody()?.string()
+                    if (lastCode == 401) {
+                        return ApiResult.Error(clientFactory.parseErrorMessage(lastErrorMsg, lastCode), lastCode)
+                    }
+                }
+            } catch (e: IOException) {
+                return ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+            } catch (_: Exception) {
+                // try next candidate
+            }
+        }
+        return ApiResult.Error(clientFactory.parseErrorMessage(lastErrorMsg, lastCode), lastCode)
+    }
+
+    private suspend fun resolvePdfBytesFromPayload(rawBytes: ByteArray): ByteArray? {
+        if (rawBytes.size >= 4 &&
+            rawBytes[0] == '%'.code.toByte() &&
+            rawBytes[1] == 'P'.code.toByte() &&
+            rawBytes[2] == 'D'.code.toByte() &&
+            rawBytes[3] == 'F'.code.toByte()
+        ) {
+            return rawBytes
+        }
+        val text = rawBytes.toString(Charsets.UTF_8).trim()
+        if (!text.startsWith("{")) return null
+        val obj = JSONObject(text)
+        val b64 = obj.optString("pdf_base64", "").ifBlank { obj.optString("base64", "") }
+        if (b64.isNotBlank()) {
+            val cleaned = b64.substringAfter("base64,", b64).trim()
+            return Base64.decode(cleaned, Base64.DEFAULT)
+        }
+        val signedUrl = obj.optString("url", "")
+            .ifBlank { obj.optString("pdf_url", "") }
+            .ifBlank { obj.optString("download_url", "") }
+        if (signedUrl.startsWith("http")) {
+            return withContext(Dispatchers.IO) {
+                unsignedDownloadClient.newCall(Request.Builder().url(signedUrl).get().build()).execute().use { resp ->
+                    if (resp.isSuccessful) resp.body?.bytes() else null
+                }
+            }
+        }
+        return null
+    }
+
+    private suspend fun downloadTextFromExternalUrl(url: String): String? {
+        return withContext(Dispatchers.IO) {
+            try {
+                unsignedDownloadClient.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                    if (resp.isSuccessful) resp.body?.string() else null
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun parseFilenameFromHeader(disposition: String?): String? {
+        if (disposition.isNullOrBlank()) return null
+        val match = Regex("""filename\*?=(?:UTF-8''|"?)([^";]+)""", RegexOption.IGNORE_CASE)
+            .find(disposition)
+        return match?.groupValues?.getOrNull(1)?.trim()?.trim('"')
+    }
+
+    suspend fun sendReportPdfEmail(
+        clientId: Int,
+        includeCover: Boolean = true,
+        includeSummary: Boolean = true
+    ): ApiResult<SendReportEmailResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api ->
+            api.sendReportPdfEmail(
+                projectKey = projectKey,
+                clientId = clientId,
+                body = SendReportEmailRequest(
+                    includeCover = includeCover,
+                    includeSummary = includeSummary
+                )
+            )
+        }
+    }
+
+    suspend fun fetchPortfolioClasses(): List<PortfolioClassDto> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return defaultPortfolioClasses()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+
+        return try {
+            val response = clientFactory.getPfpApi(baseUrl).getPortfolioClassesRaw(projectKey)
+            if (response.isSuccessful) {
+                val raw = response.body()?.string()?.trim().orEmpty()
+                parsePortfolioClassesJson(raw).ifEmpty { defaultPortfolioClasses() }
+            } else {
+                defaultPortfolioClasses()
+            }
+        } catch (_: Exception) {
+            defaultPortfolioClasses()
+        }
+    }
+
+    suspend fun fetchRiskQuestionnaire(): ApiResult<RiskQuestionnaireV2?> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return when (val result = executeApiCall { api -> api.getRiskQuestionnaireV2(projectKey) }) {
+            is ApiResult.Success -> ApiResult.Success(result.data.questionnaire)
+            is ApiResult.Error -> ApiResult.Error(result.message, result.code)
+        }
+    }
+
+    suspend fun submitFirstRun(
+        request: FullClientRequest,
+        isClientRole: Boolean = false,
+        knownClientId: Int? = null
+    ): ApiResult<FirstRunResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+
+        if (isClientRole) {
+            val fullName = listOf(
+                request.client.lastName,
+                request.client.firstName,
+                request.client.middleName.orEmpty()
+            ).filter { it.isNotBlank() }.joinToString(" ")
+
+            val myPlanBody = MyPlanFirstRunRequest(
+                goals = request.goals.orEmpty(),
+                client = MyPlanClientData(
+                    birthDate = request.client.birthDate,
+                    sex = request.client.sex ?: request.client.gender,
+                    fio = fullName.takeIf { it.isNotBlank() },
+                    phone = request.client.phone,
+                    email = request.client.email,
+                    avgMonthlyIncome = request.client.avgMonthlyIncome,
+                    totalLiquidCapital = request.client.totalLiquidCapital,
+                    riskProfileAnswers = request.client.riskProfileAnswers,
+                    riskQuestionnaireVersionId = request.client.riskQuestionnaireVersionId,
+                    familyProfile = request.client.familyProfile,
+                    enableChildrenTaxDeduction = request.client.enableChildrenTaxDeduction,
+                    taxChildren = request.client.taxChildren
+                )
+            )
+            val myPlanResult = executeApiCall { api ->
+                api.submitMyPlanFirstRun(projectKey = projectKey, body = myPlanBody)
+            }
+            if (myPlanResult is ApiResult.Success) {
+                return ApiResult.Success(
+                    FirstRunResponse(
+                        clientId = knownClientId,
+                        calculation = myPlanResult.data
+                    )
+                )
+            }
+            if (myPlanResult is ApiResult.Error &&
+                myPlanResult.code != 404 &&
+                myPlanResult.code != 403 &&
+                myPlanResult.code != 400
+            ) {
+                return myPlanResult
+            }
+        }
+
+        return executeApiCall { api -> api.submitFirstRun(projectKey = projectKey, body = request) }
+    }
+
+    private fun parsePortfolioClassesJson(raw: String): List<PortfolioClassDto> {
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val listType = Types.newParameterizedType(List::class.java, PortfolioClassDto::class.java)
+            val adapter = clientFactory.moshi.adapter<List<PortfolioClassDto>>(listType)
+            when {
+                raw.startsWith("[") -> adapter.fromJson(raw).orEmpty()
+                raw.startsWith("{") -> {
+                    val obj = JSONObject(raw)
+                    val arr: JSONArray? = obj.optJSONArray("data")
+                        ?: obj.optJSONArray("classes")
+                        ?: obj.optJSONArray("items")
+                    if (arr != null) adapter.fromJson(arr.toString()).orEmpty() else emptyList()
+                }
+                else -> emptyList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private suspend fun <T> executeApiCall(call: suspend (PfpApi) -> Response<T>): ApiResult<T> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+
+        return try {
+            val api = clientFactory.getPfpApi(baseUrl)
+            val response = call(api)
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body != null) {
+                    ApiResult.Success(body)
+                } else {
+                    ApiResult.Error("Пустой ответ сервера", response.code())
+                }
+            } else {
+                val errorText = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorText, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка запроса")
+        }
+    }
+
+    companion object {
+        fun parseClientsListJson(raw: String): AgentClientsListResponse =
+            PfpDashboardParser.parseClientsListJson(raw)
+
+        fun parseClientRow(obj: JSONObject): AgentClientRow? =
+            PfpDashboardParser.parseClientRow(obj)
+
+        fun defaultPortfolioClasses(): List<PortfolioClassDto> = listOf(
+            PortfolioClassDto(id = 7, code = "FIN_RESERVE", name = "Финансовый резерв"),
+            PortfolioClassDto(id = 2, code = "PASSIVE_INCOME", name = "Пассивный доход"),
+            PortfolioClassDto(id = 3, code = "INVESTMENT", name = "Инвестиции / Крупная цель"),
+            PortfolioClassDto(id = 5, code = "LIFE", name = "Защита семьи (НСЖ)"),
+            PortfolioClassDto(id = 11, code = "INHERITANCE", name = "Наследство и передача капитала"),
+            PortfolioClassDto(id = 8, code = "RENT", name = "Рентный доход")
+        )
+
+        /**
+         * Used strictly in offline local preview mode (when user clicked "Пройти без авторизации").
+         * Live authenticated sessions always fetch real server HTML/PDF via API.
+         */
+        fun buildLocalPreviewReportHtml(dashboard: ClientDashboardData): String {
+            val summary = dashboard.calculation?.summary
+            val goalsRows = dashboard.calculation?.goals.orEmpty().joinToString("\n") { g ->
+                val cap = g.summary?.projectedCapitalAtEnd ?: g.summary?.totalCapitalAtEnd ?: g.summary?.initialCapital ?: 0.0
+                val monthly = g.summary?.monthlyReplenishment ?: 0.0
+                """
+                <tr>
+                    <td>${escapeHtml(g.goalName ?: "Цель")}</td>
+                    <td>${OnboardingFormatters.formatRub(g.summary?.initialCapital)}</td>
+                    <td>${OnboardingFormatters.formatRub(monthly)}</td>
+                    <td><strong>${OnboardingFormatters.formatRub(cap)}</strong></td>
+                </tr>
+                """.trimIndent()
+            }
+            return """
+                <!DOCTYPE html>
+                <html lang="ru">
+                <head>
+                    <meta charset="utf-8" />
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                    <style>
+                        body { font-family: -apple-system, Roboto, sans-serif; background:#F8F7F2; color:#18241F; margin:0; padding:20px; }
+                        .hero { background:linear-gradient(135deg,#0A3025,#144B3A); color:#FAF9F5; padding:24px; border-radius:16px; }
+                        .gold { color:#E5BE6D; font-size:12px; letter-spacing:1px; text-transform:uppercase; }
+                        h1 { margin:8px 0 4px; font-size:24px; }
+                        .kpi { font-size:28px; font-weight:700; color:#E5BE6D; margin-top:12px; }
+                        .card { background:#FFFFFF; border:1px solid #DCE3DF; border-radius:14px; padding:16px; margin-top:16px; }
+                        table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
+                        th, td { text-align:left; padding:10px 6px; border-bottom:1px solid #EAECEB; }
+                        th { color:#556B62; font-weight:600; }
+                    </style>
+                </head>
+                <body>
+                    <div class="hero">
+                        <div class="gold">Персональный финансовый план • Демо-отчёт</div>
+                        <h1>${escapeHtml(dashboard.displayName)}</h1>
+                        <div>Совокупный прогнозный капитал</div>
+                        <div class="kpi">${OnboardingFormatters.formatRub(summary?.totalCapital)}</div>
+                    </div>
+                    <div class="card">
+                        <h3>Цели финансового плана (${dashboard.calculation?.goals?.size ?: 0})</h3>
+                        <table>
+                            <thead>
+                                <tr><th>Цель</th><th>Старт</th><th>Взнос/мес</th><th>Итог</th></tr>
+                            </thead>
+                            <tbody>$goalsRows</tbody>
+                        </table>
+                    </div>
+                </body>
+                </html>
+            """.trimIndent()
+        }
+
+        private fun escapeHtml(text: String): String =
+            text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+    }
+}

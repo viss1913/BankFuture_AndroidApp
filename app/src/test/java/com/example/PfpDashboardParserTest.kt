@@ -1,0 +1,211 @@
+package com.example
+
+import com.example.data.repository.PfpDashboardParser
+import com.example.ui.dashboard.components.buildTrajectoryPoints
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PfpDashboardParserTest {
+
+    @Test
+    fun parseClientDashboardJson_extractsFullCalculationConsolidatedPortfolioTaxAndLifeRisks() {
+        val raw = """
+            {
+              "client": {
+                "id": 77,
+                "first_name": "Алексей",
+                "last_name": "Морозов",
+                "email": "morozov@example.com",
+                "phone": "+79990001122",
+                "birth_date": "1990-05-12",
+                "avg_monthly_income": 320000,
+                "assets_total": 4500000,
+                "liabilities_total": 1200000,
+                "net_worth": 3300000,
+                "has_plan": true,
+                "risk_profile_result": {
+                  "risk_profile": "BALANCED",
+                  "risk_profile_extended": "BALANCED",
+                  "final_score": 62,
+                  "explanation": {
+                    "title": "Сбалансированный профиль",
+                    "summary": "Оптимальный баланс роста и умеренной волатильности.",
+                    "recommendations": ["Держать 15-20% в ликвидном резерве"]
+                  }
+                },
+                "assets": [
+                  {"type": "DEPOSIT", "name": "Вклад в банке", "current_value": 1500000, "yield_percent": 14}
+                ],
+                "liabilities": [
+                  {"type": "MORTGAGE", "name": "Ипотека", "balance": 1200000, "monthlyPayment": 38000, "rate": 11.5}
+                ],
+                "goals_summary": {
+                  "summary": {
+                    "goals_count": 4,
+                    "total_capital": 24800000,
+                    "total_state_benefit": 1245000,
+                    "consolidated_portfolio": {
+                      "total_initial_capital": 1500000,
+                      "total_monthly_replenishment": 55000,
+                      "assets_allocation": [
+                        {"name": "ОФЗ и облигации", "share": 55, "amount": 825000, "yield": 15.2, "product_type": "BOND"},
+                        {"name": "ПДС Баланс", "share": 45, "amount": 675000, "yield": 16.5, "product_type": "PDS"}
+                      ],
+                      "cash_flow_allocation": [
+                        {"name": "ПДС Баланс", "share": 60, "amount": 33000, "yield": 16.5, "product_type": "PDS"},
+                        {"name": "ИИС-3 Акции", "share": 40, "amount": 22000, "yield": 18.0, "product_type": "IIS"}
+                      ]
+                    },
+                    "tax_benefits_summary": {
+                      "pds_benefits": {"deduction_2026": 15600, "cofinancing_2026": 36000, "total_deductions": 180000, "total_cofinancing": 360000},
+                      "iis_benefits": {"deduction_2026": 34320, "total_deductions": 420000},
+                      "nsj_benefits": {"annual_premium": 85000, "deduction_2026": 11050, "total_deductions": 165750},
+                      "children_benefits": {"deduction_2026": 1820, "total_deductions": 21840},
+                      "totals": {"deduction_2026": 62790, "cofinancing_2026": 36000, "total_deductions": 787590, "total_cofinancing": 360000, "total_state_benefits": 1245000}
+                    }
+                  },
+                  "goals": [
+                    {
+                      "goal_id": 1,
+                      "goal_name": "Финансовый резерв",
+                      "goal_type": "FIN_RESERVE",
+                      "goal_type_id": 7,
+                      "term_months": 12,
+                      "summary": {"status": "OK", "initial_capital": 600000, "projected_capital_at_end": 690000, "accumulation_yield_percent": 15.0}
+                    },
+                    {
+                      "goal_id": 2,
+                      "goal_name": "Пассивный доход",
+                      "goal_type": "PASSIVE_INCOME",
+                      "goal_type_id": 2,
+                      "term_months": 180,
+                      "summary": {
+                        "status": "OK",
+                        "initial_capital": 500000,
+                        "monthly_replenishment": 35000,
+                        "desired_monthly_income": 150000,
+                        "required_capital_at_end": 18500000,
+                        "projected_capital_at_end": 18900000,
+                        "payout_age_at_goal": 51,
+                        "payout_yield_percent": 11.5,
+                        "total_tax_benefit": 420000,
+                        "total_cofinancing": 360000
+                      },
+                      "details": {
+                        "portfolio_name": "Стратегия Рост ПДС + ИИС",
+                        "monthly_schedule": [
+                          {"date": "2026-12-01", "total_capital": 950000, "tax_deduction": 0, "cofinancing": 36000},
+                          {"date": "2031-12-01", "total_capital": 5200000, "tax_deduction": 45000, "cofinancing": 36000},
+                          {"date": "2041-12-01", "total_capital": 18900000, "tax_deduction": 52000, "cofinancing": 0}
+                        ]
+                      }
+                    },
+                    {
+                      "goal_id": 3,
+                      "goal_name": "Защита жизни и здоровья",
+                      "goal_type": "LIFE",
+                      "goal_type_id": 5,
+                      "term_months": 180,
+                      "summary": {
+                        "status": "OK",
+                        "target_coverage": 3500000,
+                        "annual_premium": 85000,
+                        "expected_cash_value": 1650000
+                      },
+                      "details": {
+                        "program_name": "Накопительное страхование Family",
+                        "company_name": "СК Будущее",
+                        "risks": [
+                          {"risk_name": "Уход из жизни (НС)", "limit_amount": 3500000},
+                          {"risk_name": "Критическое заболевание", "limit_amount": 1750000}
+                        ]
+                      }
+                    },
+                    {
+                      "goal_id": 4,
+                      "goal_name": "Рентный доход",
+                      "goal_type": "RENT",
+                      "goal_type_id": 8,
+                      "term_months": 120,
+                      "summary": {
+                        "status": "OK",
+                        "initial_capital": 2000000,
+                        "projected_monthly_income": 28500,
+                        "payout_yield_percent": 17.1
+                      },
+                      "details": {
+                        "portfolio_name": "Рентный портфель",
+                        "instruments": [
+                          {"name": "ЗПИФ Недвижимость", "share": 100, "amount": 2000000, "yield": 17.1}
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val dashboard = PfpDashboardParser.parseClientDashboardJson(raw)
+        assertNotNull(dashboard)
+        dashboard!!
+        assertEquals(77, dashboard.clientId)
+        assertEquals("Морозов Алексей", dashboard.displayName)
+        assertEquals(3300000.0, dashboard.netWorth ?: 0.0, 0.1)
+        assertEquals("Сбалансированный профиль", dashboard.riskProfileResult?.explanation?.title)
+        assertEquals(1, dashboard.assets.size)
+        assertEquals(1, dashboard.liabilities.size)
+
+        val calc = dashboard.calculation!!
+        assertEquals(4, calc.goals.size)
+        assertEquals(24800000.0, calc.summary?.totalCapital ?: 0.0, 0.1)
+        assertEquals(1245000.0, calc.summary?.totalStateBenefit ?: 0.0, 0.1)
+        assertEquals(2, calc.summary?.consolidatedPortfolio?.assetsAllocation?.size)
+        assertEquals(2, calc.summary?.consolidatedPortfolio?.cashFlowAllocation?.size)
+        assertEquals(360000.0, calc.summary?.taxBenefitsSummary?.pdsBenefits?.totalCofinancing ?: 0.0, 0.1)
+
+        val lifeGoal = calc.goals[2]
+        assertEquals("LIFE", lifeGoal.goalType)
+        assertEquals(3500000.0, lifeGoal.summary?.targetCoverage ?: 0.0, 0.1)
+        assertEquals("СК Будущее", lifeGoal.details?.companyName)
+        assertEquals(2, lifeGoal.details?.risks?.size)
+
+        val rentGoal = calc.goals[3]
+        assertEquals(28500.0, rentGoal.summary?.projectedMonthlyIncome ?: 0.0, 0.1)
+        assertEquals(1, rentGoal.details?.instruments?.size)
+
+        val trajectory = buildTrajectoryPoints(calc.goals)
+        assertTrue(trajectory.size >= 3)
+        assertEquals("2026", trajectory.first().label)
+        assertEquals("2041", trajectory.last().label)
+        assertTrue(trajectory.last().totalCapital > trajectory.first().totalCapital)
+    }
+
+    @Test
+    fun parseCalculationResponseJson_parsesSerializedStringGoalsSummary() {
+        val rowRaw = """
+            {
+              "id": 301,
+              "first_name": "Ольга",
+              "last_name": "Белова",
+              "goals_summary": "{\"summary\":{\"goals_count\":2,\"total_capital\":5400000},\"goals\":[{\"goal_name\":\"Резерв\",\"goal_type_id\":7,\"summary\":{\"projected_capital_at_end\":600000}},{\"goal_name\":\"Инвестиции\",\"goal_type_id\":3,\"summary\":{\"projected_capital_at_end\":4800000}}]}"
+            }
+        """.trimIndent()
+
+        val row = PfpDashboardParser.parseClientRow(org.json.JSONObject(rowRaw))
+        assertNotNull(row)
+        row!!
+        assertEquals(2, row.parsedSummaryGoalsCount)
+        assertEquals(5400000.0, row.parsedSummaryTotalCapital ?: 0.0, 0.1)
+
+        val calc = PfpDashboardParser.parseCalculationResponseJson(row.goalsSummary)
+        assertNotNull(calc)
+        assertEquals(2, calc!!.goals.size)
+        assertEquals(5400000.0, calc.summary?.totalCapital ?: 0.0, 0.1)
+    }
+}

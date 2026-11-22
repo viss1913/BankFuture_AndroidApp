@@ -1,0 +1,6 @@
+{
+  "name": "Family Office",
+  "description": "Family Office — персональное финансовое планирование и управление капиталом",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

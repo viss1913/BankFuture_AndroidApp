@@ -1,0 +1,87 @@
+package com.example.data.remote
+
+import com.example.data.model.CalculationResponse
+import com.example.data.model.FirstRunResponse
+import com.example.data.model.FullClientRequest
+import com.example.data.model.MyPlanFirstRunRequest
+import com.example.data.model.RiskQuestionnaireV2Envelope
+import com.example.data.model.SendReportEmailRequest
+import com.example.data.model.SendReportEmailResponse
+import okhttp3.ResponseBody
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+import retrofit2.http.Streaming
+import retrofit2.http.Url
+
+interface PfpApi {
+
+    @GET("pfp/clients")
+    suspend fun getClientsRaw(
+        @Header("x-project-key") projectKey: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 50,
+        @Query("include_chat_ai") includeChatAi: String = "0"
+    ): Response<ResponseBody>
+
+    @GET("client/agent-clients")
+    suspend fun getAgentClientsFallbackRaw(
+        @Header("x-project-key") projectKey: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 50
+    ): Response<ResponseBody>
+
+    @GET("pfp/clients/{clientId}/plans")
+    suspend fun getClientPlansRaw(
+        @Header("x-project-key") projectKey: String,
+        @Path("clientId") clientId: Int,
+        @Query("include_chat_ai") includeChatAi: String = "0"
+    ): Response<ResponseBody>
+
+    @GET("client/{id}")
+    suspend fun getClientByIdRaw(
+        @Header("x-project-key") projectKey: String,
+        @Path("id") clientId: Int,
+        @Query("include_chat_ai") includeChatAi: String = "0"
+    ): Response<ResponseBody>
+
+    @GET("pfp/portfolios/classes")
+    suspend fun getPortfolioClassesRaw(
+        @Header("x-project-key") projectKey: String
+    ): Response<ResponseBody>
+
+    @GET("my/risk-profile/questionnaire-v2")
+    suspend fun getRiskQuestionnaireV2(
+        @Header("x-project-key") projectKey: String
+    ): Response<RiskQuestionnaireV2Envelope>
+
+    @POST("client/first-run")
+    suspend fun submitFirstRun(
+        @Header("x-project-key") projectKey: String,
+        @Body body: FullClientRequest
+    ): Response<FirstRunResponse>
+
+    @POST("my/plan/first-run")
+    suspend fun submitMyPlanFirstRun(
+        @Header("x-project-key") projectKey: String,
+        @Body body: MyPlanFirstRunRequest
+    ): Response<CalculationResponse>
+
+    @Streaming
+    @GET
+    suspend fun fetchRawEndpoint(
+        @Header("x-project-key") projectKey: String,
+        @Url relativeOrAbsoluteUrl: String
+    ): Response<ResponseBody>
+
+    @POST("pfp/reports/{clientId}/pdf/send-email")
+    suspend fun sendReportPdfEmail(
+        @Header("x-project-key") projectKey: String,
+        @Path("clientId") clientId: Int,
+        @Body body: SendReportEmailRequest
+    ): Response<SendReportEmailResponse>
+}
