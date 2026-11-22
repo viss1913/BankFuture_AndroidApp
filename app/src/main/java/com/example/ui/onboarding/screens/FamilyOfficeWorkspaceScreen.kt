@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AgentClientRow
 import com.example.data.model.AuthMeResponse
 import com.example.ui.auth.ServerConfigUiState
-import com.example.ui.auth.components.ServerStatusPill
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -129,11 +128,6 @@ fun FamilyOfficeWorkspaceScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    ServerStatusPill(
-                                        serverConfig = serverConfig,
-                                        onClick = onOpenServerConfig,
-                                        isOnDark = false
-                                    )
                                     IconButton(
                                         onClick = onRefresh,
                                         modifier = Modifier

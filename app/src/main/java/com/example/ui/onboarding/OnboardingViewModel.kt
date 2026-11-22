@@ -559,7 +559,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             if (!SmartGoalAdvisorEngine.isGoalValid(goal)) {
                 return@update state.copy(errorMessage = "Укажите корректные параметры цели больше 0")
             }
-            advanceSuggestionOrToCatalog(state.copy(goals = updatedGoals))
+            val updatedState = state.copy(goals = updatedGoals)
+            if (goal.goalCategory == GoalCategoryType.CAPITAL_PRESERVE) {
+                maybeOfferLegacyAfterCapitalPreserve(updatedState, goal)?.let { return@update it }
+            }
+            advanceSuggestionOrToCatalog(updatedState)
         }
     }
 
@@ -708,6 +712,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 return@update state.copy(errorMessage = msg)
             }
+            if (editingGoal != null && editingGoal.goalCategory == GoalCategoryType.CAPITAL_PRESERVE) {
+                maybeOfferLegacyAfterCapitalPreserve(state, editingGoal)?.let { return@update it }
+            }
             if (state.previousGoalSubStep == GoalFlowSubStep.AI_SUGGESTIONS) {
                 return@update advanceSuggestionOrToCatalog(
                     state.copy(
@@ -717,16 +724,62 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 )
             }
+            val isNonElderly = !SmartGoalAdvisorEngine.isElderlyClient(state.gender, state.age)
+            val isPrimaryCatalogGoal = editingGoal != null &&
+                editingGoal.goalCategory !in setOf(
+                    GoalCategoryType.RETIREMENT,
+                    GoalCategoryType.PASSIVE_INCOME,
+                    GoalCategoryType.CHILD_EDUCATION
+                )
+            if (isNonElderly &&
+                state.previousGoalSubStep == GoalFlowSubStep.CATALOG &&
+                isPrimaryCatalogGoal
+            ) {
+                val cleared = state.copy(
+                    editingGoalId = null,
+                    goalFlowSubStep = GoalFlowSubStep.CATALOG,
+                    errorMessage = null
+                )
+                return@update transitionToStep(cleared, nextStepAfterStep(cleared, fromStep = 7))
+            }
             state.copy(
                 editingGoalId = null,
                 goalFlowSubStep = if (state.previousGoalSubStep == GoalFlowSubStep.EDIT_GOAL) {
-                    GoalFlowSubStep.SUMMARY
+                    GoalFlowSubStep.CATALOG
                 } else {
                     state.previousGoalSubStep
                 },
                 errorMessage = null
             )
         }
+    }
+
+    private fun maybeOfferLegacyAfterCapitalPreserve(
+        state: OnboardingFormState,
+        capitalPreserveGoal: DraftGoal
+    ): OnboardingFormState? {
+        if (!SmartGoalAdvisorEngine.isElderlyClient(state.gender, state.age)) return null
+        if (state.goals.any { it.goalCategory == GoalCategoryType.LEGACY }) return null
+        if (state.declinedSuggestions.any { it.type == GoalCategoryType.LEGACY }) return null
+        if (state.goalSuggestions.any { it.type == GoalCategoryType.LEGACY }) return null
+
+        val legacySuggestion = SmartGoalAdvisorEngine.buildLegacySuggestionFromCapitalPreserve(
+            state = state,
+            capitalPreserveGoal = capitalPreserveGoal,
+            allocateGoalId = ::allocateDraftId
+        )
+        val insertIdx = (state.currentSuggestionIndex + 1).coerceIn(0, state.goalSuggestions.size)
+        val nextSuggestions = state.goalSuggestions.toMutableList().apply {
+            add(insertIdx, legacySuggestion)
+        }
+        return state.copy(
+            goalSuggestions = nextSuggestions,
+            currentSuggestionIndex = insertIdx,
+            editingGoalId = null,
+            isEditingSuggestionInline = false,
+            goalFlowSubStep = GoalFlowSubStep.AI_SUGGESTIONS,
+            errorMessage = null
+        )
     }
 
     fun moveGoalPriorityUp(goalId: Long) {
@@ -1112,17 +1165,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
             }
-            if (state.step == 9 && state.hasCapitalPreserveGoal) {
-                return@update state.copy(
-                    step = 7,
-                    goalFlowSubStep = GoalFlowSubStep.SUMMARY,
-                    errorMessage = null
-                )
+            val prevStep = previousStepBeforeStep(state)
+            if (prevStep != state.step) {
+                state.copy(step = prevStep, errorMessage = null)
+            } else {
+                state
             }
-            if (state.step == 11 && !LifeProtectionAdvisor.calculateRecommendation(state).isEligible) {
-                return@update state.copy(step = 9, errorMessage = null)
-            }
-            if (state.step > 1) state.copy(step = state.step - 1, errorMessage = null) else state
         }
     }
 
@@ -1165,20 +1213,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 assets = cleanedAssets,
                 errorMessage = null
             )
-            val nextStep = if (state.step == 9 &&
-                !LifeProtectionAdvisor.calculateRecommendation(baseAfterSkip).isEligible
-            ) {
-                11
-            } else {
-                state.step + 1
-            }
-            val updatedBase = baseAfterSkip.copy(step = nextStep)
-            when (updatedBase.step) {
-                7 -> initializeGoalFlowIfNeeded(updatedBase)
-                9 -> initializeReserveIfNeeded(updatedBase)
-                10 -> initializeLifeProtectionIfNeeded(updatedBase)
-                else -> updatedBase
-            }
+            val nextStep = nextStepAfterStep(baseAfterSkip, fromStep = state.step)
+            transitionToStep(baseAfterSkip, nextStep)
         }
     }
 
@@ -1196,20 +1232,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     }
                     return
                 }
-                GoalFlowSubStep.CATALOG -> {
-                    _formState.update {
-                        it.copy(
-                            goalFlowSubStep = GoalFlowSubStep.SUMMARY,
-                            errorMessage = null
-                        )
-                    }
-                    return
-                }
                 GoalFlowSubStep.EDIT_GOAL -> {
                     finishGoalEditor()
                     return
                 }
-                GoalFlowSubStep.SUMMARY -> Unit
+                GoalFlowSubStep.CATALOG, GoalFlowSubStep.SUMMARY -> Unit
             }
         }
         val validationError = validateStep(state)
@@ -1229,23 +1256,76 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 state.assets
             }
             _formState.update { current ->
-                val targetStep = when {
-                    current.step == 7 && current.hasCapitalPreserveGoal -> 9
-                    current.step == 9 && !LifeProtectionAdvisor.calculateRecommendation(current).isEligible -> 11
-                    else -> current.step + 1
-                }
-                val stepped = current.copy(
-                    step = targetStep,
+                val targetStep = nextStepAfterStep(current, fromStep = current.step)
+                val updated = current.copy(
                     assets = nextAssets,
                     errorMessage = null
                 )
-                when (stepped.step) {
-                    7 -> initializeGoalFlowIfNeeded(stepped)
-                    9 -> initializeReserveIfNeeded(stepped)
-                    10 -> initializeLifeProtectionIfNeeded(stepped)
-                    else -> stepped
+                transitionToStep(updated, targetStep)
+            }
+        }
+    }
+
+    private fun shouldOfferFinancialReserve(state: OnboardingFormState): Boolean {
+        return !SmartGoalAdvisorEngine.isElderlyClient(state.gender, state.age)
+    }
+
+    private fun nextStepAfterStep(state: OnboardingFormState, fromStep: Int = state.step): Int {
+        return when (fromStep) {
+            7 -> {
+                if (state.hasCapitalPreserveGoal) {
+                    when {
+                        shouldOfferFinancialReserve(state) -> 9
+                        LifeProtectionAdvisor.calculateRecommendation(state).isEligible -> 10
+                        else -> 11
+                    }
+                } else {
+                    8
                 }
             }
+            8 -> {
+                when {
+                    shouldOfferFinancialReserve(state) -> 9
+                    LifeProtectionAdvisor.calculateRecommendation(state).isEligible -> 10
+                    else -> 11
+                }
+            }
+            9 -> {
+                if (LifeProtectionAdvisor.calculateRecommendation(state).isEligible) 10 else 11
+            }
+            else -> (fromStep + 1).coerceAtMost(state.totalSteps)
+        }
+    }
+
+    private fun previousStepBeforeStep(state: OnboardingFormState): Int {
+        return when (state.step) {
+            11 -> {
+                when {
+                    LifeProtectionAdvisor.calculateRecommendation(state).isEligible -> 10
+                    shouldOfferFinancialReserve(state) -> 9
+                    !state.hasCapitalPreserveGoal -> 8
+                    else -> 7
+                }
+            }
+            10 -> {
+                when {
+                    shouldOfferFinancialReserve(state) -> 9
+                    !state.hasCapitalPreserveGoal -> 8
+                    else -> 7
+                }
+            }
+            9 -> if (state.hasCapitalPreserveGoal) 7 else 8
+            else -> (state.step - 1).coerceAtLeast(1)
+        }
+    }
+
+    private fun transitionToStep(state: OnboardingFormState, targetStep: Int): OnboardingFormState {
+        val stepped = state.copy(step = targetStep, errorMessage = null)
+        return when (stepped.step) {
+            7 -> initializeGoalFlowIfNeeded(stepped)
+            9 -> initializeReserveIfNeeded(stepped)
+            10 -> initializeLifeProtectionIfNeeded(stepped)
+            else -> stepped
         }
     }
 
@@ -1279,7 +1359,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             state.goalSuggestions
         }
         val startSubStep = when {
-            state.goals.isNotEmpty() -> GoalFlowSubStep.SUMMARY
+            state.goals.isNotEmpty() -> GoalFlowSubStep.CATALOG
             suggestions.isNotEmpty() -> GoalFlowSubStep.AI_SUGGESTIONS
             else -> GoalFlowSubStep.CATALOG
         }
@@ -1514,7 +1594,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             )
         }.takeIf { it.isNotEmpty() }
 
-        val effectiveReserveGoal = if (!state.reserveDeclined && state.reserveAmount > 0.0) {
+        val effectiveReserveGoal = if (
+            shouldOfferFinancialReserve(state) &&
+            !state.reserveDeclined &&
+            state.reserveAmount > 0.0
+        ) {
             DraftGoal(
                 id = allocateDraftId(),
                 goalCategory = GoalCategoryType.CAPITAL_PRESERVE,

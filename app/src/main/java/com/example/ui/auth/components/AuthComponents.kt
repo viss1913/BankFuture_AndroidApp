@@ -191,12 +191,6 @@ fun AuthTopHeroHeader(
                     )
                 }
             }
-
-            ServerStatusPill(
-                serverConfig = serverConfig,
-                onClick = onOpenServerConfig,
-                isOnDark = false
-            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

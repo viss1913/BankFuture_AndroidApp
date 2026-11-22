@@ -3,11 +3,14 @@ package com.example.ui.onboarding.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,7 +44,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -154,8 +160,16 @@ private fun GoalSuggestionsSubStep(
 
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = PureCardSurface,
-                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                color = PureCardSurface.copy(alpha = 0.92f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.90f),
+                            SubtleHairlineOutline
+                        )
+                    )
+                ),
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -490,14 +504,18 @@ private fun GoalCatalogSubStep(
 
                     availableCategories.chunked(2).forEach { pair ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             pair.forEach { category ->
                                 CatalogGoalTile(
                                     category = category,
                                     onClick = { callbacks.onAddFromCatalog(category) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
                                 )
                             }
                             if (pair.size == 1) {
@@ -519,47 +537,76 @@ private fun CatalogGoalTile(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = PureCardSurface,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.78f),
+                    SubtleHairlineOutline
+                )
+            )
+        ),
         shadowElevation = 2.dp,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag("goal_catalog_tile_${category.code}")
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Sharp photo header
             Image(
                 painter = painterResource(id = goalHeroDrawableRes(category)),
                 contentDescription = category.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(98.dp)
+                    .height(106.dp)
                     .align(Alignment.TopCenter)
             )
 
-            Surface(
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                color = PureCardSurface,
+            // Frosted-glass bottom panel overlapping the lower photo edge
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 80.dp)
+                    .fillMaxSize()
+                    .padding(top = 74.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(PureCardSurface)
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                // Soft blurred photo bleed under the upper translucent frost layer (graceful on <API 31)
+                Image(
+                    painter = painterResource(id = goalHeroDrawableRes(category)),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .align(Alignment.TopCenter)
+                        .blur(12.dp)
+                )
+
+                // Milky frosted glass gradient + subtle specular top rim
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to PureCardSurface.copy(alpha = 0.74f),
+                                0.32f to PureCardSurface.copy(alpha = 0.94f),
+                                1.0f to PureCardSurface
+                            )
+                        )
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
                         text = category.title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = category.shortHint,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 18.sp
+                        ),
+                        color = CharcoalOnBackground,
+                        minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -595,8 +642,16 @@ private fun GoalEditSubStep(
 
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = PureCardSurface.copy(alpha = 0.94f),
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.90f),
+                        SubtleHairlineOutline
+                    )
+                )
+            ),
             shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()

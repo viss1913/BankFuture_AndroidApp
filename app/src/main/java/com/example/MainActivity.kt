@@ -60,7 +60,6 @@ import com.example.ui.auth.ServerConfigUiState
 import com.example.ui.auth.SessionState
 import com.example.ui.auth.components.InlineFeedbackBanner
 import com.example.ui.auth.components.ServerConfigBottomSheet
-import com.example.ui.auth.components.ServerStatusPill
 import com.example.ui.auth.screens.AgentProfileScreen
 import com.example.ui.auth.screens.AgentRegisterScreen
 import com.example.ui.auth.screens.FamilyOfficeRegisterScreen
@@ -500,18 +499,12 @@ private fun WorkspaceCheckScreen(
                 .navigationBarsPadding()
                 .padding(24.dp)
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.CenterEnd
             ) {
-                ServerStatusPill(
-                    serverConfig = serverConfig,
-                    onClick = onOpenServerConfig,
-                    isOnDark = false
-                )
                 IconButton(
                     onClick = onOpenProfile,
                     modifier = Modifier

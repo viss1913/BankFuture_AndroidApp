@@ -1,0 +1,167 @@
+package com.example
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.AuthMeResponse
+import com.example.ui.onboarding.OnboardingViewModel
+import com.example.ui.onboarding.goals.GoalCategoryType
+import com.example.ui.onboarding.goals.GoalFlowSubStep
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class OnboardingFlowRoutingTest {
+
+    private fun createPreviewViewModel(): OnboardingViewModel {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        return OnboardingViewModel(app).apply {
+            onAuthenticated(
+                profile = AuthMeResponse(id = 1, role = "client", firstName = "Тест"),
+                isLocalPreview = true
+            )
+        }
+    }
+
+    private fun seedCompletedStep6(
+        vm: OnboardingViewModel,
+        gender: String,
+        birthDateInput: String
+    ) {
+        vm.updateForm {
+            it.copy(
+                step = 6,
+                firstName = "Мария",
+                lastName = "Иванова",
+                gender = gender,
+                maritalStatus = "single",
+                avgMonthlyIncomeText = "400000",
+                expenseOtherText = "120000"
+            )
+        }
+        vm.onBirthDateInputChanged(birthDateInput)
+    }
+
+    @Test
+    fun nonElderly_savingPrimaryCatalogGoal_jumpsDirectlyToCapital_thenReserve() {
+        val vm = createPreviewViewModel()
+        seedCompletedStep6(vm, gender = "male", birthDateInput = "15.05.1990")
+
+        // Step 6 -> Step 7 (AI suggestion: Passive Income for age ~36)
+        vm.goToNextStep()
+        assertEquals(7, vm.formState.value.step)
+        assertEquals(GoalFlowSubStep.AI_SUGGESTIONS, vm.formState.value.goalFlowSubStep)
+        assertEquals(
+            GoalCategoryType.PASSIVE_INCOME,
+            vm.formState.value.goalSuggestions.first().type
+        )
+
+        // Move past AI suggestion to Catalog
+        vm.declineCurrentSuggestion()
+        assertEquals(GoalFlowSubStep.CATALOG, vm.formState.value.goalFlowSubStep)
+
+        // Pick a primary goal from catalog (Apartment) and save in editor -> jumps directly to Step 8 (Capital)
+        vm.addGoalFromCatalog(GoalCategoryType.APARTMENT, openEditor = true)
+        assertEquals(GoalFlowSubStep.EDIT_GOAL, vm.formState.value.goalFlowSubStep)
+        val editingId = vm.formState.value.editingGoalId!!
+        vm.updateGoal(editingId) {
+            it.copy(targetAmountText = "12000000", termYearsText = "5")
+        }
+        vm.finishGoalEditor()
+
+        assertEquals(8, vm.formState.value.step)
+
+        // Enter capital on Step 8 and move next -> Step 9 (Financial Reserve)
+        vm.updateForm { it.copy(capitalDepositsText = "4000000") }
+        vm.goToNextStep()
+
+        assertEquals(9, vm.formState.value.step)
+        assertEquals("360000", vm.formState.value.reserveAmountText)
+    }
+
+    @Test
+    fun elderlyFemale52_acceptingCapitalPreserve_dynamicallyOffersLegacy_andSkipsReserveAndLifeProtection() {
+        val vm = createPreviewViewModel()
+        // Age ~52 (elderly female > 50)
+        seedCompletedStep6(vm, gender = "female", birthDateInput = "10.01.1974")
+
+        vm.goToNextStep()
+        assertEquals(7, vm.formState.value.step)
+        assertEquals(GoalFlowSubStep.AI_SUGGESTIONS, vm.formState.value.goalFlowSubStep)
+        assertEquals(1, vm.formState.value.goalSuggestions.size)
+        assertEquals(
+            GoalCategoryType.CAPITAL_PRESERVE,
+            vm.formState.value.goalSuggestions.first().type
+        )
+
+        // Accept Capital Preserve -> opens editor since initialCapital is empty
+        vm.acceptCurrentSuggestion()
+        assertEquals(GoalFlowSubStep.EDIT_GOAL, vm.formState.value.goalFlowSubStep)
+        val preserveId = vm.formState.value.editingGoalId!!
+        vm.updateGoal(preserveId) {
+            it.copy(initialCapitalText = "10000000", termYearsText = "10")
+        }
+        vm.finishGoalEditor()
+
+        // Should dynamically insert & switch to Legacy suggestion
+        assertEquals(GoalFlowSubStep.AI_SUGGESTIONS, vm.formState.value.goalFlowSubStep)
+        val currentSuggestion = vm.formState.value.goalSuggestions[vm.formState.value.currentSuggestionIndex]
+        assertEquals(GoalCategoryType.LEGACY, currentSuggestion.type)
+        assertEquals("3000000", currentSuggestion.previewGoal.targetAmountText)
+
+        // Accept Legacy -> moves to Catalog
+        vm.acceptCurrentSuggestion()
+        assertEquals(GoalFlowSubStep.CATALOG, vm.formState.value.goalFlowSubStep)
+
+        // From Catalog press Далее -> skips Step 8 (hasCapitalPreserveGoal), Step 9 (Reserve), Step 10 (Life Protection) -> Step 11
+        vm.goToNextStep()
+        assertEquals(11, vm.formState.value.step)
+
+        // Back from Step 11 returns to Step 7 (not Step 9 or 10)
+        vm.goToPreviousStep()
+        assertEquals(7, vm.formState.value.step)
+    }
+
+    @Test
+    fun elderlyMale58_decliningCapitalPreserve_doesNotOfferLegacy_andSkipsReserveAndLifeProtection() {
+        val vm = createPreviewViewModel()
+        seedCompletedStep6(vm, gender = "male", birthDateInput = "10.01.1968")
+
+        vm.goToNextStep()
+        assertEquals(7, vm.formState.value.step)
+        assertEquals(
+            GoalCategoryType.CAPITAL_PRESERVE,
+            vm.formState.value.goalSuggestions.first().type
+        )
+
+        // Decline Capital Preserve -> goes straight to Catalog without offering Legacy
+        vm.declineCurrentSuggestion()
+        assertEquals(GoalFlowSubStep.CATALOG, vm.formState.value.goalFlowSubStep)
+        assertFalse(vm.formState.value.goalSuggestions.any { it.type == GoalCategoryType.LEGACY })
+
+        // Pick another goal or simply go next (need at least 1 goal to leave step 7)
+        vm.addGoalFromCatalog(GoalCategoryType.TRAVEL, openEditor = true)
+        val travelId = vm.formState.value.editingGoalId!!
+        vm.updateGoal(travelId) { it.copy(targetAmountText = "600000", termYearsText = "2") }
+        vm.finishGoalEditor()
+
+        // Should stay on Step 7 Catalog for elderly, then Далее -> Step 8 (no Capital Preserve)
+        assertEquals(7, vm.formState.value.step)
+        vm.goToNextStep()
+        assertEquals(8, vm.formState.value.step)
+
+        // From Step 8 -> skips Step 9 & 10 -> Step 11
+        vm.goToNextStep()
+        assertEquals(11, vm.formState.value.step)
+
+        // Back from Step 11 -> Step 8 (skips 9 and 10)
+        vm.goToPreviousStep()
+        assertEquals(8, vm.formState.value.step)
+        assertTrue(vm.formState.value.goals.none { it.goalCategory == GoalCategoryType.LEGACY })
+    }
+}

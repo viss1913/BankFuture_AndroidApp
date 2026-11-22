@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
@@ -191,7 +192,14 @@ fun OnboardingStep10LifeProtectionScreen(
                     OutlinedTextField(
                         value = state.lifeProtectionAmountText,
                         onValueChange = callbacks.onAmountChange,
-                        label = { Text("Лимит защиты жизни и здоровья, ₽ *") },
+                        label = {
+                            Text(
+                                text = "Лимит защиты, ₽ *",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         placeholder = { Text("Например, 3 000 000") },
                         suffix = { Text("₽") },
                         visualTransformation = thousandMask,
@@ -209,7 +217,14 @@ fun OnboardingStep10LifeProtectionScreen(
                     OutlinedTextField(
                         value = state.lifeProtectionTermYearsText,
                         onValueChange = callbacks.onTermChange,
-                        label = { Text("Срок программы (лет) *") },
+                        label = {
+                            Text(
+                                text = "Срок программы (лет) *",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         suffix = { Text("лет") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(

@@ -71,7 +71,12 @@ class FinancialReserveAdvisorTest {
 
         val rec = FinancialReserveAdvisor.calculateRecommendation(state)
         assertEquals(300_000.0, rec.recommendedAmount, 0.01)
-        assertTrue(FinancialReserveAdvisor.buildAthenaPrompt(state).contains("Александр"))
+        val prompt = FinancialReserveAdvisor.buildAthenaPrompt(state)
+        assertTrue(prompt.contains("Александр"))
+        assertTrue(prompt.contains("300"))
+        assertTrue(!prompt.contains("20%"))
+        assertTrue(!prompt.contains("3 месяца"))
+        assertTrue(!prompt.contains("6 месяцев"))
     }
 
     @Test

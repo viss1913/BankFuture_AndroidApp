@@ -47,11 +47,9 @@ class SmartGoalAdvisorEngineTest {
             OnboardingFormState(gender = "male", age = 56, avgMonthlyIncomeText = "200000"),
             buildIds()
         )
-        assertEquals(2, age56.size)
+        assertEquals(1, age56.size)
         assertEquals(GoalCategoryType.CAPITAL_PRESERVE, age56[0].type)
         assertTrue(age56[0].isSimpleYesNo)
-        assertEquals(GoalCategoryType.LEGACY, age56[1].type)
-        assertTrue(age56[1].isSimpleYesNo)
     }
 
     @Test
@@ -78,10 +76,34 @@ class SmartGoalAdvisorEngineTest {
             OnboardingFormState(gender = "female", age = 51),
             buildIds()
         )
+        assertEquals(1, age51.size)
         assertEquals(GoalCategoryType.CAPITAL_PRESERVE, age51[0].type)
-        assertEquals(GoalCategoryType.LEGACY, age51[1].type)
         assertTrue(age51[0].isSimpleYesNo)
-        assertTrue(age51[1].isSimpleYesNo)
+    }
+
+    @Test
+    fun isElderlyClient_andDynamicLegacySuggestion_behaveCorrectly() {
+        assertFalse(SmartGoalAdvisorEngine.isElderlyClient(gender = "male", age = 55))
+        assertTrue(SmartGoalAdvisorEngine.isElderlyClient(gender = "male", age = 56))
+        assertFalse(SmartGoalAdvisorEngine.isElderlyClient(gender = "female", age = 50))
+        assertTrue(SmartGoalAdvisorEngine.isElderlyClient(gender = "female", age = 51))
+        assertFalse(SmartGoalAdvisorEngine.isElderlyClient(gender = "female", age = null))
+
+        val capitalPreserveGoal = DraftGoal(
+            id = 77L,
+            goalCategory = GoalCategoryType.CAPITAL_PRESERVE,
+            initialCapitalText = "10000000",
+            termYearsText = "10"
+        )
+        val legacySuggestion = SmartGoalAdvisorEngine.buildLegacySuggestionFromCapitalPreserve(
+            state = OnboardingFormState(firstName = "Иван", gender = "male", age = 60),
+            capitalPreserveGoal = capitalPreserveGoal,
+            allocateGoalId = buildIds()
+        )
+        assertEquals(GoalCategoryType.LEGACY, legacySuggestion.type)
+        assertEquals("3000000", legacySuggestion.previewGoal.targetAmountText)
+        assertFalse(legacySuggestion.isSimpleYesNo)
+        assertTrue(legacySuggestion.athenaPrompt.contains("Иван"))
     }
 
     @Test

@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.FirstRunResponse
 import com.example.ui.auth.ServerConfigUiState
 import com.example.ui.auth.components.InlineFeedbackBanner
-import com.example.ui.auth.components.ServerStatusPill
 import com.example.ui.onboarding.DraftAsset
 import com.example.ui.onboarding.DraftChild
 import com.example.ui.onboarding.DraftCredit
@@ -354,67 +353,44 @@ fun OnboardingWizardScreen(
                         .padding(top = 6.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Slim compact top utility strip (no dark block, zero wasted space)
+                    // Clean slim progress indicator + profile button (no top header pills)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, SubtleHairlineOutline)
-                        ) {
-                            Text(
-                                text = stepMetadata.first,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = EmeraldPrimary,
+                            trackColor = SubtleHairlineOutline
+                        )
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            onClick = onOpenProfile,
+                            shape = CircleShape,
+                            color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, SubtleHairlineOutline),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("onboarding_open_profile_btn")
                         ) {
-                            ServerStatusPill(
-                                serverConfig = serverConfig,
-                                onClick = onOpenServerConfig,
-                                isOnDark = false
-                            )
-                            Surface(
-                                onClick = onOpenProfile,
-                                shape = CircleShape,
-                                color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, SubtleHairlineOutline),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("onboarding_open_profile_btn")
+                            Box(
+                                modifier = Modifier.size(36.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier.size(36.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AccountCircle,
-                                        contentDescription = "Профиль кабинета",
-                                        tint = EmeraldPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.AccountCircle,
+                                    contentDescription = "Профиль кабинета",
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
-
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = EmeraldPrimary,
-                        trackColor = SubtleHairlineOutline
-                    )
 
                     // Athena message positioned cleanly at the top (no portrait avatar, custom leaf seal & thinking loader)
                     val externalThinkingLabel = when {

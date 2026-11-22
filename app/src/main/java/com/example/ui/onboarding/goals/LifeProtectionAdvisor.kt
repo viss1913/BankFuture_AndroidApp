@@ -28,21 +28,24 @@ object LifeProtectionAdvisor {
         return calculateRecommendation(
             age = state.age,
             monthlyIncome = state.householdMonthlyIncome,
-            monthlyExpenses = state.totalMonthlyExpenses
+            monthlyExpenses = state.totalMonthlyExpenses,
+            gender = state.gender
         )
     }
 
     fun calculateRecommendation(
         age: Int?,
         monthlyIncome: Double,
-        monthlyExpenses: Double
+        monthlyExpenses: Double,
+        gender: String? = null
     ): LifeProtectionRecommendation {
         val monthlySurplus = (monthlyIncome - monthlyExpenses).coerceAtLeast(0.0)
         val rawLimit = (monthlySurplus * SURPLUS_SHARE * 12.0 * HORIZON_YEARS)
             .roundToLong()
             .toDouble()
 
-        if (age == null || age >= MIN_AGE_EXCLUSIVE) {
+        val isElderly = SmartGoalAdvisorEngine.isElderlyClient(gender = gender, age = age)
+        if (age == null || age >= MIN_AGE_EXCLUSIVE || isElderly) {
             return LifeProtectionRecommendation(
                 isEligible = false,
                 clientAge = age,
@@ -51,7 +54,11 @@ object LifeProtectionAdvisor {
                 recommendedLimit = 0.0,
                 recommendedTermYears = 10,
                 wasCappedAtMax = false,
-                ineligibilityReason = "Возраст 55 лет и старше",
+                ineligibilityReason = if (gender == "female") {
+                    "Возраст 51 год и старше"
+                } else {
+                    "Возраст 55 лет и старше"
+                },
                 explanationText = ""
             )
         }

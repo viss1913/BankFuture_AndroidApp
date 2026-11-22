@@ -31,6 +31,22 @@ class LifeProtectionAdvisorTest {
             monthlyExpenses = 100_000.0
         )
         assertFalse(ageNull.isEligible)
+
+        val femaleAge51 = LifeProtectionAdvisor.calculateRecommendation(
+            age = 51,
+            monthlyIncome = 500_000.0,
+            monthlyExpenses = 100_000.0,
+            gender = "female"
+        )
+        assertFalse(femaleAge51.isEligible)
+
+        val femaleAge50 = LifeProtectionAdvisor.calculateRecommendation(
+            age = 50,
+            monthlyIncome = 500_000.0,
+            monthlyExpenses = 100_000.0,
+            gender = "female"
+        )
+        assertTrue(femaleAge50.isEligible)
     }
 
     @Test

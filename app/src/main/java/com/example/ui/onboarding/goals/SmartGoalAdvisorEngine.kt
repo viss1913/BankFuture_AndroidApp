@@ -25,6 +25,12 @@ object SmartGoalAdvisorEngine {
 
     val config = SmartGoalConfig()
 
+    fun isElderlyClient(gender: String?, age: Int?): Boolean {
+        if (age == null) return false
+        val pensionTo = if (gender == "female") config.femalePensionTo else config.malePensionTo
+        return age > pensionTo
+    }
+
     fun buildInitialSuggestions(
         state: OnboardingFormState,
         allocateGoalId: () -> Long
@@ -104,11 +110,8 @@ object SmartGoalAdvisorEngine {
                     )
                 }
                 else -> {
-                    // Group C (56+ male, 51+ female): first ask simply to Preserve & Grow Capital, then Legacy!
-                    val defaultCapital = maxOf(
-                        5_000_000.0,
-                        roundToNiceMillions(state.assetsTotal * 0.5)
-                    )
+                    // Group C (56+ male, 51+ female): first ask to Preserve & Grow Capital.
+                    // Legacy suggestion is offered dynamically ONLY if the user enters Capital Preserve.
                     suggestions += GoalSuggestion(
                         id = "sug_age_group_c_capital",
                         type = GoalCategoryType.CAPITAL_PRESERVE,
@@ -129,27 +132,6 @@ object SmartGoalAdvisorEngine {
                             priority = GoalPriority.HIGH,
                             source = "ai_suggested",
                             suggestionRule = "age_group_C_capital"
-                        )
-                    )
-                    suggestions += GoalSuggestion(
-                        id = "sug_age_group_c_legacy",
-                        type = GoalCategoryType.LEGACY,
-                        reasonRule = "age_group_C_legacy",
-                        headline = "Наследство и защита семьи",
-                        description = "Адресная передача капитала детям и близким",
-                        athenaPrompt = "Актуально ли${if (name.isNotBlank()) ", $name," else ""} сформировать целевой капитал для передачи детям и защиты семьи?",
-                        isSimpleYesNo = true,
-                        previewGoal = DraftGoal(
-                            id = allocateGoalId(),
-                            goalCategory = GoalCategoryType.LEGACY,
-                            goalTypeId = GoalCategoryType.LEGACY.backendPortfolioClassId,
-                            name = "Наследство и защита семьи",
-                            targetAmountText = defaultCapital.toLong().toString(),
-                            termYearsText = "15",
-                            initialCapitalText = "0",
-                            priority = GoalPriority.MEDIUM,
-                            source = "ai_suggested",
-                            suggestionRule = "age_group_C_legacy"
                         )
                     )
                 }
@@ -257,6 +239,52 @@ object SmartGoalAdvisorEngine {
         }
 
         return suggestions
+    }
+
+    fun buildLegacySuggestionFromCapitalPreserve(
+        state: OnboardingFormState,
+        capitalPreserveGoal: DraftGoal?,
+        allocateGoalId: () -> Long
+    ): GoalSuggestion {
+        val name = state.firstName.trim()
+        val greeting = if (name.isNotBlank()) "$name, " else ""
+        val enteredCapital = capitalPreserveGoal?.initialCapital?.takeIf { it > 0.0 }
+            ?: state.monetaryCapitalTotal.takeIf { it > 0.0 }
+            ?: state.assetsTotal
+        val suggestedLegacyAmount = when {
+            enteredCapital >= 1_000_000.0 ->
+                roundToNiceHundredThousands((enteredCapital * 0.30).coerceIn(500_000.0, 50_000_000.0))
+            enteredCapital > 0.0 ->
+                roundToNiceTenThousands((enteredCapital * 0.30).coerceAtLeast(100_000.0))
+            else -> 3_000_000.0
+        }
+        val capitalDisplay = enteredCapital.takeIf { it > 0.0 }?.let { OnboardingFormatters.formatRub(it) }
+        val prompt = if (capitalDisplay != null) {
+            "${greeting}вы сохраняете капитал $capitalDisplay. Предлагаю выделить часть (${OnboardingFormatters.formatRub(suggestedLegacyAmount)}) на цель «Наследство и защита семьи» — примите или скорректируйте сумму."
+        } else {
+            "${greeting}предлагаю выделить часть капитала на цель «Наследство и защита семьи» — примите или измените параметры."
+        }
+        return GoalSuggestion(
+            id = "sug_age_group_c_legacy",
+            type = GoalCategoryType.LEGACY,
+            reasonRule = "age_group_C_legacy",
+            headline = "Наследство и защита семьи",
+            description = "Адресная передача части капитала близким",
+            athenaPrompt = prompt,
+            isSimpleYesNo = false,
+            previewGoal = DraftGoal(
+                id = allocateGoalId(),
+                goalCategory = GoalCategoryType.LEGACY,
+                goalTypeId = GoalCategoryType.LEGACY.backendPortfolioClassId,
+                name = "Наследство и защита семьи",
+                targetAmountText = suggestedLegacyAmount.roundToLong().toString(),
+                termYearsText = "15",
+                initialCapitalText = "0",
+                priority = GoalPriority.MEDIUM,
+                source = "ai_suggested",
+                suggestionRule = "age_group_C_legacy"
+            )
+        )
     }
 
     fun matchFreeTextGoal(query: String): GoalCategoryType? {
@@ -629,7 +657,9 @@ object SmartGoalAdvisorEngine {
             }
             GoalFlowSubStep.CATALOG -> {
                 if (state.goals.isEmpty()) {
-                    "Выберите нужные цели из каталога ниже."
+                    "Выберите вашу главную финансовую цель из каталога ниже."
+                } else if (!isElderlyClient(state.gender, state.age)) {
+                    "Выберите цель из каталога — после сохранения сразу перейдём к капиталу, либо нажмите «Далее»."
                 } else {
                     "Сверху — уже заведённые цели, ниже — категории для дополнения плана."
                 }
@@ -660,6 +690,11 @@ object SmartGoalAdvisorEngine {
 
     private fun roundToNiceTenThousands(value: Double): Double {
         return ((value / 10_000.0).roundToLong() * 10_000L).toDouble()
+    }
+
+    private fun roundToNiceHundredThousands(value: Double): Double {
+        if (value <= 0.0) return 0.0
+        return ((value / 100_000.0).roundToLong() * 100_000L).toDouble()
     }
 
     private fun roundToNiceMillions(value: Double): Double {

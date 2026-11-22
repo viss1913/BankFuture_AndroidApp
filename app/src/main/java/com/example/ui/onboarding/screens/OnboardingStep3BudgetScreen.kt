@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
@@ -75,7 +76,14 @@ fun OnboardingStep3BudgetScreen(
                     onValueChange = { raw ->
                         onUpdateForm { it.copy(avgMonthlyIncomeText = raw.filter { c -> c.isDigit() }) }
                     },
-                    label = { Text("Ваш среднемесячный доход, ₽ *") },
+                    label = {
+                        Text(
+                            text = "Доход в месяц, ₽ *",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     placeholder = { Text("Например, 300 000") },
                     suffix = { Text("₽") },
                     visualTransformation = thousandMask,
@@ -137,7 +145,14 @@ fun OnboardingStep3BudgetScreen(
                                 )
                             }
                         },
-                        label = { Text("Среднемесячный доход $partnerGenitive, ₽") },
+                        label = {
+                            Text(
+                                text = "Доход $partnerGenitive, ₽",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         placeholder = { Text("Например, 180 000") },
                         suffix = { Text("₽") },
                         visualTransformation = thousandMask,

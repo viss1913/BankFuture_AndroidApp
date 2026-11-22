@@ -262,7 +262,13 @@ fun OnboardingStep2FamilyScreen(
                                             raw.filter { it.isDigit() }.take(8)
                                         )
                                     },
-                                    label = { Text("Дата рождения (ДД.ММ.ГГГГ) *") },
+                                    label = {
+                                        Text(
+                                            text = "Дата рождения *",
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    },
                                     placeholder = { Text("12.09.2018") },
                                     visualTransformation = dateMask,
                                     singleLine = true,
