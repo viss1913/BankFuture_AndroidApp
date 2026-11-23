@@ -14,8 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -66,20 +63,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
-import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.ReportUiState
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EditorialBotanicalCanvas
 import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
 import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.TerracottaError
 import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
+import kotlin.math.abs
 
 data class ReviewWizardCallbacks(
     val onStartWizard: () -> Unit,
@@ -115,11 +110,18 @@ fun ReviewWizardScreen(
     }
 
     val goals = calculation?.goals.orEmpty()
+    val overview = remember(dashboard, calculation, wizardState.presentationGoals, wizardState.draftsByStep) {
+        PresentationInsightsEngine.computePlanMonthlyOverview(
+            dashboard = dashboard,
+            calculation = calculation,
+            wizardState = wizardState
+        )
+    }
 
-    // Track already-seen steps within this presentation session so forward navigation
-    // plays Athena's live typing effect while going "Back" opens content immediately.
-    var visitedSteps by remember(dashboard.clientId) {
-        mutableStateOf<Set<ReviewWizardStep>>(emptySet())
+    // Track already-seen flow keys so forward navigation plays Athena's live typing effect
+    // while going "Back" opens content immediately.
+    var visitedKeys by remember(dashboard.clientId) {
+        mutableStateOf<Set<String>>(emptySet())
     }
 
     EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
@@ -150,7 +152,7 @@ fun ReviewWizardScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "FAMILY OFFICE • ПРЕЗЕНТАЦИЯ ПЛАНА",
+                                    text = "РАЗБОР ФИНАНСОВОГО ПЛАНА",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         letterSpacing = 0.7.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -176,11 +178,8 @@ fun ReviewWizardScreen(
                                 }
                             }
 
-                            if (wizardState.activePyramidSteps.isNotEmpty()) {
-                                PyramidProgressStrip(
-                                    steps = wizardState.activePyramidSteps,
-                                    currentStep = wizardState.currentStep
-                                )
+                            if (wizardState.totalGoalSteps > 0) {
+                                PresentationProgressStrip(wizardState = wizardState)
                             }
                         }
                     }
@@ -196,8 +195,10 @@ fun ReviewWizardScreen(
                 )
             }
         ) { innerPadding ->
+            // Keying AnimatedContent by unique flowKey (intro / goal_<idx> / final) guarantees
+            // a fresh ScrollState(0) on EVERY transition, even between two accumulation goals.
             AnimatedContent(
-                targetState = wizardState.currentStep,
+                targetState = wizardState.currentFlowKey,
                 transitionSpec = {
                     fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(140))
                 },
@@ -205,14 +206,12 @@ fun ReviewWizardScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
                 label = "review_wizard_step_transition"
-            ) { step ->
-                // Each step owns its own fresh ScrollState(0), guaranteeing the screen
-                // ALWAYS opens at the very top with Athena's explanation front and center.
+            ) { flowKey ->
                 val stepScrollState = rememberScrollState(initial = 0)
-                val shouldAnimate = remember(step) { step !in visitedSteps }
+                val shouldAnimate = remember(flowKey) { flowKey !in visitedKeys }
                 val markVisited: () -> Unit = {
-                    if (step !in visitedSteps) {
-                        visitedSteps = visitedSteps + step
+                    if (flowKey !in visitedKeys) {
+                        visitedKeys = visitedKeys + flowKey
                     }
                 }
 
@@ -222,7 +221,7 @@ fun ReviewWizardScreen(
                         .verticalScroll(stepScrollState)
                         .padding(horizontal = 20.dp)
                         .padding(top = 14.dp, bottom = 28.dp)
-                        .testTag("wizard_scroll_container_${step.analyticsKey}"),
+                        .testTag("wizard_scroll_container_$flowKey"),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Box(
@@ -230,9 +229,9 @@ fun ReviewWizardScreen(
                             .fillMaxWidth()
                             .widthIn(max = 580.dp)
                     ) {
-                        when (step) {
-                            ReviewWizardStep.INTRO -> WizardIntroBody(
-                                calculation = calculation,
+                        when (flowKey) {
+                            "intro" -> WizardIntroBody(
+                                overview = overview,
                                 wizardState = wizardState,
                                 reportState = reportState,
                                 animateTyping = shouldAnimate,
@@ -240,62 +239,9 @@ fun ReviewWizardScreen(
                                 onSkip = callbacks.onSkipToDashboard,
                                 onDownloadDraftPdf = { callbacks.onDownloadPdf("intro") }
                             )
-                            ReviewWizardStep.RESERVE -> {
-                                val draft = wizardState.draftsByStep[ReviewWizardStep.RESERVE]
-                                if (draft != null) {
-                                    ReservePresentationStepBody(
-                                        dashboard = dashboard,
-                                        draft = draft,
-                                        goalDto = goals.getOrNull(draft.goalIndex),
-                                        allDrafts = wizardState.draftsByStep,
-                                        animateTyping = shouldAnimate,
-                                        onStepRevealed = markVisited
-                                    )
-                                }
-                            }
-                            ReviewWizardStep.LIFE -> {
-                                val draft = wizardState.draftsByStep[ReviewWizardStep.LIFE]
-                                if (draft != null) {
-                                    LifePresentationStepBody(
-                                        dashboard = dashboard,
-                                        draft = draft,
-                                        goalDto = goals.getOrNull(draft.goalIndex),
-                                        allDrafts = wizardState.draftsByStep,
-                                        animateTyping = shouldAnimate,
-                                        onStepRevealed = markVisited
-                                    )
-                                }
-                            }
-                            ReviewWizardStep.PENSION -> {
-                                val draft = wizardState.draftsByStep[ReviewWizardStep.PENSION]
-                                if (draft != null) {
-                                    PensionPresentationStepBody(
-                                        dashboard = dashboard,
-                                        draft = draft,
-                                        goalDto = goals.getOrNull(draft.goalIndex),
-                                        allDrafts = wizardState.draftsByStep,
-                                        animateTyping = shouldAnimate,
-                                        onStepRevealed = markVisited
-                                    )
-                                }
-                            }
-                            ReviewWizardStep.MAIN_GOAL -> {
-                                val draft = wizardState.draftsByStep[ReviewWizardStep.MAIN_GOAL]
-                                if (draft != null) {
-                                    MainGoalPresentationStepBody(
-                                        dashboard = dashboard,
-                                        draft = draft,
-                                        goalDto = goals.getOrNull(draft.goalIndex),
-                                        allDrafts = wizardState.draftsByStep,
-                                        animateTyping = shouldAnimate,
-                                        onStepRevealed = markVisited
-                                    )
-                                }
-                            }
-                            ReviewWizardStep.FINAL -> WizardFinalBody(
+                            "final" -> WizardFinalBody(
                                 dashboard = dashboard,
-                                calculation = calculation,
-                                wizardState = wizardState,
+                                overview = overview,
                                 reportState = reportState,
                                 canSendEmail = canSendEmail,
                                 animateTyping = shouldAnimate,
@@ -303,6 +249,73 @@ fun ReviewWizardScreen(
                                 onDownloadPdf = { callbacks.onDownloadPdf("final") },
                                 onSendEmail = callbacks.onSendEmail
                             )
+                            else -> {
+                                val resolvedGoal = wizardState.presentationGoals.firstOrNull { it.id == flowKey }
+                                    ?: wizardState.currentPresentationGoal
+                                    ?: wizardState.draftsByStep[wizardState.currentStep]?.let { d ->
+                                        PresentationGoalStep(
+                                            id = flowKey,
+                                            goalIndex = d.goalIndex,
+                                            stepKind = d.step,
+                                            draft = d,
+                                            shortLabel = d.step.shortTitle
+                                        )
+                                    }
+
+                                if (resolvedGoal != null) {
+                                    val stepNumber = (wizardState.presentationGoals.indexOfFirst { it.id == resolvedGoal.id }
+                                        .takeIf { it >= 0 } ?: wizardState.stepIndexInPyramid.coerceAtLeast(0)) + 1
+                                    val totalSteps = wizardState.totalGoalSteps.coerceAtLeast(1)
+                                    val goalDto = goals.getOrNull(resolvedGoal.goalIndex)
+
+                                    when (resolvedGoal.stepKind) {
+                                        ReviewWizardStep.RESERVE -> ReservePresentationStepBody(
+                                            stepNumber = stepNumber,
+                                            totalSteps = totalSteps,
+                                            dashboard = dashboard,
+                                            goalStep = resolvedGoal,
+                                            goalDto = goalDto,
+                                            allDrafts = wizardState.draftsByStep,
+                                            overview = overview,
+                                            animateTyping = shouldAnimate,
+                                            onStepRevealed = markVisited
+                                        )
+                                        ReviewWizardStep.LIFE -> LifePresentationStepBody(
+                                            stepNumber = stepNumber,
+                                            totalSteps = totalSteps,
+                                            dashboard = dashboard,
+                                            goalStep = resolvedGoal,
+                                            goalDto = goalDto,
+                                            allDrafts = wizardState.draftsByStep,
+                                            overview = overview,
+                                            animateTyping = shouldAnimate,
+                                            onStepRevealed = markVisited
+                                        )
+                                        ReviewWizardStep.PENSION -> PensionPresentationStepBody(
+                                            stepNumber = stepNumber,
+                                            totalSteps = totalSteps,
+                                            dashboard = dashboard,
+                                            goalStep = resolvedGoal,
+                                            goalDto = goalDto,
+                                            allDrafts = wizardState.draftsByStep,
+                                            overview = overview,
+                                            animateTyping = shouldAnimate,
+                                            onStepRevealed = markVisited
+                                        )
+                                        else -> MainGoalPresentationStepBody(
+                                            stepNumber = stepNumber,
+                                            totalSteps = totalSteps,
+                                            dashboard = dashboard,
+                                            goalStep = resolvedGoal,
+                                            goalDto = goalDto,
+                                            allDrafts = wizardState.draftsByStep,
+                                            overview = overview,
+                                            animateTyping = shouldAnimate,
+                                            onStepRevealed = markVisited
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -312,68 +325,97 @@ fun ReviewWizardScreen(
 }
 
 @Composable
-private fun PyramidProgressStrip(
-    steps: List<ReviewWizardStep>,
-    currentStep: ReviewWizardStep
-) {
-    val activeIdx = when (currentStep) {
-        ReviewWizardStep.INTRO -> -1
-        ReviewWizardStep.FINAL -> steps.size
-        else -> steps.indexOf(currentStep)
+private fun PresentationProgressStrip(wizardState: ReviewWizardState) {
+    val labels = if (wizardState.presentationGoals.isNotEmpty()) {
+        wizardState.presentationGoals.map { it.shortLabel }
+    } else {
+        wizardState.activePyramidSteps.map { it.shortTitle }
     }
+    if (labels.isEmpty()) return
 
-    Row(
+    val activeIdx = when (wizardState.currentStep) {
+        ReviewWizardStep.INTRO -> -1
+        ReviewWizardStep.FINAL -> labels.size
+        else -> wizardState.stepIndexInPyramid
+    }
+    val compactMode = labels.size > 4
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        steps.forEachIndexed { idx, step ->
-            val isDone = idx < activeIdx
-            val isCurrent = idx == activeIdx
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            when {
-                                isDone -> EmeraldPrimary
-                                isCurrent -> BrassSecondary
-                                else -> SubtleHairlineOutline
-                            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            labels.forEachIndexed { idx, label ->
+                val isDone = idx < activeIdx
+                val isCurrent = idx == activeIdx
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                when {
+                                    isDone -> EmeraldPrimary
+                                    isCurrent -> BrassSecondary
+                                    else -> SubtleHairlineOutline
+                                }
+                            )
+                    )
+                    if (!compactMode) {
+                        Text(
+                            text = "${idx + 1}. $label",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = when {
+                                isCurrent -> EmeraldPrimary
+                                isDone -> CharcoalOnBackground
+                                else -> MutedSageOnSurfaceVariant
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
-                )
-                Text(
-                    text = "${idx + 1}. ${step.shortTitle}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium
-                    ),
-                    color = when {
-                        isCurrent -> EmeraldPrimary
-                        isDone -> CharcoalOnBackground
-                        else -> MutedSageOnSurfaceVariant
-                    },
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    }
+                }
             }
+        }
+
+        if (compactMode) {
+            val statusCaption = when (wizardState.currentStep) {
+                ReviewWizardStep.INTRO -> "Обзор плана • ${labels.size} ${goalsWord(labels.size)}"
+                ReviewWizardStep.FINAL -> "Итоги и план действий"
+                else -> {
+                    val curLabel = labels.getOrNull(activeIdx).orEmpty()
+                    "Шаг ${activeIdx + 1} из ${labels.size} • $curLabel"
+                }
+            }
+            Text(
+                text = statusCaption,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = EmeraldPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WizardIntroBody(
-    calculation: CalculationResponse?,
+    overview: PlanMonthlyOverview,
     wizardState: ReviewWizardState,
     reportState: ReportUiState,
     animateTyping: Boolean,
@@ -381,25 +423,51 @@ private fun WizardIntroBody(
     onSkip: () -> Unit,
     onDownloadDraftPdf: () -> Unit
 ) {
-    val goals = calculation?.goals.orEmpty()
-    val totalCapital = calculation?.summary?.totalCapital
-        ?: goals.sumOf(PortfolioAnalytics::effectiveTargetOrProjectedCapital)
-    val shortTermReserve = PortfolioAnalytics.shortTermReserveCapital(goals)
-    val longTermCapital = PortfolioAnalytics.longTermInvestmentCapital(goals)
-    val longTermHorizon = PortfolioAnalytics.longTermHorizonLabel(goals)
-    val totalBenefit = calculation?.summary?.totalStateBenefit
-        ?: calculation?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits
-        ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
-    val stepsCount = wizardState.activePyramidSteps.size
+    val stepsCount = wizardState.totalGoalSteps
+
+    val advisorTitle = when (overview.budgetStatus) {
+        BudgetHealthStatus.DEFICIT -> "Честный разбор: план нужно облегчить"
+        BudgetHealthStatus.TIGHT -> "План сходится — нагрузка плотная"
+        BudgetHealthStatus.COMFORTABLE -> "План готов и комфортно ложится в бюджет"
+        BudgetHealthStatus.UNKNOWN -> "Ваш финансовый план готов — главное в цифрах"
+    }
+
+    val advisorMessage = when (overview.budgetStatus) {
+        BudgetHealthStatus.DEFICIT -> {
+            val free = overview.freeBeforePlan ?: 0.0
+            val deficit = abs(overview.cashflowBalanceAfterPlan ?: 0.0)
+            val heaviestNote = overview.heaviestGoal?.let {
+                " Сильнее всего тянет цель «${it.goalName}» — ${OnboardingFormatters.formatRub(it.monthlyAmount)}/мес (${it.shareOfMonthlyPct}% платежа)."
+            }.orEmpty()
+            "Скажу прямо: чтобы выполнить все цели в выбранные сроки, нужно откладывать ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес, а после расходов у вас остаётся ${OnboardingFormatters.formatRub(free)}/мес — не хватает ${OnboardingFormatters.formatRub(deficit)}/мес.$heaviestNote Ниже видно весь расклад."
+        }
+        BudgetHealthStatus.TIGHT -> {
+            val rest = overview.cashflowBalanceAfterPlan ?: 0.0
+            "Чтобы достичь всех ${overview.goalsCount} ${goalsWord(overview.goalsCount)}, нужно откладывать ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес — это ${overview.loadOfFreeCashflowPct ?: 0}% вашего свободного остатка, на руках останется ${OnboardingFormatters.formatRub(rest)}/мес. Давайте за $stepsCount ${stepsWord(stepsCount)} разберём каждую цель, чтобы вы точно понимали, куда идёт каждый рубль."
+        }
+        BudgetHealthStatus.COMFORTABLE -> {
+            val rest = overview.cashflowBalanceAfterPlan ?: 0.0
+            "Хорошая новость: план реалистичен. Для всех целей достаточно откладывать ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес (${overview.loadOfFreeCashflowPct ?: 0}% свободного остатка), и у вас останется ${OnboardingFormatters.formatRub(rest)}/мес на обычную жизнь. Сейчас за $stepsCount ${stepsWord(stepsCount)} разберём каждую цель простым языком."
+        }
+        BudgetHealthStatus.UNKNOWN -> {
+            val initNote = if (overview.totalInitialCapital > 0.0) {
+                " и разместить ${OnboardingFormatters.formatRub(overview.totalInitialCapital)} на старте"
+            } else {
+                ""
+            }
+            "Чтобы прийти ко всем ${overview.goalsCount} ${goalsWord(overview.goalsCount)} в срок, нужно откладывать ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес$initNote. Ниже — понятная разбивка, сколько уходит на каждую цель, а дальше за $stepsCount ${stepsWord(stepsCount)} разберём детали."
+        }
+    }
 
     var contentVisible by remember(animateTyping) { mutableStateOf(!animateTyping) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AthenaStepSpeechCard(
-            transitionKey = "step_intro_${goals.size}_${totalCapital.toLong()}",
-            tag = "ПЕРСОНАЛЬНЫЙ СОВЕТНИК",
-            title = "Ваш финансовый план готов — давайте разберём его суть",
-            message = "Я выстроила ваш план по классической пирамиде финансового планирования: от защитного фундамента к долгосрочному росту и главной цели. За $stepsCount ${stepsWord(stepsCount)} я наглядно покажу, как работают ваши деньги и откуда берётся итоговый капитал.",
+            transitionKey = "step_intro_${overview.goalsCount}_${overview.totalMonthlyPayment.toLong()}",
+            tag = "ГЛАВНОЕ В ПЛАНЕ",
+            title = advisorTitle,
+            message = advisorMessage,
+            secondaryIsWarning = overview.budgetStatus == BudgetHealthStatus.DEFICIT,
             animateTyping = animateTyping,
             onRevealReady = {
                 contentVisible = true
@@ -409,129 +477,20 @@ private fun WizardIntroBody(
 
         AnimatedVisibility(
             visible = contentVisible,
-            enter = fadeIn(tween(260)) + expandVertically(tween(280))
+            enter = fadeIn(tween(240)) + expandVertically(tween(260))
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Visual 4-tier Financial Planning Pyramid
-                FinancialPyramidVisualizer(
-                    steps = wizardState.activePyramidSteps,
-                    draftsByStep = wizardState.draftsByStep,
-                    allCompleted = false
-                )
+                // #1 Hero: Exact monthly payment + start capital + total target capital
+                MonthlyPaymentHeroCard(overview = overview)
 
-                // Compact Emerald Summary Card
-                val heroGradient = Brush.linearGradient(
-                    colors = listOf(Color(0xFF0A2C20), EmeraldPrimary, Color(0xFF154735))
-                )
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .background(heroGradient)
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "ИТОГ РАСЧЁТА",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    letterSpacing = 1.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = Color(0xFFE6CA8B),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = "Целей: ${goals.size}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = IvoryOnPrimary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
+                // #2 Honest Cashflow Check: Income vs Expenses vs Plan -> Surplus/Deficit
+                BudgetRealityCheckCard(overview = overview)
 
-                        val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
-                            longTermCapital
-                        } else {
-                            totalCapital
-                        }
-                        Text(
-                            text = OnboardingFormatters.formatRub(primaryCapital),
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontSize = 29.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = IvoryOnPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val horizonText = longTermHorizon?.let { " ($it)" }.orEmpty()
-                        Text(
-                            text = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
-                                "Прогнозный долгосрочный капитал$horizonText"
-                            } else {
-                                "Прогнозный капитал по плану$horizonText"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFC8D7D0)
-                        )
+                // #3 Where every ruble of the monthly payment goes across ALL goals
+                GoalsMonthlyBreakdownCard(overview = overview)
 
-                        if (shortTermReserve > 0.0 || totalBenefit > 0.0) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (shortTermReserve > 0.0) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = Color.White.copy(alpha = 0.14f)
-                                    ) {
-                                        Text(
-                                            text = "Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = IvoryOnPrimary,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                if (totalBenefit > 0.0) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = Color(0xFFF6D58E).copy(alpha = 0.2f)
-                                    ) {
-                                        Text(
-                                            text = "Господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = Color(0xFFF6D58E),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                // #4 When the monthly payment drops as near-term goals finish
+                PaymentStepDownTimelineCard(phases = overview.paymentPhases)
 
                 // Secondary skip & PDF links
                 Row(
@@ -584,12 +543,10 @@ private fun WizardIntroBody(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WizardFinalBody(
     dashboard: ClientDashboardData,
-    calculation: CalculationResponse?,
-    wizardState: ReviewWizardState,
+    overview: PlanMonthlyOverview,
     reportState: ReportUiState,
     canSendEmail: Boolean,
     animateTyping: Boolean,
@@ -598,25 +555,29 @@ private fun WizardFinalBody(
     onSendEmail: () -> Unit
 ) {
     val context = LocalContext.current
-    val goals = calculation?.goals.orEmpty()
-    val totalCapital = calculation?.summary?.totalCapital
-        ?: goals.sumOf(PortfolioAnalytics::effectiveTargetOrProjectedCapital)
-    val shortTermReserve = PortfolioAnalytics.shortTermReserveCapital(goals)
-    val longTermCapital = PortfolioAnalytics.longTermInvestmentCapital(goals)
-    val longTermHorizon = PortfolioAnalytics.longTermHorizonLabel(goals)
-    val totalBenefit = calculation?.summary?.totalStateBenefit
-        ?: calculation?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits
-        ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
-    val loadPct = ReviewWizardCalculator.computeFreeCashflowLoadPercent(dashboard, wizardState.draftsByStep)
+
+    val finalTitle = if (overview.budgetStatus == BudgetHealthStatus.DEFICIT) {
+        "Итог встречи: с чего начать прямо сейчас"
+    } else {
+        "Ваш план действий готов к запуску"
+    }
+
+    val finalMessage = if (overview.budgetStatus == BudgetHealthStatus.DEFICIT) {
+        val heaviest = overview.heaviestGoal?.goalName?.let { " «$it»" }.orEmpty()
+        "Мы разобрали все цели и увидели главную точку роста: сначала выравниваем ежемесячный платёж (начните с пересмотра срока или суммы цели$heaviest в дашборде), параллельно держим подушку безопасности — и план заработает без стресса для бюджета."
+    } else {
+        "Теперь вы точно знаете, сколько откладывать каждый месяц (${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес), на какие цели идут деньги и какой капитал соберётся в итоге (${OnboardingFormatters.formatRub(overview.totalTargetCapital)}). Ниже — короткий план действий на первый месяц."
+    }
 
     var contentVisible by remember(animateTyping) { mutableStateOf(!animateTyping) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AthenaStepSpeechCard(
-            transitionKey = "step_final_${goals.size}_${totalCapital.toLong()}",
-            tag = "ИТОГ ПРЕЗЕНТАЦИИ",
-            title = "Теперь у вас есть полная картина вашего плана",
-            message = "Мы прошли всю пирамиду целиком — от ликвидного резерва и страхового щита до долгосрочного капитала и главной мечты. Теперь можно перейти в полный дашборд с детальной структурой портфелей, вычетами и продуктами или сохранить PDF-отчёт.",
+            transitionKey = "step_final_${overview.goalsCount}_${overview.totalMonthlyPayment.toLong()}",
+            tag = "ИТОГИ И ПЛАН ДЕЙСТВИЙ",
+            title = finalTitle,
+            message = finalMessage,
+            secondaryIsWarning = overview.budgetStatus == BudgetHealthStatus.DEFICIT,
             animateTyping = animateTyping,
             onRevealReady = {
                 contentVisible = true
@@ -626,104 +587,20 @@ private fun WizardFinalBody(
 
         AnimatedVisibility(
             visible = contentVisible,
-            enter = fadeIn(tween(260)) + expandVertically(tween(280))
+            enter = fadeIn(tween(240)) + expandVertically(tween(260))
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Completed illuminated Pyramid
-                FinancialPyramidVisualizer(
-                    steps = wizardState.activePyramidSteps,
-                    draftsByStep = wizardState.draftsByStep,
-                    allCompleted = true
+                // Complete monthly receipt card
+                MonthlyPaymentHeroCard(
+                    overview = overview,
+                    headerTag = "ИТОГОВАЯ ШПАРГАЛКА ПО ПЛАНУ"
                 )
 
-                // Final Summary Card
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = EmeraldPrimary,
-                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
-                            longTermCapital
-                        } else {
-                            totalCapital
-                        }
-                        Text(
-                            text = if (shortTermReserve > 0.0 && longTermCapital > 0.0 && !longTermHorizon.isNullOrBlank()) {
-                                "ДОЛГОСРОЧНЫЙ КАПИТАЛ ($longTermHorizon)".uppercase()
-                            } else {
-                                "ИТОГОВЫЙ ПРОГНОЗНЫЙ КАПИТАЛ"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                            color = Color(0xFFE6CA8B)
-                        )
-                        Text(
-                            text = OnboardingFormatters.formatRub(primaryCapital),
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = IvoryOnPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (shortTermReserve > 0.0) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = Color.White.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = "Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = IvoryOnPrimary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            if (totalBenefit > 0.0) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = Color(0xFFF6D58E).copy(alpha = 0.2f)
-                                ) {
-                                    Text(
-                                        text = "Вычеты и ПДС: +${OnboardingFormatters.formatRub(totalBenefit)}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color(0xFFF6D58E),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            loadPct?.let { pct ->
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (pct > 100) TerracottaError.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = "Свободный поток: $pct%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = IvoryOnPrimary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                // Step-down payment timeline (when monthly load drops)
+                PaymentStepDownTimelineCard(phases = overview.paymentPhases)
+
+                // Concrete 3-4 step Month-1 Advisor Action Checklist
+                AdvisorActionChecklistCard(actions = overview.actionChecklist)
 
                 // Document & Share Block
                 Surface(
@@ -776,12 +653,13 @@ private fun WizardFinalBody(
                                 onClick = {
                                     val shareText = buildString {
                                         appendLine("Персональный финансовый план • ${dashboard.displayName}")
-                                        appendLine("Прогнозный капитал: ${OnboardingFormatters.formatRub(totalCapital)}")
-                                        if (shortTermReserve > 0.0) {
-                                            appendLine("Финансовый резерв: ${OnboardingFormatters.formatRub(shortTermReserve)}")
+                                        appendLine("Откладывать в месяц: ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес")
+                                        if (overview.totalInitialCapital > 0.0) {
+                                            appendLine("Стартовый капитал: ${OnboardingFormatters.formatRub(overview.totalInitialCapital)}")
                                         }
-                                        if (totalBenefit > 0.0) {
-                                            appendLine("Вычеты и господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}")
+                                        appendLine("Итоговый капитал по всем целям: ${OnboardingFormatters.formatRub(overview.totalTargetCapital)}")
+                                        if (overview.totalStateBenefit > 0.0) {
+                                            appendLine("Вычеты и господдержка: +${OnboardingFormatters.formatRub(overview.totalStateBenefit)}")
                                         }
                                     }
                                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -857,7 +735,7 @@ private fun ReviewWizardBottomBar(
         ) {
             when (wizardState.currentStep) {
                 ReviewWizardStep.INTRO -> {
-                    val stepsCount = wizardState.activePyramidSteps.size
+                    val stepsCount = wizardState.totalGoalSteps
                     Button(
                         onClick = onStart,
                         shape = RoundedCornerShape(999.dp),
@@ -867,7 +745,7 @@ private fun ReviewWizardBottomBar(
                             .testTag("wizard_start_btn")
                     ) {
                         Text(
-                            text = "Начать презентацию ($stepsCount ${stepsWord(stepsCount)})",
+                            text = "Разобрать цели ($stepsCount ${stepsWord(stepsCount)})",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -909,16 +787,11 @@ private fun ReviewWizardBottomBar(
                     }
                 }
                 else -> {
-                    val nextStep = wizardState.nextStepOrNull()
-                    val nextLabel = when (nextStep) {
-                        ReviewWizardStep.LIFE -> "Далее: Защита жизни"
-                        ReviewWizardStep.PENSION -> "Далее: Пенсия"
-                        ReviewWizardStep.MAIN_GOAL -> {
-                            val mainName = wizardState.draftsByStep[ReviewWizardStep.MAIN_GOAL]?.goalName
-                            if (!mainName.isNullOrBlank() && mainName.length <= 18) "Далее: $mainName" else "Далее: Главная цель"
-                        }
-                        ReviewWizardStep.FINAL -> "К итогам плана"
-                        else -> "Далее"
+                    val nextLabelRaw = wizardState.nextGoalStepLabel()
+                    val nextLabel = when {
+                        nextLabelRaw.isNullOrBlank() -> "Далее"
+                        nextLabelRaw.startsWith("Итоги") -> "К итогам и плану"
+                        else -> "Далее: $nextLabelRaw"
                     }
                     OutlinedButton(
                         onClick = onPrevious,
@@ -1061,4 +934,11 @@ private fun stepsWord(count: Int): String = when {
     count % 10 == 1 -> "шаг"
     count % 10 in 2..4 -> "шага"
     else -> "шагов"
+}
+
+private fun goalsWord(count: Int): String = when {
+    count % 100 in 11..14 -> "целей"
+    count % 10 == 1 -> "цель"
+    count % 10 in 2..4 -> "цели"
+    else -> "целей"
 }

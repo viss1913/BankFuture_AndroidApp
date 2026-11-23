@@ -2266,17 +2266,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startReviewWizardSteps() {
         _dashboardState.update { state ->
-            val firstStep = state.reviewWizard.activePyramidSteps.firstOrNull() ?: ReviewWizardStep.FINAL
             PfpAnalyticsTracker.trackStepCompleted(
                 stepName = ReviewWizardStep.INTRO.analyticsKey,
                 wasModified = false
             )
             state.copy(
-                reviewWizard = state.reviewWizard.copy(
-                    isActive = true,
-                    currentStep = firstStep,
-                    syncNotice = null
-                )
+                reviewWizard = state.reviewWizard.startPresentation()
             )
         }
     }
@@ -2375,21 +2370,20 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         val currentState = _dashboardState.value
         val wizard = currentState.reviewWizard
         val currentStep = wizard.currentStep
-        val currentDraft = wizard.draftsByStep[currentStep]
-        val nextStep = wizard.nextStepOrNull() ?: return
+        val currentDraft = wizard.currentPresentationGoal?.draft ?: wizard.draftsByStep[currentStep]
+        val nextWizard = wizard.advanceToNext() ?: return
 
         PfpAnalyticsTracker.trackStepCompleted(
-            stepName = currentStep.analyticsKey,
+            stepName = wizard.currentFlowKey,
             wasModified = currentDraft?.modified == true
         )
 
         val shouldSync = currentDraft?.modified == true ||
-            (nextStep == ReviewWizardStep.FINAL && wizard.draftsByStep.values.any { it.modified })
+            (nextWizard.currentStep == ReviewWizardStep.FINAL && wizard.draftsByStep.values.any { it.modified })
 
         _dashboardState.update { state ->
             state.copy(
-                reviewWizard = state.reviewWizard.copy(
-                    currentStep = nextStep,
+                reviewWizard = nextWizard.copy(
                     syncNotice = if (shouldSync && !isLocalPreviewMode) {
                         "Сохраняем обновлённые параметры плана..."
                     } else {
@@ -2405,14 +2399,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun previousReviewWizardStep() {
-        val prev = _dashboardState.value.reviewWizard.previousStepOrNull() ?: return
+        val prevWizard = _dashboardState.value.reviewWizard.stepBack() ?: return
         _dashboardState.update { state ->
-            state.copy(
-                reviewWizard = state.reviewWizard.copy(
-                    currentStep = prev,
-                    syncNotice = null
-                )
-            )
+            state.copy(reviewWizard = prevWizard)
         }
     }
 

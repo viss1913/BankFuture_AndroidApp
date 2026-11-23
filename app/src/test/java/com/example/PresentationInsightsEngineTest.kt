@@ -8,6 +8,8 @@ import com.example.data.model.ClientDashboardData
 import com.example.data.model.ClientExpenseItemDto
 import com.example.data.model.GoalCalculationSummary
 import com.example.data.model.GoalFinancialsDto
+import com.example.data.model.PassiveIncomeDetails
+import com.example.ui.dashboard.review.BudgetHealthStatus
 import com.example.ui.dashboard.review.PresentationInsightsEngine
 import com.example.ui.dashboard.review.ReviewWizardCalculator
 import com.example.ui.dashboard.review.ReviewWizardStep
@@ -115,6 +117,108 @@ class PresentationInsightsEngineTest {
         return dash to calc
     }
 
+    private fun buildClient695Scenario(): Pair<ClientDashboardData, CalculationResponse> {
+        val goals = listOf(
+            CalculatedGoalResultDto(
+                goalId = 10,
+                goalName = "Ликвидный финансовый резерв",
+                goalType = "FIN_RESERVE",
+                goalTypeId = 7,
+                termMonths = 12,
+                riskProfile = "CONSERVATIVE",
+                summary = GoalCalculationSummary(
+                    initialCapital = 110_000.0,
+                    monthlyReplenishment = 0.0,
+                    targetMonths = 12,
+                    projectedCapitalAtEnd = 124_850.0,
+                    portfolioYieldAnnual = 13.5
+                )
+            ),
+            CalculatedGoalResultDto(
+                goalId = 11,
+                goalName = "Пассивный доход в будущем",
+                goalType = "PASSIVE_INCOME",
+                goalTypeId = 2,
+                termMonths = 144,
+                riskProfile = "AGGRESSIVE",
+                summary = GoalCalculationSummary(
+                    initialCapital = 125_714.0,
+                    monthlyReplenishment = 21_241.0,
+                    targetMonths = 144,
+                    projectedCapitalAtEnd = 15_369_909.0,
+                    portfolioYieldAnnual = 19.9,
+                    totalTaxBenefit = 519_000.0
+                ),
+                passiveIncomeCalculation = PassiveIncomeDetails(
+                    desiredMonthlyIncomeInitial = 80_000.0,
+                    desiredMonthlyIncomeWithInflation = 128_083.0,
+                    requiredCapital = 15_369_909.0,
+                    yieldPercent = 19.9
+                )
+            ),
+            CalculatedGoalResultDto(
+                goalId = 12,
+                goalName = "Автомобиль",
+                goalType = "OTHER",
+                goalTypeId = 4,
+                termMonths = 24,
+                riskProfile = "BALANCED",
+                summary = GoalCalculationSummary(
+                    initialCapital = 220_000.0,
+                    monthlyReplenishment = 118_201.0,
+                    targetMonths = 24,
+                    projectedCapitalAtEnd = 3_800_000.0,
+                    portfolioYieldAnnual = 16.33
+                ),
+                financials = GoalFinancialsDto(
+                    costInitial = 3_500_000.0,
+                    costWithInflation = 3_800_000.0,
+                    initialCapital = 220_000.0,
+                    recommendedReplenishment = 118_201.0,
+                    portfolioYieldAnnualPercent = 16.33
+                )
+            ),
+            CalculatedGoalResultDto(
+                goalId = 13,
+                goalName = "Ремонт",
+                goalType = "OTHER",
+                goalTypeId = 4,
+                termMonths = 48,
+                riskProfile = "MODERATELY_AGGRESSIVE",
+                summary = GoalCalculationSummary(
+                    initialCapital = 94_000.0,
+                    monthlyReplenishment = 44_039.0,
+                    targetMonths = 48,
+                    projectedCapitalAtEnd = 3_500_000.0,
+                    portfolioYieldAnnual = 17.95
+                ),
+                financials = GoalFinancialsDto(
+                    costInitial = 3_000_000.0,
+                    costWithInflation = 3_500_000.0,
+                    initialCapital = 94_000.0,
+                    recommendedReplenishment = 44_039.0,
+                    portfolioYieldAnnualPercent = 17.95
+                )
+            )
+        )
+        val calc = CalculationResponse(
+            summary = CalculationSummary(
+                goalsCount = goals.size,
+                totalCapital = 22_794_759.0,
+                totalStateBenefit = 519_000.0
+            ),
+            goals = goals
+        )
+        val dash = ClientDashboardData(
+            clientId = 695,
+            displayName = "Клиент 695",
+            avgMonthlyIncome = 120_000.0,
+            expenses = listOf(ClientExpenseItemDto(name = "Прочее", category = "OTHER", amount = 60_000.0)),
+            calculation = calc
+        )
+        return dash to calc
+    }
+
     @Test
     fun reserveComparisonComputesMonthsAndExtraGainOverPlainAccount() {
         val (dash, calc) = buildSampleData()
@@ -192,5 +296,79 @@ class PresentationInsightsEngineTest {
             assertEquals("Expected 3 Q&A chips for $step", 3, qa.size)
             assertTrue(qa.all { it.prompt.isNotBlank() && it.answer.length > 40 })
         }
+    }
+
+    @Test
+    fun multiGoalPresentationIncludesAllClientGoalsAndNavigatesWithUniqueFlowKeys() {
+        val (dash, calc) = buildClient695Scenario()
+        var state = ReviewWizardCalculator.buildInitialState(dash, calc, autoOpen = true)
+
+        // All 4 goals must be present — including BOTH "Автомобиль" and "Ремонт"
+        assertEquals(4, state.presentationGoals.size)
+        assertEquals(
+            listOf("Ликвидный финансовый резерв", "Пассивный доход в будущем", "Автомобиль", "Ремонт"),
+            state.presentationGoals.map { it.draft.goalName }
+        )
+        assertEquals(80_000.0, state.presentationGoals[1].desiredMonthlyIncomeInitial!!, 0.1)
+        assertEquals(128_083.0, state.presentationGoals[1].desiredMonthlyIncomeWithInflation!!, 0.1)
+
+        // Forward traversal through INTRO -> 4 goals -> FINAL produces 6 unique flow keys
+        val seenKeys = mutableListOf(state.currentFlowKey)
+        while (true) {
+            val next = state.advanceToNext() ?: break
+            state = next
+            seenKeys.add(state.currentFlowKey)
+        }
+        assertEquals(6, seenKeys.size)
+        assertEquals(6, seenKeys.toSet().size)
+        assertEquals("intro", seenKeys.first())
+        assertEquals("final", seenKeys.last())
+
+        // Backward traversal returns cleanly to INTRO
+        var backSteps = 0
+        while (true) {
+            val prev = state.stepBack() ?: break
+            state = prev
+            backSteps++
+        }
+        assertEquals(5, backSteps)
+        assertEquals("intro", state.currentFlowKey)
+    }
+
+    @Test
+    fun planMonthlyOverviewDiagnosesDeficitHeaviestGoalAndStepDownPhases() {
+        val (dash, calc) = buildClient695Scenario()
+        val wizard = ReviewWizardCalculator.buildInitialState(dash, calc, autoOpen = true)
+        val overview = PresentationInsightsEngine.computePlanMonthlyOverview(
+            dashboard = dash,
+            calculation = calc,
+            wizardState = wizard,
+            baseYear = 2026
+        )
+
+        // Total monthly payment across ALL goals: 118 201 + 44 039 + 21 241 = 183 481
+        assertEquals(183_481.0, overview.totalMonthlyPayment, 1.0)
+        assertEquals(549_714.0, overview.totalInitialCapital, 1.0)
+        assertEquals(BudgetHealthStatus.DEFICIT, overview.budgetStatus)
+        assertEquals(-123_481.0, overview.cashflowBalanceAfterPlan!!, 1.0)
+        assertEquals("Автомобиль", overview.heaviestGoal?.goalName)
+        assertEquals(64, overview.heaviestGoal?.shareOfMonthlyPct)
+
+        // 3 step-down phases: 2026-2028 (183 481) -> 2028-2030 (65 280) -> 2030-2038 (21 241)
+        assertEquals(3, overview.paymentPhases.size)
+        assertEquals(183_481.0, overview.paymentPhases[0].monthlyAmount, 1.0)
+        assertEquals(65_280.0, overview.paymentPhases[1].monthlyAmount, 1.0)
+        assertEquals(21_241.0, overview.paymentPhases[2].monthlyAmount, 1.0)
+        assertTrue(overview.paymentPhases[1].dropPercentFromStart > 50)
+        assertTrue(overview.paymentPhases[2].dropPercentFromStart > 80)
+
+        // Priority #1 in advisor checklist must address the deficit
+        assertTrue(overview.actionChecklist.first().isUrgent)
+        assertFalse(overview.hasLifeGoal)
+
+        // Capital build breakdown for Car sums to 100%
+        val carDraft = wizard.presentationGoals.first { it.draft.goalName == "Автомобиль" }.draft
+        val carBuild = PresentationInsightsEngine.computeGoalCapitalBuildBreakdown(carDraft)
+        assertEquals(100, carBuild.startPct + carBuild.depositsPct + carBuild.statePct + carBuild.incomePct)
     }
 }

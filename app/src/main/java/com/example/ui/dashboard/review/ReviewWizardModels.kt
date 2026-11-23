@@ -86,11 +86,24 @@ data class GoalTuningDraft(
         get() = ReviewWizardCalculator.computeIisAnnualDeduction(this)
 }
 
+data class PresentationGoalStep(
+    val id: String,
+    val goalIndex: Int,
+    val stepKind: ReviewWizardStep,
+    val draft: GoalTuningDraft,
+    val shortLabel: String,
+    val desiredMonthlyIncomeInitial: Double? = null,
+    val desiredMonthlyIncomeWithInflation: Double? = null,
+    val inflationRatePercent: Double? = null
+)
+
 data class ReviewWizardState(
     val isActive: Boolean = false,
     val currentStep: ReviewWizardStep = ReviewWizardStep.INTRO,
     val activePyramidSteps: List<ReviewWizardStep> = emptyList(),
     val draftsByStep: Map<ReviewWizardStep, GoalTuningDraft> = emptyMap(),
+    val presentationGoals: List<PresentationGoalStep> = emptyList(),
+    val currentGoalStepIndex: Int = -1,
     val selectedProductIds: Set<String> = emptySet(),
     val isSyncingBackend: Boolean = false,
     val syncNotice: String? = null,
@@ -98,7 +111,24 @@ data class ReviewWizardState(
     val submittedCheckoutIds: Set<String> = emptySet()
 ) {
     val stepIndexInPyramid: Int
-        get() = activePyramidSteps.indexOf(currentStep)
+        get() = if (presentationGoals.isNotEmpty()) {
+            currentGoalStepIndex.takeIf { it in presentationGoals.indices } ?: -1
+        } else {
+            activePyramidSteps.indexOf(currentStep)
+        }
+
+    val currentPresentationGoal: PresentationGoalStep?
+        get() = presentationGoals.getOrNull(currentGoalStepIndex)
+
+    val totalGoalSteps: Int
+        get() = if (presentationGoals.isNotEmpty()) presentationGoals.size else activePyramidSteps.size
+
+    val currentFlowKey: String
+        get() = when (currentStep) {
+            ReviewWizardStep.INTRO -> "intro"
+            ReviewWizardStep.FINAL -> "final"
+            else -> currentPresentationGoal?.id ?: currentStep.analyticsKey
+        }
 
     val orderedFlow: List<ReviewWizardStep>
         get() = buildList {
@@ -108,15 +138,129 @@ data class ReviewWizardState(
         }
 
     fun nextStepOrNull(): ReviewWizardStep? {
+        if (presentationGoals.isNotEmpty()) {
+            return when {
+                currentStep == ReviewWizardStep.INTRO ->
+                    presentationGoals.firstOrNull()?.stepKind ?: ReviewWizardStep.FINAL
+                currentStep == ReviewWizardStep.FINAL -> null
+                currentGoalStepIndex in 0 until presentationGoals.lastIndex ->
+                    presentationGoals[currentGoalStepIndex + 1].stepKind
+                else -> ReviewWizardStep.FINAL
+            }
+        }
         val flow = orderedFlow
         val idx = flow.indexOf(currentStep)
         return if (idx in 0 until flow.lastIndex) flow[idx + 1] else null
     }
 
     fun previousStepOrNull(): ReviewWizardStep? {
+        if (presentationGoals.isNotEmpty()) {
+            return when {
+                currentStep == ReviewWizardStep.INTRO -> null
+                currentStep == ReviewWizardStep.FINAL ->
+                    presentationGoals.lastOrNull()?.stepKind ?: ReviewWizardStep.INTRO
+                currentGoalStepIndex > 0 ->
+                    presentationGoals[currentGoalStepIndex - 1].stepKind
+                else -> ReviewWizardStep.INTRO
+            }
+        }
         val flow = orderedFlow
         val idx = flow.indexOf(currentStep)
         return if (idx > 0) flow[idx - 1] else null
+    }
+
+    fun nextGoalStepLabel(): String? {
+        if (presentationGoals.isNotEmpty()) {
+            return when {
+                currentStep == ReviewWizardStep.INTRO -> presentationGoals.firstOrNull()?.shortLabel
+                currentStep == ReviewWizardStep.FINAL -> null
+                currentGoalStepIndex in 0 until presentationGoals.lastIndex ->
+                    presentationGoals[currentGoalStepIndex + 1].shortLabel
+                else -> "Итоги и план действий"
+            }
+        }
+        return when (nextStepOrNull()) {
+            ReviewWizardStep.RESERVE -> "Финрезерв"
+            ReviewWizardStep.LIFE -> "Защита жизни"
+            ReviewWizardStep.PENSION -> "Пенсия и доход"
+            ReviewWizardStep.MAIN_GOAL -> draftsByStep[ReviewWizardStep.MAIN_GOAL]?.goalName ?: "Главная цель"
+            ReviewWizardStep.FINAL -> "Итоги и план действий"
+            else -> null
+        }
+    }
+
+    fun startPresentation(): ReviewWizardState {
+        if (presentationGoals.isEmpty()) {
+            val firstStep = activePyramidSteps.firstOrNull() ?: ReviewWizardStep.FINAL
+            return copy(isActive = true, currentStep = firstStep, syncNotice = null)
+        }
+        return copy(
+            isActive = true,
+            currentStep = presentationGoals.first().stepKind,
+            currentGoalStepIndex = 0,
+            syncNotice = null
+        )
+    }
+
+    fun advanceToNext(): ReviewWizardState? {
+        if (presentationGoals.isEmpty()) {
+            val next = nextStepOrNull() ?: return null
+            return copy(currentStep = next)
+        }
+        return when {
+            currentStep == ReviewWizardStep.INTRO -> startPresentation()
+            currentStep == ReviewWizardStep.FINAL -> null
+            currentGoalStepIndex in 0 until presentationGoals.lastIndex -> {
+                val nextIdx = currentGoalStepIndex + 1
+                copy(
+                    currentStep = presentationGoals[nextIdx].stepKind,
+                    currentGoalStepIndex = nextIdx
+                )
+            }
+            else -> copy(
+                currentStep = ReviewWizardStep.FINAL,
+                currentGoalStepIndex = presentationGoals.size
+            )
+        }
+    }
+
+    fun stepBack(): ReviewWizardState? {
+        if (presentationGoals.isEmpty()) {
+            val prev = previousStepOrNull() ?: return null
+            return copy(currentStep = prev, syncNotice = null)
+        }
+        return when {
+            currentStep == ReviewWizardStep.INTRO -> null
+            currentStep == ReviewWizardStep.FINAL -> {
+                val lastIdx = presentationGoals.lastIndex
+                if (lastIdx >= 0) {
+                    copy(
+                        currentStep = presentationGoals[lastIdx].stepKind,
+                        currentGoalStepIndex = lastIdx,
+                        syncNotice = null
+                    )
+                } else {
+                    copy(
+                        currentStep = ReviewWizardStep.INTRO,
+                        currentGoalStepIndex = -1,
+                        syncNotice = null
+                    )
+                }
+            }
+            currentGoalStepIndex > 0 -> {
+                val prevIdx = currentGoalStepIndex - 1
+                copy(
+                    currentStep = presentationGoals[prevIdx].stepKind,
+                    currentGoalStepIndex = prevIdx,
+                    syncNotice = null
+                )
+            }
+            else -> copy(
+                currentStep = ReviewWizardStep.INTRO,
+                currentGoalStepIndex = -1,
+                syncNotice = null
+            )
+        }
     }
 }
 
@@ -164,6 +308,67 @@ object ReviewWizardCalculator {
             drafts[ReviewWizardStep.MAIN_GOAL] = createDraft(idx, g, ReviewWizardStep.MAIN_GOAL)
         }
 
+        // Build complete ordered presentation list covering EVERY client goal (never dropping a 2nd goal like "Ремонт")
+        val allGoalSteps = buildList {
+            val reserveGoals = goals.mapIndexedNotNull { idx, g ->
+                if (PortfolioAnalytics.isReserveGoal(g)) idx to g else null
+            }
+            val lifeGoals = goals.mapIndexedNotNull { idx, g ->
+                if (!PortfolioAnalytics.isReserveGoal(g) && PortfolioAnalytics.isLifeGoal(g)) idx to g else null
+            }
+            val pensionGoals = goals.mapIndexedNotNull { idx, g ->
+                if (!PortfolioAnalytics.isReserveGoal(g) &&
+                    !PortfolioAnalytics.isLifeGoal(g) &&
+                    (PortfolioAnalytics.isPensionGoal(g) || PortfolioAnalytics.isPassiveIncomeGoal(g))
+                ) idx to g else null
+            }
+            val otherGoals = goals.mapIndexedNotNull { idx, g ->
+                if (!PortfolioAnalytics.isReserveGoal(g) &&
+                    !PortfolioAnalytics.isLifeGoal(g) &&
+                    !PortfolioAnalytics.isPensionGoal(g) &&
+                    !PortfolioAnalytics.isPassiveIncomeGoal(g)
+                ) idx to g else null
+            }.sortedBy { (_, g) ->
+                // Closest target dates (typically highest monthly burden) presented first
+                g.termMonths ?: g.summary?.targetMonths ?: Int.MAX_VALUE
+            }
+
+            fun appendStep(idx: Int, g: CalculatedGoalResultDto, kind: ReviewWizardStep) {
+                val draft = createDraft(idx, g, kind)
+                val shortLabel = when (kind) {
+                    ReviewWizardStep.RESERVE -> "Резерв"
+                    ReviewWizardStep.LIFE -> "Защита"
+                    ReviewWizardStep.PENSION -> {
+                        val raw = draft.goalName
+                        if (raw.contains("пассив", ignoreCase = true)) "Доход" else "Пенсия"
+                    }
+                    else -> draft.goalName.trim().take(14)
+                }
+                val desiredInit = g.passiveIncomeCalculation?.desiredMonthlyIncomeInitial
+                    ?: g.summary?.desiredMonthlyIncome
+                val desiredFuture = g.passiveIncomeCalculation?.desiredMonthlyIncomeWithInflation
+                    ?: g.summary?.projectedMonthlyIncome
+                val inflRate = g.summary?.inflationRate ?: g.financials?.inflationAnnualPercent
+                add(
+                    PresentationGoalStep(
+                        id = "goal_${idx}_${kind.analyticsKey}",
+                        goalIndex = idx,
+                        stepKind = kind,
+                        draft = draft,
+                        shortLabel = shortLabel,
+                        desiredMonthlyIncomeInitial = desiredInit?.takeIf { it > 0.0 },
+                        desiredMonthlyIncomeWithInflation = desiredFuture?.takeIf { it > 0.0 },
+                        inflationRatePercent = inflRate?.takeIf { it > 0.0 }
+                    )
+                )
+            }
+
+            reserveGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.RESERVE) }
+            lifeGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.LIFE) }
+            pensionGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.PENSION) }
+            otherGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.MAIN_GOAL) }
+        }
+
         // If client had only a single passive/pension goal and no other main goal, keep pyramid clean
         val activeSteps = listOf(
             ReviewWizardStep.RESERVE,
@@ -175,10 +380,12 @@ object ReviewWizardCalculator {
         val defaultSelectedProducts = buildDefaultSelectedProducts(drafts)
 
         return ReviewWizardState(
-            isActive = autoOpen && activeSteps.isNotEmpty(),
+            isActive = autoOpen && (allGoalSteps.isNotEmpty() || activeSteps.isNotEmpty()),
             currentStep = ReviewWizardStep.INTRO,
             activePyramidSteps = activeSteps,
             draftsByStep = drafts,
+            presentationGoals = allGoalSteps,
+            currentGoalStepIndex = -1,
             selectedProductIds = defaultSelectedProducts
         )
     }

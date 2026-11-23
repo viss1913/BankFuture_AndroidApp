@@ -1,8 +1,11 @@
 package com.example.ui.dashboard.review
 
+import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
+import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
 import com.example.util.OnboardingFormatters
+import java.util.Calendar
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -44,6 +47,18 @@ data class CompoundGrowthBreakdown(
     val marketPct: Int
 )
 
+data class GoalCapitalBuildBreakdown(
+    val startCapital: Double,
+    val monthlyDepositsTotal: Double,
+    val stateSupport: Double,
+    val investmentIncome: Double,
+    val totalCapital: Double,
+    val startPct: Int,
+    val depositsPct: Int,
+    val statePct: Int,
+    val incomePct: Int
+)
+
 data class MonthlyBudgetBreakdown(
     val householdIncome: Double,
     val fixedExpensesAndCredits: Double,
@@ -56,11 +71,419 @@ data class MonthlyBudgetBreakdown(
     val isOverloaded: Boolean
 )
 
+data class GoalMonthlyShareItem(
+    val goalIndex: Int,
+    val goalName: String,
+    val stepKind: ReviewWizardStep,
+    val monthlyAmount: Double,
+    val initialAmount: Double,
+    val projectedCapital: Double,
+    val termMonths: Int,
+    val targetYear: Int,
+    val shareOfMonthlyPct: Int,
+    val isHeaviestBurden: Boolean
+)
+
+data class PaymentStepDownPhase(
+    val periodLabel: String,
+    val monthlyAmount: Double,
+    val note: String,
+    val dropPercentFromStart: Int
+)
+
+data class AdvisorActionItem(
+    val stepNumber: Int,
+    val title: String,
+    val description: String,
+    val badge: String,
+    val isUrgent: Boolean = false
+)
+
+enum class BudgetHealthStatus {
+    COMFORTABLE,
+    TIGHT,
+    DEFICIT,
+    UNKNOWN
+}
+
+data class PlanMonthlyOverview(
+    val totalMonthlyPayment: Double,
+    val totalInitialCapital: Double,
+    val totalTargetCapital: Double,
+    val totalStateBenefit: Double,
+    val weightedYieldPercent: Double?,
+    val maxHorizonMonths: Int,
+    val goalsCount: Int,
+    val householdIncome: Double?,
+    val fixedExpensesAndCredits: Double,
+    val freeBeforePlan: Double?,
+    val cashflowBalanceAfterPlan: Double?,
+    val loadOfFreeCashflowPct: Int?,
+    val budgetStatus: BudgetHealthStatus,
+    val goalShares: List<GoalMonthlyShareItem>,
+    val heaviestGoal: GoalMonthlyShareItem?,
+    val paymentPhases: List<PaymentStepDownPhase>,
+    val hasReserveGoal: Boolean,
+    val reserveCoverageMonths: Double?,
+    val hasLifeGoal: Boolean,
+    val actionChecklist: List<AdvisorActionItem>
+)
+
 /**
  * Pure deterministic presentation calculations & contextual Q&A generator for Athena.
  * All numbers come directly from the client's calculated PFP without LLM hallucination risk.
  */
 object PresentationInsightsEngine {
+
+    fun currentCalendarYear(): Int = Calendar.getInstance().get(Calendar.YEAR)
+
+    fun targetYearForMonths(termMonths: Int, baseYear: Int = currentCalendarYear()): Int {
+        val years = ((termMonths.coerceAtLeast(1) + 5) / 12).coerceAtLeast(1)
+        return baseYear + years
+    }
+
+    /**
+     * Full human-readable plan diagnosis across ALL goals (mirrors what a senior financial advisor
+     * lays out on the table first: how much per month, does it fit the budget, which goal pulls
+     * the hardest, when the payment gets lighter, and what to do in month 1).
+     */
+    fun computePlanMonthlyOverview(
+        dashboard: ClientDashboardData,
+        calculation: CalculationResponse?,
+        wizardState: ReviewWizardState,
+        baseYear: Int = currentCalendarYear()
+    ): PlanMonthlyOverview {
+        val goals = wizardState.presentationGoals.ifEmpty {
+            wizardState.activePyramidSteps.mapNotNull { step ->
+                wizardState.draftsByStep[step]?.let { draft ->
+                    PresentationGoalStep(
+                        id = step.analyticsKey,
+                        goalIndex = draft.goalIndex,
+                        stepKind = step,
+                        draft = draft,
+                        shortLabel = step.shortTitle
+                    )
+                }
+            }
+        }
+
+        val goalsSumMonthly = goals.sumOf { it.draft.monthlyReplenishment.coerceAtLeast(0.0) }
+        val totalMonthly = goalsSumMonthly.takeIf { it > 0.0 }
+            ?: calculation?.summary?.consolidatedPortfolio?.totalMonthlyReplenishment?.takeIf { it > 0.0 }
+            ?: 0.0
+
+        val goalsSumInitial = goals.sumOf { it.draft.initialCapital.coerceAtLeast(0.0) }
+        val totalInitial = goalsSumInitial.takeIf { it > 0.0 }
+            ?: calculation?.summary?.consolidatedPortfolio?.totalInitialCapital?.takeIf { it > 0.0 }
+            ?: 0.0
+
+        val totalTargetCapital = calculation?.summary?.totalCapital?.takeIf { it > 0.0 }
+            ?: goals.sumOf { it.draft.projectedCapital.coerceAtLeast(0.0) }
+
+        val totalStateBenefit = calculation?.summary?.totalStateBenefit?.takeIf { it > 0.0 }
+            ?: calculation?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits?.takeIf { it > 0.0 }
+            ?: calculation?.goals.orEmpty().sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
+
+        val maxHorizonMonths = goals.maxOfOrNull { it.draft.termMonths } ?: 12
+
+        val weightedYield = run {
+            val weights = goals.map { g ->
+                val w = (g.draft.projectedCapital).coerceAtLeast(1.0)
+                w to g.draft.effectiveYieldPercent
+            }.filter { it.second > 0.0 }
+            val sumW = weights.sumOf { it.first }
+            if (sumW > 0.0) weights.sumOf { it.first * it.second } / sumW else null
+        }
+
+        val rawIncome = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
+            .coerceAtLeast(0.0)
+        val householdIncome = rawIncome.takeIf { it > 0.0 }
+        val fixed = (dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
+            dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0))
+            .coerceAtLeast(0.0)
+        val freeBeforePlan = householdIncome?.let { it - fixed }
+        val balanceAfterPlan = freeBeforePlan?.let { it - totalMonthly }
+
+        val loadPct = when {
+            freeBeforePlan == null -> null
+            freeBeforePlan > 0.0 -> ((totalMonthly / freeBeforePlan) * 100.0).roundToInt().coerceIn(0, 999)
+            totalMonthly > 0.0 -> 999
+            else -> 0
+        }
+
+        val status = when {
+            balanceAfterPlan == null -> BudgetHealthStatus.UNKNOWN
+            balanceAfterPlan < -1.0 -> BudgetHealthStatus.DEFICIT
+            loadPct != null && loadPct >= 80 -> BudgetHealthStatus.TIGHT
+            else -> BudgetHealthStatus.COMFORTABLE
+        }
+
+        val maxMonthlyGoalValue = goals.maxOfOrNull { it.draft.monthlyReplenishment } ?: 0.0
+        val goalShares = goals
+            .map { step ->
+                val m = step.draft.monthlyReplenishment.coerceAtLeast(0.0)
+                val pct = if (totalMonthly > 0.0 && m > 0.0) {
+                    ((m / totalMonthly) * 100.0).roundToInt().coerceIn(1, 100)
+                } else {
+                    0
+                }
+                GoalMonthlyShareItem(
+                    goalIndex = step.goalIndex,
+                    goalName = step.draft.goalName,
+                    stepKind = step.stepKind,
+                    monthlyAmount = m,
+                    initialAmount = step.draft.initialCapital.coerceAtLeast(0.0),
+                    projectedCapital = step.draft.projectedCapital.coerceAtLeast(0.0),
+                    termMonths = step.draft.termMonths,
+                    targetYear = targetYearForMonths(step.draft.termMonths, baseYear),
+                    shareOfMonthlyPct = pct,
+                    isHeaviestBurden = m > 0.0 && m >= maxMonthlyGoalValue - 0.5 && goals.count { it.draft.monthlyReplenishment > 0.0 } >= 2
+                )
+            }
+            .sortedWith(
+                compareByDescending<GoalMonthlyShareItem> { it.monthlyAmount }
+                    .thenBy { it.termMonths }
+            )
+
+        val heaviestGoal = goalShares.firstOrNull { it.monthlyAmount > 0.0 }
+
+        // Build step-down payment timeline as shorter goals finish
+        val paymentPhases = computePaymentStepDownPhases(goals, totalMonthly, baseYear)
+
+        val reserveGoal = goals.firstOrNull { it.stepKind == ReviewWizardStep.RESERVE }
+        val reserveCoverage = reserveGoal?.let {
+            ReviewWizardCalculator.reserveCoverageMonths(dashboard, it.draft.initialCapital)
+        }
+        val hasLifeGoal = goals.any { it.stepKind == ReviewWizardStep.LIFE }
+
+        val checklist = buildAdvisorActionChecklist(
+            status = status,
+            totalMonthly = totalMonthly,
+            freeBeforePlan = freeBeforePlan,
+            balanceAfterPlan = balanceAfterPlan,
+            heaviestGoal = heaviestGoal,
+            reserveGoal = reserveGoal,
+            reserveCoverageMonths = reserveCoverage,
+            hasLifeGoal = hasLifeGoal,
+            totalStateBenefit = totalStateBenefit
+        )
+
+        return PlanMonthlyOverview(
+            totalMonthlyPayment = totalMonthly,
+            totalInitialCapital = totalInitial,
+            totalTargetCapital = totalTargetCapital,
+            totalStateBenefit = totalStateBenefit,
+            weightedYieldPercent = weightedYield,
+            maxHorizonMonths = maxHorizonMonths,
+            goalsCount = goals.size,
+            householdIncome = householdIncome,
+            fixedExpensesAndCredits = fixed,
+            freeBeforePlan = freeBeforePlan,
+            cashflowBalanceAfterPlan = balanceAfterPlan,
+            loadOfFreeCashflowPct = loadPct,
+            budgetStatus = status,
+            goalShares = goalShares,
+            heaviestGoal = heaviestGoal,
+            paymentPhases = paymentPhases,
+            hasReserveGoal = reserveGoal != null,
+            reserveCoverageMonths = reserveCoverage,
+            hasLifeGoal = hasLifeGoal,
+            actionChecklist = checklist
+        )
+    }
+
+    private fun computePaymentStepDownPhases(
+        goals: List<PresentationGoalStep>,
+        totalMonthly: Double,
+        baseYear: Int
+    ): List<PaymentStepDownPhase> {
+        val payingGoals = goals.filter { it.draft.monthlyReplenishment > 1.0 }
+        if (payingGoals.isEmpty() || totalMonthly <= 0.0) return emptyList()
+
+        val finishPoints = payingGoals
+            .map { g -> targetYearForMonths(g.draft.termMonths, baseYear) to g }
+            .groupBy { it.first }
+            .toSortedMap()
+
+        val distinctYears = finishPoints.keys.toList()
+        if (distinctYears.size <= 1) {
+            val endYear = distinctYears.first()
+            return listOf(
+                PaymentStepDownPhase(
+                    periodLabel = "Сейчас — $endYear г.",
+                    monthlyAmount = totalMonthly,
+                    note = "${payingGoals.size} ${goalsCountWord(payingGoals.size)} с регулярным пополнением",
+                    dropPercentFromStart = 0
+                )
+            )
+        }
+
+        val phases = mutableListOf<PaymentStepDownPhase>()
+        var currentStartLabel = "Сейчас"
+        var remainingGoals = payingGoals
+        var previousClosedNames: List<String> = emptyList()
+
+        distinctYears.forEachIndexed { idx, endYear ->
+            val activeSum = remainingGoals.sumOf { it.draft.monthlyReplenishment }
+            val dropPct = if (idx == 0 || totalMonthly <= 0.0) {
+                0
+            } else {
+                (((totalMonthly - activeSum) / totalMonthly) * 100.0).roundToInt().coerceIn(1, 99)
+            }
+            val note = if (idx == 0) {
+                "Копятся все ${remainingGoals.size} ${goalsCountWord(remainingGoals.size)}"
+            } else {
+                val closedStr = previousClosedNames.joinToString(", ")
+                "После закрытия: «$closedStr»"
+            }
+            phases.add(
+                PaymentStepDownPhase(
+                    periodLabel = "$currentStartLabel — $endYear г.",
+                    monthlyAmount = activeSum,
+                    note = note,
+                    dropPercentFromStart = dropPct
+                )
+            )
+            val closingNow = finishPoints[endYear].orEmpty().map { it.second }
+            previousClosedNames = closingNow.map { it.draft.goalName }
+            val closingIds = closingNow.map { it.id }.toSet()
+            remainingGoals = remainingGoals.filterNot { it.id in closingIds }
+            currentStartLabel = "$endYear"
+        }
+
+        return phases
+    }
+
+    private fun buildAdvisorActionChecklist(
+        status: BudgetHealthStatus,
+        totalMonthly: Double,
+        freeBeforePlan: Double?,
+        balanceAfterPlan: Double?,
+        heaviestGoal: GoalMonthlyShareItem?,
+        reserveGoal: PresentationGoalStep?,
+        reserveCoverageMonths: Double?,
+        hasLifeGoal: Boolean,
+        totalStateBenefit: Double
+    ): List<AdvisorActionItem> = buildList {
+        var n = 1
+        if (status == BudgetHealthStatus.DEFICIT && balanceAfterPlan != null) {
+            val deficitAbs = kotlin.math.abs(balanceAfterPlan)
+            val focusGoal = heaviestGoal?.let {
+                "Начните с цели «${it.goalName}» (${OnboardingFormatters.formatRub(it.monthlyAmount)}/мес) — увеличение её срока или снижение суммы быстрее всего выведет бюджет в плюс."
+            } ?: "Пересмотрите сроки или приоритеты целей в дашборде, чтобы ежемесячный платёж укладывался в свободный остаток."
+            add(
+                AdvisorActionItem(
+                    stepNumber = n++,
+                    title = "Сначала закрыть дефицит ${OnboardingFormatters.formatRub(deficitAbs)}/мес",
+                    description = focusGoal,
+                    badge = "Приоритет №1",
+                    isUrgent = true
+                )
+            )
+        }
+
+        if (reserveGoal != null) {
+            val isThin = reserveCoverageMonths != null && reserveCoverageMonths < 3.0
+            val monthsStr = reserveCoverageMonths?.let {
+                val r = (it * 10.0).roundToInt() / 10.0
+                String.format(java.util.Locale.US, "%.1f", r).replace('.', ',')
+            }
+            add(
+                AdvisorActionItem(
+                    stepNumber = n++,
+                    title = if (isThin) "Укрепить финансовую подушку" else "Разместить финансовый резерв",
+                    description = if (isThin && monthsStr != null) {
+                        "Сейчас резерв ${OnboardingFormatters.formatRub(reserveGoal.draft.initialCapital)} покрывает ~$monthsStr мес. расходов. Разместите его в ликвидном инструменте и постепенно доведите до 3–4 мес."
+                    } else {
+                        "Отделите ${OnboardingFormatters.formatRub(reserveGoal.draft.initialCapital)} от повседневной карты на накопительный счёт или фонд денежного рынка под ~${OnboardingFormatters.formatPercent(reserveGoal.draft.effectiveYieldPercent)}."
+                    },
+                    badge = "Месяц 1"
+                )
+            )
+        } else {
+            add(
+                AdvisorActionItem(
+                    stepNumber = n++,
+                    title = "Сформировать резерв на 3–6 мес. расходов",
+                    description = "Перед крупными инвестициями держите подушку безопасности на отдельном ликвидном счёте — так не придётся продавать активы в неудачный момент.",
+                    badge = "Фундамент"
+                )
+            )
+        }
+
+        if (hasLifeGoal) {
+            add(
+                AdvisorActionItem(
+                    stepNumber = n++,
+                    title = "Активировать страховую защиту семьи",
+                    description = "Полис начинает защищать ваши цели с первого дня и даёт право на возврат 13% НДФЛ.",
+                    badge = "Защита"
+                )
+            )
+        } else {
+            add(
+                AdvisorActionItem(
+                    stepNumber = n++,
+                    title = "Оценить защиту жизни и дохода",
+                    description = "В текущем расчёте нет страхового контура — обсудите с консультантом, нужно ли защитить семью и обязательства на период накопления.",
+                    badge = "На проверку"
+                )
+            )
+        }
+
+        val benefitNote = if (totalStateBenefit > 0.0) {
+            " Плюс подключите оформление налоговых вычетов и господдержки (+${OnboardingFormatters.formatRub(totalStateBenefit)} за срок плана)."
+        } else {
+            ""
+        }
+        val paymentText = if (status == BudgetHealthStatus.DEFICIT && freeBeforePlan != null && freeBeforePlan > 0.0) {
+            "После корректировки целей настройте автоперевод в день зарплаты в пределах ваших ${OnboardingFormatters.formatRub(freeBeforePlan)}/мес.$benefitNote"
+        } else {
+            "Настройте регулярный перевод ${OnboardingFormatters.formatRub(totalMonthly)}/мес в день получения дохода, чтобы план работал на автомате.$benefitNote"
+        }
+        add(
+            AdvisorActionItem(
+                stepNumber = n,
+                title = "Запустить автопополнение по целям",
+                description = paymentText,
+                badge = "Система"
+            )
+        )
+    }
+
+    fun computeGoalCapitalBuildBreakdown(draft: GoalTuningDraft): GoalCapitalBuildBreakdown {
+        val months = draft.termMonths.coerceAtLeast(1)
+        val startRaw = draft.initialCapital.coerceAtLeast(0.0)
+        val depositsRaw = draft.monthlyReplenishment.coerceAtLeast(0.0) * months
+        val stateRaw = (draft.computedPdsCofinancing.coerceAtLeast(0.0) +
+            draft.computedTaxBenefit.coerceAtLeast(0.0))
+        val total = draft.projectedCapital.coerceAtLeast(startRaw + depositsRaw + stateRaw)
+        val start = startRaw.coerceAtMost(total)
+        val deposits = depositsRaw.coerceAtMost((total - start).coerceAtLeast(0.0))
+        val state = stateRaw.coerceAtMost((total - start - deposits).coerceAtLeast(0.0))
+        val income = (total - start - deposits - state).coerceAtLeast(0.0)
+
+        if (total <= 0.0) {
+            return GoalCapitalBuildBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0, 100, 0, 0)
+        }
+
+        val startPct = ((start / total) * 100.0).roundToInt().coerceIn(0, 100)
+        val depPct = ((deposits / total) * 100.0).roundToInt().coerceIn(0, 100 - startPct)
+        val stPct = ((state / total) * 100.0).roundToInt().coerceIn(0, 100 - startPct - depPct)
+        val incPct = (100 - startPct - depPct - stPct).coerceAtLeast(0)
+
+        return GoalCapitalBuildBreakdown(
+            startCapital = start,
+            monthlyDepositsTotal = deposits,
+            stateSupport = state,
+            investmentIncome = income,
+            totalCapital = total,
+            startPct = startPct,
+            depositsPct = depPct,
+            statePct = stPct,
+            incomePct = incPct
+        )
+    }
 
     fun computeReserveComparison(
         dashboard: ClientDashboardData,
@@ -199,13 +622,14 @@ object PresentationInsightsEngine {
         step: ReviewWizardStep,
         dashboard: ClientDashboardData,
         draft: GoalTuningDraft,
-        allDrafts: Map<ReviewWizardStep, GoalTuningDraft>
+        allDrafts: Map<ReviewWizardStep, GoalTuningDraft>,
+        overview: PlanMonthlyOverview? = null
     ): List<AthenaQuickQuestion> {
         return when (step) {
             ReviewWizardStep.RESERVE -> buildReserveQuestions(dashboard, draft)
             ReviewWizardStep.LIFE -> buildLifeQuestions(dashboard, draft, allDrafts)
             ReviewWizardStep.PENSION -> buildPensionQuestions(draft)
-            ReviewWizardStep.MAIN_GOAL -> buildMainGoalQuestions(dashboard, draft, allDrafts)
+            ReviewWizardStep.MAIN_GOAL -> buildMainGoalQuestions(dashboard, draft, allDrafts, overview)
             else -> emptyList()
         }
     }
@@ -234,7 +658,12 @@ object PresentationInsightsEngine {
                 id = "reserve_enough",
                 prompt = "Достаточно ли моей суммы?",
                 answer = if (monthsText != null) {
-                    "Сейчас ваш резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} покрывает около $monthsText обязательных расходов семьи. Комфортный стандарт Private Banking — от 3 до 6 месяцев, и при доходности ~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} к концу срока он вырастет до ${OnboardingFormatters.formatRub(draft.projectedCapital)}."
+                    val advice = if ((metrics.coverageMonths ?: 0.0) < 3.0) {
+                        " Это ниже комфортного стандарта 3–6 мес., поэтому в первые месяцы лучше постепенно дополнить подушку."
+                    } else {
+                        " Это укладывается в комфортный стандарт финансового планирования 3–6 мес."
+                    }
+                    "Сейчас ваш резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} покрывает около $monthsText обязательных расходов.$advice К концу срока под ~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} он вырастет до ${OnboardingFormatters.formatRub(draft.projectedCapital)}."
                 } else {
                     "Ориентир финансовой устойчивости — запас на 3–6 месяцев обязательных расходов семьи. За ${termLabelRu(draft.termMonths)} ваш резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} подрастёт до ${OnboardingFormatters.formatRub(draft.projectedCapital)}."
                 }
@@ -281,23 +710,23 @@ object PresentationInsightsEngine {
         val riskLabel = RiskProfileAdvisor.labelRu(draft.riskProfile)
         return listOf(
             AthenaQuickQuestion(
-                id = "pension_state_money",
-                prompt = "Откуда берётся доплата государства?",
-                answer = if (breakdown.stateSupport > 0.0) {
-                    "План объединяет два легальных механизма: софинансирование по ПДС (государство добавляет до 36 000 ₽ в год в течение 10 лет) и налоговые вычеты (ИИС-3 / ПДС до 52 000 ₽ в год). Суммарно в вашем расчёте это +${OnboardingFormatters.formatRub(breakdown.stateSupport)}."
-                } else {
-                    "В долгосрочном пенсионном контуре государство поощряет регулярные взносы через ПДС (софинансирование до 36 000 ₽/год) и налоговые вычеты на ИИС-3 (возврат 13–15% НДФЛ)."
-                }
-            ),
-            AthenaQuickQuestion(
                 id = "pension_how_much_mine",
                 prompt = "Сколько из итога я вложу сам?",
-                answer = "Из прогнозного капитала ${OnboardingFormatters.formatRub(breakdown.totalCapital)} ваши личные взносы составляют ${OnboardingFormatters.formatRub(breakdown.personalContributions)} (${breakdown.personalPct}%). Остальные ${100 - breakdown.personalPct}% — это работа сложного процента (${OnboardingFormatters.formatRub(breakdown.investmentIncome)}) и господдержка (${OnboardingFormatters.formatRub(breakdown.stateSupport)})."
+                answer = "Из прогнозного капитала ${OnboardingFormatters.formatRub(breakdown.totalCapital)} ваши личные взносы составляют ${OnboardingFormatters.formatRub(breakdown.personalContributions)} (${breakdown.personalPct}%). Остальные ${100 - breakdown.personalPct}% — это инвестиционный доход (${OnboardingFormatters.formatRub(breakdown.investmentIncome)})${if (breakdown.stateSupport > 0.0) " и господдержка (${OnboardingFormatters.formatRub(breakdown.stateSupport)})" else ""}."
+            ),
+            AthenaQuickQuestion(
+                id = "pension_state_money",
+                prompt = "Как работают налоговые льготы?",
+                answer = if (breakdown.stateSupport > 0.0) {
+                    "План использует налоговые вычеты (ИИС-3 / ПДС — возврат 13–15% НДФЛ с взносов) и программы господдержки. За весь срок это приносит около +${OnboardingFormatters.formatRub(breakdown.stateSupport)} — главное сохранять подтверждающие документы и подавать декларацию."
+                } else {
+                    "На долгосрочном горизонте можно дополнительно подключить ИИС-3 (налоговый вычет до 52 000 ₽/год и освобождение дохода от НДФЛ) или ПДС (государственное софинансирование до 36 000 ₽/год)."
+                }
             ),
             AthenaQuickQuestion(
                 id = "pension_market_drop",
                 prompt = "А если рынок временно упадёт?",
-                answer = "На горизонте ${termLabelRu(draft.termMonths)} временные снижения рынка работают на вас: регулярный взнос ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес покупает активы дешевле. Кроме того, профиль «$riskLabel» распределяет портфель между облигациями, акциями и ПДС для сглаживания колебаний."
+                answer = "На горизонте ${termLabelRu(draft.termMonths)} просадки работают на вас: каждый месяц ваш взнос ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)} покупает бумаги дешевле. Профиль «$riskLabel» подбирает доли акций и облигаций под ваш срок."
             )
         )
     }
@@ -305,37 +734,56 @@ object PresentationInsightsEngine {
     private fun buildMainGoalQuestions(
         dashboard: ClientDashboardData,
         draft: GoalTuningDraft,
-        allDrafts: Map<ReviewWizardStep, GoalTuningDraft>
+        allDrafts: Map<ReviewWizardStep, GoalTuningDraft>,
+        overview: PlanMonthlyOverview?
     ): List<AthenaQuickQuestion> {
         val budget = computeMonthlyBudgetBreakdown(dashboard, allDrafts)
+        val longerTerm = (draft.termMonths + 24).coerceAtLeast(draft.termMonths * 2)
+        val reducedMonthly = ReviewWizardCalculator.recalculateMonthlyForTerm(draft, longerTerm)
         return listOf(
             AthenaQuickQuestion(
-                id = "main_inflation",
-                prompt = "Почему сумма выше сегодняшней цены?",
+                id = "main_lower_payment_${draft.goalIndex}",
+                prompt = "Как уменьшить ежемесячный платёж?",
+                answer = if (draft.monthlyReplenishment > 0.0 && reducedMonthly < draft.monthlyReplenishment * 0.92) {
+                    "Самый мягкий рычаг — увеличить срок. Если сдвинуть цель «${draft.goalName}» с ${termLabelRu(draft.termMonths)} до ${termLabelRu(longerTerm)}, платёж снизится с ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)} до примерно ${OnboardingFormatters.formatRub(reducedMonthly)}/мес. Это можно легко пересчитать в дашборде."
+                } else {
+                    "Платёж по цели «${draft.goalName}» зависит от трёх вещей: срока, стартового капитала и желаемой суммы. В дашборде после презентации вы сможете сдвинуть срок или сумму и сразу увидеть новый платёж."
+                }
+            ),
+            AthenaQuickQuestion(
+                id = "main_inflation_${draft.goalIndex}",
+                prompt = "Почему итог выше сегодняшней цены?",
                 answer = if (draft.targetAmountInitial > 0.0 && draft.projectedCapital > draft.targetAmountInitial * 1.03) {
-                    "Сегодня цель «${draft.goalName}» стоит ${OnboardingFormatters.formatRub(draft.targetAmountInitial)}, но за ${termLabelRu(draft.termMonths)} цены вырастут из-за инфляции примерно до ${OnboardingFormatters.formatRub(draft.projectedCapital)}. План сразу закладывает будущую стоимость, чтобы к дате покупки денег точно хватило."
+                    "Сегодня «${draft.goalName}» стоит ${OnboardingFormatters.formatRub(draft.targetAmountInitial)}, но за ${termLabelRu(draft.termMonths)} инфляция поднимет цену примерно до ${OnboardingFormatters.formatRub(draft.projectedCapital)}. План сразу считает будущую стоимость, чтобы к дате покупки не пришлось брать кредит."
                 } else {
-                    "При расчёте любой цели на несколько лет вперёд мы учитываем инфляцию, чтобы к моменту покупки покупательная способность вашего капитала ${OnboardingFormatters.formatRub(draft.projectedCapital)} не отстала от реальных цен."
+                    "Мы закладываем инфляцию на весь срок цели, чтобы через ${termLabelRu(draft.termMonths)} накопленная сумма ${OnboardingFormatters.formatRub(draft.projectedCapital)} сохранила реальную покупательную способность."
                 }
             ),
             AthenaQuickQuestion(
-                id = "main_budget_comfort",
-                prompt = "Хватит ли денег на обычную жизнь?",
-                answer = if (budget != null && budget.freeCashflowLoadPct != null) {
-                    if (budget.isOverloaded) {
-                        "Сейчас суммарные взносы по всем целям (${OnboardingFormatters.formatRub(budget.planMonthlyContributions)}/мес) превышают свободный остаток после расходов. После презентации в дашборде мы сможем спокойно пересмотреть сроки или приоритеты целей."
-                    } else {
-                        "Суммарные взносы по всему плану (${OnboardingFormatters.formatRub(budget.planMonthlyContributions)}/мес) занимают ${budget.freeCashflowLoadPct}% от вашего свободного денежного потока. После обязательных расходов, кредитов и всех взносов на руках остаётся ещё ${OnboardingFormatters.formatRub(budget.remainingForLife)}/мес."
-                    }
-                } else {
-                    "Взнос по этой цели — ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес. Он рассчитан так, чтобы цель достигалась ритмично и без стресса для семейного бюджета."
+                id = "main_budget_comfort_${draft.goalIndex}",
+                prompt = "Потяну ли я это с моим доходом?",
+                answer = when {
+                    overview?.budgetStatus == BudgetHealthStatus.DEFICIT && overview.cashflowBalanceAfterPlan != null ->
+                        "Честный ответ: сейчас суммарный платёж по всем целям (${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес) больше вашего свободного остатка (${OnboardingFormatters.formatRub(overview.freeBeforePlan ?: 0.0)}/мес) на ${OnboardingFormatters.formatRub(kotlin.math.abs(overview.cashflowBalanceAfterPlan))}/мес. После презентации в дашборде стоит увеличить срок самой тяжёлой цели или расставить приоритеты."
+                    overview?.cashflowBalanceAfterPlan != null ->
+                        "Да, по расчёту бюджет сходится: все цели вместе требуют ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес, и после всех расходов и взносов на руках остаётся ещё ${OnboardingFormatters.formatRub(overview.cashflowBalanceAfterPlan)}/мес."
+                    budget != null && budget.isOverloaded ->
+                        "Сейчас суммарные взносы (${OnboardingFormatters.formatRub(budget.planMonthlyContributions)}/мес) превышают свободный остаток. После презентации в дашборде мы сможем спокойно пересмотреть сроки или приоритеты целей."
+                    else ->
+                        "Взнос по этой цели — ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес. В дашборде вы всегда сможете скорректировать параметры под ваш комфортный платёж."
                 }
-            ),
-            AthenaQuickQuestion(
-                id = "main_change_later",
-                prompt = "Можно ли менять план позже?",
-                answer = "Да, финансовый план — это живой маршрут, а не жёсткий контракт. Когда меняются доходы, появляются премии или новые цели, план в любой момент пересчитывается в дашборде вместе с вашим советником."
             )
         )
+    }
+
+    private fun goalsCountWord(count: Int): String {
+        val mod100 = count % 100
+        val mod10 = count % 10
+        return when {
+            mod100 in 11..14 -> "целей"
+            mod10 == 1 -> "цель"
+            mod10 in 2..4 -> "цели"
+            else -> "целей"
+        }
     }
 }
