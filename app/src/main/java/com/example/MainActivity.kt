@@ -66,7 +66,9 @@ import com.example.ui.auth.screens.FamilyOfficeRegisterScreen
 import com.example.ui.auth.screens.InviteActivationScreen
 import com.example.ui.auth.screens.LoginScreen
 import com.example.ui.auth.screens.PartnerWizardScreen
+import com.example.ui.dashboard.AthenaChatCallbacks
 import com.example.ui.dashboard.ClientPfpDashboardScreen
+import com.example.ui.dashboard.chat.AthenaChatViewModel
 import com.example.ui.dashboard.review.ReviewWizardCallbacks
 import com.example.ui.onboarding.OnboardingViewModel
 import com.example.ui.onboarding.WorkspaceLoadState
@@ -114,7 +116,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PfpAgentApp(
     authViewModel: AuthViewModel = viewModel(),
-    onboardingViewModel: OnboardingViewModel = viewModel()
+    onboardingViewModel: OnboardingViewModel = viewModel(),
+    athenaChatViewModel: AthenaChatViewModel = viewModel()
 ) {
     val navController = rememberNavController()
     val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
@@ -130,6 +133,7 @@ fun PfpAgentApp(
     val onboardingForm by onboardingViewModel.formState.collectAsStateWithLifecycle()
     val workspaceSearchQuery by onboardingViewModel.searchQuery.collectAsStateWithLifecycle()
     val dashboardState by onboardingViewModel.dashboardState.collectAsStateWithLifecycle()
+    val chatState by athenaChatViewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(sessionState) {
         val currentSession = sessionState
@@ -305,6 +309,7 @@ fun PfpAgentApp(
                             onSubmitSet = authViewModel::submitPartnerWizardSet,
                             onSubmitSkip = authViewModel::submitPartnerWizardSkip,
                             onLogout = {
+                                athenaChatViewModel.reset()
                                 onboardingViewModel.reset()
                                 authViewModel.logout()
                             },
@@ -424,13 +429,17 @@ fun PfpAgentApp(
                     val role = profile?.role?.trim()?.lowercase()
                     val isClientRole = role == "client" ||
                         (profile != null && profile.agentId == null && role !in setOf("agent", "admin", "super_admin"))
+                    val isLocalPreview = authenticated?.isLocalPreview == true
                     val canGoBack = !isClientRole || !dashboardState.openedAutoForClient
                     ClientPfpDashboardScreen(
                         state = dashboardState,
                         agentProfile = profile,
                         isClientRole = isClientRole,
                         canNavigateBack = canGoBack,
-                        onBack = onboardingViewModel::closeDashboard,
+                        onBack = {
+                            athenaChatViewModel.closeChat()
+                            onboardingViewModel.closeDashboard()
+                        },
                         onSelectTab = onboardingViewModel::selectDashboardTab,
                         onRefreshDashboard = onboardingViewModel::refreshActiveDashboard,
                         onOpenProfile = {
@@ -476,6 +485,36 @@ fun PfpAgentApp(
                             onConfirmCheckout = onboardingViewModel::confirmPartnerCheckout,
                             onDismissCheckout = onboardingViewModel::dismissPartnerCheckout,
                             onEnterFullDashboard = onboardingViewModel::finishReviewWizardToDashboard
+                        ),
+                        chatState = chatState,
+                        chatCallbacks = AthenaChatCallbacks(
+                            onOpenChat = {
+                                dashboardState.dashboard?.let { dash ->
+                                    athenaChatViewModel.openChat(
+                                        dashboard = dash,
+                                        isClientRole = isClientRole,
+                                        isLocalPreviewMode = isLocalPreview
+                                    )
+                                }
+                            },
+                            onOpenChatWithPrompt = { prompt ->
+                                dashboardState.dashboard?.let { dash ->
+                                    athenaChatViewModel.openChat(
+                                        dashboard = dash,
+                                        isClientRole = isClientRole,
+                                        isLocalPreviewMode = isLocalPreview,
+                                        initialQuestion = prompt
+                                    )
+                                }
+                            },
+                            onCloseChat = athenaChatViewModel::closeChat,
+                            onInputChanged = athenaChatViewModel::onInputChanged,
+                            onSendMessage = { athenaChatViewModel.sendMessage() },
+                            onSendQuickPrompt = { prompt -> athenaChatViewModel.sendMessage(prompt) },
+                            onStopStreaming = athenaChatViewModel::stopStreaming,
+                            onRetryLastMessage = athenaChatViewModel::retryLastMessage,
+                            onRefreshHistory = athenaChatViewModel::refreshHistory,
+                            onClearHistory = athenaChatViewModel::clearHistory
                         )
                     )
                 }
@@ -494,6 +533,7 @@ fun PfpAgentApp(
                             },
                             onOpenServerConfig = authViewModel::openServerConfigSheet,
                             onLogout = {
+                                athenaChatViewModel.reset()
                                 onboardingViewModel.reset()
                                 authViewModel.logout()
                             },

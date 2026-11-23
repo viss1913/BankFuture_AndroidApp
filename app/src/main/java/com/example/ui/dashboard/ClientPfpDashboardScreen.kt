@@ -100,7 +100,29 @@ import com.example.ui.theme.ParchmentGoldContainer
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.WarmStoneSurfaceVariant
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
+import com.example.ui.dashboard.chat.AthenaChatQuickPrompts
+import com.example.ui.dashboard.chat.AthenaChatUiState
+import com.example.ui.dashboard.chat.AthenaLiveChatScreen
 import com.example.util.OnboardingFormatters
+
+data class AthenaChatCallbacks(
+    val onOpenChat: () -> Unit,
+    val onOpenChatWithPrompt: (String) -> Unit,
+    val onCloseChat: () -> Unit,
+    val onInputChanged: (String) -> Unit,
+    val onSendMessage: () -> Unit,
+    val onSendQuickPrompt: (String) -> Unit,
+    val onStopStreaming: () -> Unit,
+    val onRetryLastMessage: () -> Unit,
+    val onRefreshHistory: () -> Unit,
+    val onClearHistory: () -> Unit
+)
 
 @Composable
 fun ClientPfpDashboardScreen(
@@ -138,10 +160,27 @@ fun ClientPfpDashboardScreen(
     onSimulatePlusOneMonth: () -> Unit,
     onSimulatePlusSixMonths: () -> Unit,
     onResetLifecycleMarks: () -> Unit,
-    reviewCallbacks: ReviewWizardCallbacks
+    reviewCallbacks: ReviewWizardCallbacks,
+    chatState: AthenaChatUiState,
+    chatCallbacks: AthenaChatCallbacks
 ) {
     val dashboard = state.dashboard
     val calculation = dashboard?.calculation
+
+    if (chatState.isOpen && dashboard != null) {
+        AthenaLiveChatScreen(
+            state = chatState,
+            onClose = chatCallbacks.onCloseChat,
+            onInputChanged = chatCallbacks.onInputChanged,
+            onSendMessage = chatCallbacks.onSendMessage,
+            onSendQuickPrompt = chatCallbacks.onSendQuickPrompt,
+            onStopStreaming = chatCallbacks.onStopStreaming,
+            onRetryLastMessage = chatCallbacks.onRetryLastMessage,
+            onRefreshHistory = chatCallbacks.onRefreshHistory,
+            onClearHistory = chatCallbacks.onClearHistory
+        )
+        return
+    }
 
     if (state.reviewWizard.isActive && dashboard != null) {
         ReviewWizardScreen(
@@ -251,13 +290,21 @@ fun ClientPfpDashboardScreen(
                         }
                     }
                 }
+            },
+            floatingActionButton = {
+                if (dashboard != null && !state.isLoading) {
+                    AthenaFloatingChatPill(
+                        hasActiveMessages = chatState.messages.isNotEmpty(),
+                        onClick = chatCallbacks.onOpenChat
+                    )
+                }
             }
         ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 32.dp)
+                contentPadding = PaddingValues(bottom = 96.dp)
             ) {
                 // Editorial Private Wealth Top Header
                 item {
@@ -677,9 +724,15 @@ fun ClientPfpDashboardScreen(
                                         verticalArrangement = Arrangement.spacedBy(16.dp)
                                     ) {
                                         if (athenaBrief != null) {
+                                            val quickPrompts = remember(dashboard, isClientRole) {
+                                                AthenaChatQuickPrompts.buildPrompts(dashboard, isClientRole).take(2)
+                                            }
                                             AthenaDashboardBriefCard(
                                                 transitionKey = "${dashboard.clientId}_${goals.size}_${totalCapital.toLong()}",
-                                                brief = athenaBrief
+                                                brief = athenaBrief,
+                                                quickPrompts = quickPrompts,
+                                                onOpenChat = chatCallbacks.onOpenChat,
+                                                onAskPrompt = chatCallbacks.onOpenChatWithPrompt
                                             )
                                         }
 
@@ -1285,11 +1338,83 @@ private fun FamilyOfficeSegmentedTabs(
     }
 }
 
+@Composable
+private fun AthenaFloatingChatPill(
+    hasActiveMessages: Boolean,
+    onClick: () -> Unit
+) {
+    val pillGradient = Brush.linearGradient(
+        colors = listOf(Color(0xFF0A2C20), EmeraldPrimary, Color(0xFF154735))
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.2.dp, BrassSecondary.copy(alpha = 0.72f)),
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("dashboard_open_chat_fab")
+    ) {
+        Row(
+            modifier = Modifier
+                .background(pillGradient)
+                .padding(start = 7.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(modifier = Modifier.size(34.dp)) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_athena_avatar),
+                    contentDescription = "Чат с Афиной",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .border(1.2.dp, Color(0xFFE6CA8B), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .align(Alignment.BottomEnd)
+                        .clip(CircleShape)
+                        .background(EmeraldPrimary)
+                        .padding(1.5.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF34D399))
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = if (hasActiveMessages) "Чат с Афиной" else "Спросить Афину",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp
+                    ),
+                    color = IvoryOnPrimary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = "Живой AI-советник",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = Color(0xFFE6CA8B),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AthenaDashboardBriefCard(
     transitionKey: Any,
-    brief: DashboardAthenaBrief
+    brief: DashboardAthenaBrief,
+    quickPrompts: List<String>,
+    onOpenChat: () -> Unit,
+    onAskPrompt: (String) -> Unit
 ) {
     val choreography = rememberAthenaChoreography(
         transitionKey = transitionKey,
@@ -1424,6 +1549,72 @@ private fun AthenaDashboardBriefCard(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Live Chat Quick Entry & Starter Prompts
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (quickPrompts.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        quickPrompts.forEachIndexed { idx, prompt ->
+                            Surface(
+                                onClick = { onAskPrompt(prompt) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = MintSageContainer.copy(alpha = 0.65f),
+                                border = BorderStroke(0.8.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                                modifier = Modifier.testTag("dashboard_brief_prompt_$idx")
+                            ) {
+                                Text(
+                                    text = prompt,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = EmeraldPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = onOpenChat,
+                    shape = RoundedCornerShape(14.dp),
+                    color = EmeraldPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("dashboard_brief_open_chat_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFF6D58E),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Открыть живой чат с Афиной",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = IvoryOnPrimary
+                        )
                     }
                 }
             }

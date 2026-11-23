@@ -58,6 +58,15 @@ class RetrofitClientFactory(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    val streamingOkHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .dns(ipv4FirstDns)
+        .addInterceptor(authInterceptor)
+        .retryOnConnectionFailure(true)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+
     @Volatile
     private var cachedBaseUrl: String? = null
 
