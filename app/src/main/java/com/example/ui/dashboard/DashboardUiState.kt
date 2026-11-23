@@ -1,12 +1,14 @@
 package com.example.ui.dashboard
 
 import com.example.data.model.ClientDashboardData
+import com.example.ui.dashboard.review.ReviewWizardState
 import java.io.File
 
 enum class DashboardTab(val title: String) {
     OVERVIEW("Обзор"),
     GOALS("Цели"),
-    FINANCE_AND_REPORT("Финансы и отчёт")
+    PRODUCTS("Продукты"),
+    BENEFITS("Вычеты")
 }
 
 enum class ReportViewerMode {
@@ -38,5 +40,6 @@ data class DashboardUiState(
     val clientId: Int? = null,
     val dashboard: ClientDashboardData? = null,
     val errorMessage: String? = null,
-    val report: ReportUiState = ReportUiState()
+    val report: ReportUiState = ReportUiState(),
+    val reviewWizard: ReviewWizardState = ReviewWizardState()
 )

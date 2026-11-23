@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.Button
@@ -69,9 +70,13 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.auth.components.InlineFeedbackBanner
 import com.example.ui.dashboard.components.RawJsonInspectorDialog
 import com.example.ui.dashboard.components.ReportViewerDialog
-import com.example.ui.dashboard.sections.DashboardFinanceReportSection
+import com.example.ui.dashboard.review.PartnerCheckoutDialog
+import com.example.ui.dashboard.review.ReviewWizardCallbacks
+import com.example.ui.dashboard.review.ReviewWizardScreen
+import com.example.ui.dashboard.sections.DashboardBenefitsSection
 import com.example.ui.dashboard.sections.DashboardGoalsSection
 import com.example.ui.dashboard.sections.DashboardOverviewSection
+import com.example.ui.dashboard.sections.DashboardProductsSection
 import com.example.ui.dashboard.sections.FamilyOfficeGoalCard
 import com.example.ui.onboarding.components.AthenaLeafSeal
 import com.example.ui.onboarding.components.AthenaThinkingLoader
@@ -83,6 +88,7 @@ import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EditorialBotanicalCanvas
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.IvoryOnPrimary
+import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.ParchmentGoldContainer
 import com.example.ui.theme.PureCardSurface
@@ -105,19 +111,48 @@ fun ClientPfpDashboardScreen(
     onOpenHtmlReport: () -> Unit,
     onOpenPdfReport: () -> Unit,
     onSendPdfEmail: () -> Unit,
-    onDismissReportViewer: () -> Unit
+    onDismissReportViewer: () -> Unit,
+    onLaunchReviewWizard: () -> Unit,
+    reviewCallbacks: ReviewWizardCallbacks
 ) {
+    val dashboard = state.dashboard
+    val calculation = dashboard?.calculation
+
+    if (state.reviewWizard.isActive && dashboard != null) {
+        ReviewWizardScreen(
+            dashboard = dashboard,
+            calculation = calculation,
+            wizardState = state.reviewWizard,
+            reportState = state.report,
+            canSendEmail = !isClientRole,
+            callbacks = reviewCallbacks
+        )
+        if (state.report.activeViewerMode != null) {
+            ReportViewerDialog(
+                clientName = dashboard.displayName,
+                reportState = state.report,
+                onDismiss = onDismissReportViewer,
+                onToggleIncludeCover = onToggleIncludeCover,
+                onToggleIncludeSummary = onToggleIncludeSummary,
+                onReloadHtml = onOpenHtmlReport,
+                onReloadPdf = onOpenPdfReport
+            )
+        }
+        return
+    }
+
     BackHandler(enabled = canNavigateBack) {
         onBack()
     }
 
-    val dashboard = state.dashboard
-    val calculation = dashboard?.calculation
     val summary = calculation?.summary
     val goals = calculation?.goals.orEmpty()
 
     val totalCapital = summary?.totalCapital
         ?: goals.sumOf(PortfolioAnalytics::effectiveTargetOrProjectedCapital)
+    val shortTermReserve = remember(goals) { PortfolioAnalytics.shortTermReserveCapital(goals) }
+    val longTermCapital = remember(goals) { PortfolioAnalytics.longTermInvestmentCapital(goals) }
+    val longTermHorizonLabel = remember(goals) { PortfolioAnalytics.longTermHorizonLabel(goals) }
     val totalInitial = summary?.consolidatedPortfolio?.totalInitialCapital
         ?: goals.sumOf(PortfolioAnalytics::effectiveInitialCapital)
     val totalMonthly = summary?.consolidatedPortfolio?.totalMonthlyReplenishment?.takeIf { it > 0.0 }
@@ -384,6 +419,9 @@ fun ClientPfpDashboardScreen(
 
                                 PrivateWealthHeroCard(
                                     totalCapital = totalCapital,
+                                    shortTermReserve = shortTermReserve,
+                                    longTermCapital = longTermCapital,
+                                    longTermHorizonLabel = longTermHorizonLabel,
                                     totalInitial = totalInitial,
                                     totalMonthly = totalMonthly,
                                     totalBenefit = totalBenefit,
@@ -481,7 +519,6 @@ fun ClientPfpDashboardScreen(
                         ) {
                             FamilyOfficeSegmentedTabs(
                                 selectedTab = state.selectedTab,
-                                goalsCount = goals.size,
                                 onSelectTab = onSelectTab,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -512,6 +549,14 @@ fun ClientPfpDashboardScreen(
                                             AthenaDashboardBriefCard(
                                                 transitionKey = "${dashboard.clientId}_${goals.size}_${totalCapital.toLong()}",
                                                 brief = athenaBrief
+                                            )
+                                        }
+
+                                        if (state.reviewWizard.activePyramidSteps.isNotEmpty()) {
+                                            AthenaReviewWizardLaunchBanner(
+                                                stepsCount = state.reviewWizard.activePyramidSteps.size,
+                                                selectedProductsCount = state.reviewWizard.selectedProductIds.size,
+                                                onClick = onLaunchReviewWizard
                                             )
                                         }
 
@@ -569,8 +614,17 @@ fun ClientPfpDashboardScreen(
                                         goals = goals
                                     )
 
-                                    DashboardTab.FINANCE_AND_REPORT -> DashboardFinanceReportSection(
+                                    DashboardTab.PRODUCTS -> DashboardProductsSection(
                                         dashboard = dashboard,
+                                        wizardState = state.reviewWizard,
+                                        onToggleProduct = reviewCallbacks.onToggleProduct,
+                                        onOpenCheckout = reviewCallbacks.onOpenCheckout,
+                                        onOpenReviewWizard = onLaunchReviewWizard
+                                    )
+
+                                    DashboardTab.BENEFITS -> DashboardBenefitsSection(
+                                        dashboard = dashboard,
+                                        calculation = calculation,
                                         reportState = state.report,
                                         canSendEmailToClient = !isClientRole,
                                         onToggleIncludeCover = onToggleIncludeCover,
@@ -600,6 +654,15 @@ fun ClientPfpDashboardScreen(
         )
     }
 
+    state.reviewWizard.checkoutOffer?.let { offer ->
+        PartnerCheckoutDialog(
+            offer = offer,
+            isAlreadySubmitted = offer.id in state.reviewWizard.submittedCheckoutIds,
+            onConfirm = { reviewCallbacks.onConfirmCheckout(offer) },
+            onDismiss = reviewCallbacks.onDismissCheckout
+        )
+    }
+
     if (showRawJsonDialog && !dashboard?.rawDebugExchange.isNullOrBlank()) {
         RawJsonInspectorDialog(
             rawPayload = dashboard?.rawDebugExchange.orEmpty(),
@@ -608,9 +671,13 @@ fun ClientPfpDashboardScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PrivateWealthHeroCard(
     totalCapital: Double,
+    shortTermReserve: Double,
+    longTermCapital: Double,
+    longTermHorizonLabel: String?,
     totalInitial: Double,
     totalMonthly: Double,
     totalBenefit: Double,
@@ -625,6 +692,16 @@ private fun PrivateWealthHeroCard(
             Color(0xFF154735)
         )
     )
+    val hasSeparatedHorizons = shortTermReserve > 0.0 && longTermCapital > 0.0
+    val primaryHeadlineAmount = if (hasSeparatedHorizons) longTermCapital else totalCapital
+    val primaryCaption = if (hasSeparatedHorizons && !longTermHorizonLabel.isNullOrBlank()) {
+        "ДОЛГОСРОЧНЫЙ КАПИТАЛ ($longTermHorizonLabel)"
+    } else if (!longTermHorizonLabel.isNullOrBlank()) {
+        "ПРОГНОЗНЫЙ КАПИТАЛ ($longTermHorizonLabel)"
+    } else {
+        "ПРОГНОЗНЫЙ КАПИТАЛ"
+    }
+
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
@@ -636,57 +713,80 @@ private fun PrivateWealthHeroCard(
             modifier = Modifier
                 .background(heroGradient)
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = primaryCaption.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 0.9.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Color(0xFFE6CA8B),
+                maxLines = 2
+            )
+
+            Text(
+                text = OnboardingFormatters.formatRub(primaryHeadlineAmount),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = IvoryOnPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Non-wrapping badges in FlowRow (safe on 360dp screens)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "ПРОГНОЗНЫЙ КАПИТАЛ",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 1.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = Color(0xFFE6CA8B)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    avgYieldPercent?.takeIf { it > 0.0 }?.let { y ->
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = "~${OnboardingFormatters.formatPercent(y)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF6D58E),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
+                avgYieldPercent?.takeIf { it > 0.0 }?.let { y ->
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color.White.copy(alpha = 0.14f)
+                        color = Color.White.copy(alpha = 0.13f)
                     ) {
                         Text(
-                            text = "Целей: $goalsCount",
+                            text = "Доходность ~${OnboardingFormatters.formatPercent(y)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = IvoryOnPrimary,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            color = Color(0xFFF6D58E),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.White.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "Целей: $goalsCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IvoryOnPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                if (hasSeparatedHorizons) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFFF6D58E).copy(alpha = 0.18f),
+                        border = BorderStroke(0.6.dp, Color(0xFFF6D58E).copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = "Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFF6D58E),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
-
-            Text(
-                text = OnboardingFormatters.formatRub(totalCapital),
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = IvoryOnPrimary
-            )
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -738,6 +838,73 @@ private fun PrivateWealthHeroCard(
 }
 
 @Composable
+private fun AthenaReviewWizardLaunchBanner(
+    stepsCount: Int,
+    selectedProductsCount: Int,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MintSageContainer.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .testTag("dashboard_launch_review_wizard_btn")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = EmeraldPrimary
+            ) {
+                Box(
+                    modifier = Modifier.size(36.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = IvoryOnPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Пошаговая настройка плана с Афиной",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = EmeraldPrimary,
+                    maxLines = 2
+                )
+                Text(
+                    text = "Пирамида из $stepsCount шагов • выбрано продуктов: $selectedProductsCount",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedSageOnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "Открыть пошаговый обзор",
+                tint = EmeraldPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun HeroMiniStat(
     label: String,
     value: String,
@@ -747,13 +914,16 @@ private fun HeroMiniStat(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFC8D7D0)
+            color = Color(0xFFC8D7D0),
+            maxLines = 1,
+            softWrap = false
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             color = IvoryOnPrimary,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -762,7 +932,6 @@ private fun HeroMiniStat(
 @Composable
 private fun FamilyOfficeSegmentedTabs(
     selectedTab: DashboardTab,
-    goalsCount: Int,
     onSelectTab: (DashboardTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -775,16 +944,11 @@ private fun FamilyOfficeSegmentedTabs(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             DashboardTab.entries.forEach { tab ->
                 val isSelected = selectedTab == tab
-                val label = if (tab == DashboardTab.GOALS && goalsCount > 0) {
-                    "${tab.title} ($goalsCount)"
-                } else {
-                    tab.title
-                }
                 Surface(
                     onClick = { onSelectTab(tab) },
                     shape = RoundedCornerShape(999.dp),
@@ -797,18 +961,20 @@ private fun FamilyOfficeSegmentedTabs(
                         .testTag("dashboard_tab_${tab.name.lowercase()}")
                 ) {
                     Box(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            text = tab.title,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.5.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             ),
                             color = if (isSelected) EmeraldPrimary else MutedSageOnSurfaceVariant,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }

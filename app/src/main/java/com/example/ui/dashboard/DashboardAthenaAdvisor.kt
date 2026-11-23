@@ -39,7 +39,8 @@ object DashboardAthenaAdvisor {
 
         val householdIncome = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
             .coerceAtLeast(0.0)
-        val totalExpenses = dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0)
+        val totalExpenses = (dashboard.expenses.sumOf { it.amount } +
+            dashboard.liabilities.sumOf { it.monthlyPayment }).coerceAtLeast(0.0)
         val freeCashflow = (householdIncome - totalExpenses).coerceAtLeast(0.0)
 
         val resolvedRiskCode = dashboard.riskProfileResult?.riskProfileExtended
@@ -69,13 +70,13 @@ object DashboardAthenaAdvisor {
             } else {
                 append("${greeting}я собрала персональный план по ${goalsCountPhrase(goals.size)} с прогнозным капиталом ${OnboardingFormatters.formatRub(totalCapital)}. ")
                 if (totalMonthly > 0.0) {
-                    if (householdIncome > 0.0) {
-                        val incomeShare = ((totalMonthly / householdIncome) * 100.0).toInt().coerceIn(1, 99)
-                        append("Рекомендуемый ежемесячный взнос ${OnboardingFormatters.formatRub(totalMonthly)} составляет около $incomeShare% от дохода семьи")
-                        if (freeCashflow > 0.0 && totalMonthly <= freeCashflow) {
-                            append(" и комфортно укладывается в свободный денежный поток. ")
+                    if (freeCashflow > 0.0) {
+                        val freeShare = ((totalMonthly / freeCashflow) * 100.0).toInt().coerceIn(1, 999)
+                        append("Рекомендуемый ежемесячный взнос ${OnboardingFormatters.formatRub(totalMonthly)} составляет $freeShare% от свободного денежного потока (остатка после обязательных расходов)")
+                        if (freeShare <= 100) {
+                            append(" и оставляет комфортный запас в бюджете. ")
                         } else {
-                            append(". ")
+                            append(" — вы можете скорректировать взносы или сроки целей в пошаговом обзоре. ")
                         }
                     } else {
                         append("Регулярное пополнение по плану — ${OnboardingFormatters.formatRub(totalMonthly)} в месяц. ")

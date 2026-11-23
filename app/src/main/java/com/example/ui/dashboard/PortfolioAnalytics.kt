@@ -84,11 +84,57 @@ object PortfolioAnalytics {
         return (tax + cofin).coerceAtLeast(0.0)
     }
 
+    fun sanitizeStrategyText(raw: String?): String? {
+        if (raw.isNullOrBlank()) return raw
+        return raw
+            .replace("Оснвоной", "Основной")
+            .replace("оснвоной", "Основной")
+            .replace("ОСНВОНОЙ", "ОСНОВНОЙ")
+            .trim()
+    }
+
+    fun shortTermReserveCapital(goals: List<CalculatedGoalResultDto>): Double =
+        goals.filter(::isReserveGoal).sumOf(::effectiveTargetOrProjectedCapital)
+
+    fun longTermInvestmentCapital(goals: List<CalculatedGoalResultDto>): Double =
+        goals.filterNot(::isReserveGoal).sumOf(::effectiveTargetOrProjectedCapital)
+
+    fun longTermHorizonLabel(goals: List<CalculatedGoalResultDto>): String? {
+        val years = goals
+            .filterNot(::isReserveGoal)
+            .mapNotNull { g ->
+                val months = g.termMonths ?: g.summary?.targetMonths
+                months?.takeIf { it > 0 }?.let { ((it + 11) / 12).coerceAtLeast(1) }
+            }
+        if (years.isEmpty()) return null
+        val minY = years.min()
+        val maxY = years.max()
+        return if (minY == maxY) {
+            formatYearsLabel(minY)
+        } else {
+            "$minY–${formatYearsLabel(maxY)}"
+        }
+    }
+
+    private fun formatYearsLabel(years: Int): String {
+        val mod100 = years % 100
+        val mod10 = years % 10
+        val suffix = when {
+            mod100 in 11..14 -> "лет"
+            mod10 == 1 -> "год"
+            mod10 in 2..4 -> "года"
+            else -> "лет"
+        }
+        return "$years $suffix"
+    }
+
     fun resolvePortfolioTitle(goal: CalculatedGoalResultDto): String {
-        val explicit = goal.details?.portfolioName?.takeIf { it.isNotBlank() }
-            ?: goal.details?.portfolio?.name?.takeIf { it.isNotBlank() }
-            ?: goal.details?.programName?.takeIf { it.isNotBlank() }
-        if (explicit != null) return explicit
+        val explicit = sanitizeStrategyText(
+            goal.details?.portfolioName?.takeIf { it.isNotBlank() }
+                ?: goal.details?.portfolio?.name?.takeIf { it.isNotBlank() }
+                ?: goal.details?.programName?.takeIf { it.isNotBlank() }
+        )
+        if (!explicit.isNullOrBlank()) return explicit
 
         return when {
             isReserveGoal(goal) -> "Консервативный резерв"
@@ -235,8 +281,8 @@ object PortfolioAnalytics {
 
         val grouped = linkedMapOf<String, Acc>()
         for ((idx, item) in items.withIndex()) {
-            val cleanName = item.name?.trim()?.takeIf { it.isNotEmpty() }
-                ?: item.productType?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanName = sanitizeStrategyText(item.name)?.takeIf { it.isNotEmpty() }
+                ?: sanitizeStrategyText(item.productType)?.takeIf { it.isNotEmpty() }
                 ?: "Инструмент #${idx + 1}"
             val normalizedShare = when {
                 (item.share ?: 0.0) > 0.0 -> if (sharesAreFractions) item.share!! * 100.0 else item.share!!

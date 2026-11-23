@@ -188,6 +188,8 @@ fun DashboardOverviewSection(
                                         text = RiskProfileAdvisor.labelRu(resolvedCode),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = EmeraldPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
@@ -327,26 +329,29 @@ private fun PortfolioStrategyMatrixCard(
                                 text = item.goalName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = CharcoalOnBackground,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = item.portfolioName,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MutedSageOnSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         item.expectedYieldPercent?.takeIf { it > 0.0 }?.let { y ->
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = ParchmentGoldContainer
+                                color = ParchmentGoldContainer,
+                                modifier = Modifier.padding(start = 8.dp)
                             ) {
                                 Text(
                                     text = "${OnboardingFormatters.formatPercent(y)} год.",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = BrassSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }

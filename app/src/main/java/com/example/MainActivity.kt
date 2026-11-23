@@ -67,6 +67,7 @@ import com.example.ui.auth.screens.InviteActivationScreen
 import com.example.ui.auth.screens.LoginScreen
 import com.example.ui.auth.screens.PartnerWizardScreen
 import com.example.ui.dashboard.ClientPfpDashboardScreen
+import com.example.ui.dashboard.review.ReviewWizardCallbacks
 import com.example.ui.onboarding.OnboardingViewModel
 import com.example.ui.onboarding.WorkspaceLoadState
 import com.example.ui.onboarding.screens.FamilyOfficeWorkspaceScreen
@@ -440,7 +441,23 @@ fun PfpAgentApp(
                         onOpenHtmlReport = onboardingViewModel::openHtmlReport,
                         onOpenPdfReport = onboardingViewModel::openPdfReport,
                         onSendPdfEmail = onboardingViewModel::sendReportPdfEmail,
-                        onDismissReportViewer = onboardingViewModel::dismissReportViewer
+                        onDismissReportViewer = onboardingViewModel::dismissReportViewer,
+                        onLaunchReviewWizard = onboardingViewModel::launchReviewWizard,
+                        reviewCallbacks = ReviewWizardCallbacks(
+                            onStartWizard = onboardingViewModel::startReviewWizardSteps,
+                            onSkipToDashboard = onboardingViewModel::skipReviewWizardToDashboard,
+                            onDownloadPdf = onboardingViewModel::downloadPdfFromWizard,
+                            onSendEmail = onboardingViewModel::sendReportPdfEmail,
+                            onUpdateDraft = onboardingViewModel::updateReviewDraft,
+                            onSelectReserveChoice = onboardingViewModel::selectReserveInstrumentChoice,
+                            onToggleProduct = onboardingViewModel::togglePartnerProduct,
+                            onNextStep = onboardingViewModel::nextReviewWizardStep,
+                            onPreviousStep = onboardingViewModel::previousReviewWizardStep,
+                            onOpenCheckout = onboardingViewModel::openPartnerCheckout,
+                            onConfirmCheckout = onboardingViewModel::confirmPartnerCheckout,
+                            onDismissCheckout = onboardingViewModel::dismissPartnerCheckout,
+                            onEnterFullDashboard = onboardingViewModel::finishReviewWizardToDashboard
+                        )
                     )
                 }
 

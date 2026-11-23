@@ -265,6 +265,8 @@ fun FamilyOfficeGoalCard(
                                     letterSpacing = 0.5.sp
                                 ),
                                 color = if (hasError || hasGap) Color(0xFFFFEDE6) else Color(0xFFF6D58E),
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -275,15 +277,16 @@ fun FamilyOfficeGoalCard(
                 Text(
                     text = goal.goalName ?: "Цель #${index + 1}",
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 19.sp,
+                        fontSize = 17.5.sp,
+                        lineHeight = 21.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = IvoryOnPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
                 )
             }
 
@@ -396,7 +399,7 @@ fun FamilyOfficeGoalCard(
                                         text = portfolioTitle,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = CharcoalOnBackground,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -409,6 +412,8 @@ fun FamilyOfficeGoalCard(
                                             text = "${OnboardingFormatters.formatPercent(y)} год.",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                             color = BrassSecondary,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -432,7 +437,7 @@ fun FamilyOfficeGoalCard(
                                             border = BorderStroke(0.8.dp, SubtleHairlineOutline)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
@@ -446,7 +451,7 @@ fun FamilyOfficeGoalCard(
                                                     text = "${inst.name ?: "Инструмент"}$shareText",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = CharcoalOnBackground,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }

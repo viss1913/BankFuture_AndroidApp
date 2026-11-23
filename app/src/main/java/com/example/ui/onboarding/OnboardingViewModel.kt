@@ -7,6 +7,7 @@ import com.example.data.local.SessionPreferences
 import com.example.data.model.AgentClientRow
 import com.example.data.model.AuthMeResponse
 import com.example.data.model.CalculatedGoalResultDto
+import com.example.data.model.CalculationGoalPayload
 import com.example.data.model.CalculationResponse
 import com.example.data.model.CalculationSummary
 import com.example.data.model.GoalCalculationDetails
@@ -41,6 +42,12 @@ import com.example.ui.dashboard.DashboardTab
 import com.example.ui.dashboard.DashboardUiState
 import com.example.ui.dashboard.ReportUiState
 import com.example.ui.dashboard.ReportViewerMode
+import com.example.ui.dashboard.review.GoalTuningDraft
+import com.example.ui.dashboard.review.PartnerProductOffer
+import com.example.ui.dashboard.review.ReserveInstrumentChoice
+import com.example.ui.dashboard.review.ReviewWizardCalculator
+import com.example.ui.dashboard.review.ReviewWizardState
+import com.example.ui.dashboard.review.ReviewWizardStep
 import com.example.ui.onboarding.goals.FinancialReserveAdvisor
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.onboarding.goals.GoalFlowSubStep
@@ -50,6 +57,7 @@ import com.example.ui.onboarding.goals.LifeProtectionAdvisor
 import com.example.ui.onboarding.goals.SmartGoalAdvisorEngine
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
 import com.example.util.OnboardingFormatters
+import com.example.util.PfpAnalyticsTracker
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +89,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     private val syncedMortgageCreditIds = mutableSetOf<Long>()
     private var nextLocalClientId: Int = 1001
     private var nextDraftId: Long = 100L
+    private var lastSubmittedFirstRunRequest: FullClientRequest? = null
 
     private fun allocateDraftId(): Long {
         nextDraftId += 1L
@@ -1889,11 +1898,24 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     riskProfileResult = mergedRiskDto
                 )
             )
+            lastSubmittedFirstRunRequest = request
+            val initialWizard = ReviewWizardCalculator.buildInitialState(
+                dashboard = localDashboard,
+                calculation = localDashboard.calculation,
+                autoOpen = true
+            )
+            if (initialWizard.isActive) {
+                PfpAnalyticsTracker.trackWizardStarted(
+                    stepsCount = initialWizard.activePyramidSteps.size,
+                    goalsCount = calculatedGoals.size
+                )
+            }
             _dashboardState.value = DashboardUiState(
                 isOpen = true,
                 openedFromFirstRun = true,
                 clientId = newClientId,
-                dashboard = localDashboard
+                dashboard = localDashboard,
+                reviewWizard = initialWizard
             )
             _formState.update { current ->
                 current.copy(
@@ -1968,6 +1990,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                                     !g.riskProfileExtended.equals(finalExtended, ignoreCase = true)))
                     }
                     val extendedChanged = !finalExtended.equals(initialExtendedRisk, ignoreCase = true)
+                    var authoritativeRequest = request
                     if ((finalThree != initialThreeRisk || extendedChanged || nonReserveGoalChanged) &&
                         !isClientRole && !request.client.email.isNullOrBlank()
                     ) {
@@ -1979,8 +2002,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         )
                         if (recalcRes is ApiResult.Success) {
                             finalResponse = recalcRes.data
+                            authoritativeRequest = updatedReq
                         }
                     }
+
+                    lastSubmittedFirstRunRequest = authoritativeRequest
 
                     val enrichedFirstRun = finalResponse.copy(
                         riskProfileResult = serverRiskDto,
@@ -1995,17 +2021,29 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                             evaluatedRiskResult = serverRiskDto,
                             evaluatedRiskExplanation = serverRiskExp
                         ),
-                        request = request,
+                        request = authoritativeRequest,
                         calculation = enrichedFirstRun.calculation,
                         overrideRiskResult = serverRiskDto,
                         overrideRiskExplanation = serverRiskExp,
                         rawDebugExchange = enrichedFirstRun.rawDebugExchange
                     )
+                    val initialWizard = ReviewWizardCalculator.buildInitialState(
+                        dashboard = builtDashboard,
+                        calculation = builtDashboard.calculation,
+                        autoOpen = true
+                    )
+                    if (initialWizard.isActive) {
+                        PfpAnalyticsTracker.trackWizardStarted(
+                            stepsCount = initialWizard.activePyramidSteps.size,
+                            goalsCount = builtDashboard.calculation?.goals?.size ?: 0
+                        )
+                    }
                     _dashboardState.value = DashboardUiState(
                         isOpen = true,
                         openedFromFirstRun = true,
                         clientId = createdClientId,
-                        dashboard = builtDashboard
+                        dashboard = builtDashboard,
+                        reviewWizard = initialWizard
                     )
                     _formState.update { current ->
                         val updatedProfile = if (createdClientId != null &&
@@ -2049,6 +2087,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     // ==================== DASHBOARD & REPORTS ====================
 
     fun openClientDashboard(clientRow: AgentClientRow, openedAutoForClient: Boolean = false) {
+        lastSubmittedFirstRunRequest = null
         if (isLocalPreviewMode) {
             val localDash = localPreviewDashboards[clientRow.id]
                 ?: PfpDashboardParser.parseClientDashboardJson("{}", clientRow)
@@ -2057,7 +2096,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 openedFromFirstRun = false,
                 openedAutoForClient = openedAutoForClient,
                 clientId = clientRow.id,
-                dashboard = localDash
+                dashboard = localDash,
+                reviewWizard = localDash?.let {
+                    ReviewWizardCalculator.buildInitialState(
+                        dashboard = it,
+                        calculation = it.calculation,
+                        autoOpen = false
+                    )
+                } ?: ReviewWizardState()
             )
             return
         }
@@ -2086,7 +2132,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             openedAutoForClient = openedAutoForClient,
             isLoading = true,
             clientId = clientRow.id,
-            dashboard = immediateDashboard
+            dashboard = immediateDashboard,
+            reviewWizard = ReviewWizardCalculator.buildInitialState(
+                dashboard = immediateDashboard,
+                calculation = immediateDashboard.calculation,
+                autoOpen = false
+            )
         )
 
         viewModelScope.launch {
@@ -2102,9 +2153,19 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 is ApiResult.Success -> {
                     _dashboardState.update { current ->
                         if (current.clientId == clientRow.id && current.isOpen) {
+                            val builtWizard = ReviewWizardCalculator.buildInitialState(
+                                dashboard = res.data,
+                                calculation = res.data.calculation,
+                                autoOpen = false
+                            )
                             current.copy(
                                 isLoading = false,
                                 dashboard = res.data,
+                                reviewWizard = builtWizard.copy(
+                                    selectedProductIds = current.reviewWizard.selectedProductIds
+                                        .ifEmpty { builtWizard.selectedProductIds },
+                                    submittedCheckoutIds = current.reviewWizard.submittedCheckoutIds
+                                ),
                                 errorMessage = null
                             )
                         } else current
@@ -2141,10 +2202,25 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             ) {
                 is ApiResult.Success -> {
-                    _dashboardState.update {
-                        it.copy(
+                    _dashboardState.update { state ->
+                        val refreshedWizard = ReviewWizardCalculator.buildInitialState(
+                            dashboard = res.data,
+                            calculation = res.data.calculation,
+                            autoOpen = state.reviewWizard.isActive
+                        )
+                        state.copy(
                             isLoading = false,
                             dashboard = res.data,
+                            reviewWizard = refreshedWizard.copy(
+                                currentStep = if (state.reviewWizard.isActive) {
+                                    state.reviewWizard.currentStep
+                                } else {
+                                    ReviewWizardStep.INTRO
+                                },
+                                selectedProductIds = state.reviewWizard.selectedProductIds
+                                    .ifEmpty { refreshedWizard.selectedProductIds },
+                                submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds
+                            ),
                             errorMessage = null
                         )
                     }
@@ -2157,6 +2233,340 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         )
                     }
                 }
+            }
+        }
+    }
+
+    // ==================== REVIEW & TUNE WIZARD + PARTNER SHOWCASE ====================
+
+    fun launchReviewWizard() {
+        val current = _dashboardState.value
+        val dash = current.dashboard ?: return
+        val existingWizard = current.reviewWizard
+        val wizardToOpen = if (existingWizard.activePyramidSteps.isNotEmpty()) {
+            existingWizard.copy(
+                isActive = true,
+                currentStep = ReviewWizardStep.INTRO,
+                syncNotice = null
+            )
+        } else {
+            ReviewWizardCalculator.buildInitialState(
+                dashboard = dash,
+                calculation = dash.calculation,
+                autoOpen = true
+            )
+        }
+        if (!wizardToOpen.isActive) return
+        PfpAnalyticsTracker.trackWizardStarted(
+            stepsCount = wizardToOpen.activePyramidSteps.size,
+            goalsCount = dash.calculation?.goals?.size ?: 0
+        )
+        _dashboardState.update { it.copy(reviewWizard = wizardToOpen) }
+    }
+
+    fun startReviewWizardSteps() {
+        _dashboardState.update { state ->
+            val firstStep = state.reviewWizard.activePyramidSteps.firstOrNull() ?: ReviewWizardStep.FINAL
+            PfpAnalyticsTracker.trackStepCompleted(
+                stepName = ReviewWizardStep.INTRO.analyticsKey,
+                wasModified = false
+            )
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    isActive = true,
+                    currentStep = firstStep,
+                    syncNotice = null
+                )
+            )
+        }
+    }
+
+    fun skipReviewWizardToDashboard() {
+        val fromStep = _dashboardState.value.reviewWizard.currentStep.analyticsKey
+        PfpAnalyticsTracker.trackWizardSkipped(fromStep)
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    isActive = false,
+                    syncNotice = null
+                )
+            )
+        }
+    }
+
+    fun updateReviewDraft(updatedDraft: GoalTuningDraft) {
+        _dashboardState.update { state ->
+            val nextDrafts = state.reviewWizard.draftsByStep + (updatedDraft.step to updatedDraft)
+            val updatedDash = state.dashboard?.let { dash ->
+                val recalc = ReviewWizardCalculator.applyDraftsToCalculation(dash.calculation, nextDrafts)
+                dash.copy(calculation = recalc)
+            }
+            if (isLocalPreviewMode && updatedDash != null) {
+                localPreviewDashboards[updatedDash.clientId] = updatedDash
+            }
+            state.copy(
+                dashboard = updatedDash,
+                reviewWizard = state.reviewWizard.copy(
+                    draftsByStep = nextDrafts,
+                    syncNotice = null
+                )
+            )
+        }
+    }
+
+    fun selectReserveInstrumentChoice(choice: ReserveInstrumentChoice) {
+        val currentDraft = _dashboardState.value.reviewWizard.draftsByStep[ReviewWizardStep.RESERVE]
+        val nextDraft = currentDraft?.copy(reserveChoice = choice, modified = true)
+        val addId = if (choice == ReserveInstrumentChoice.DEPOSIT) {
+            ReviewWizardCalculator.PRODUCT_RESERVE_DEPOSIT
+        } else {
+            ReviewWizardCalculator.PRODUCT_RESERVE_FINAM_MM
+        }
+        val removeId = if (choice == ReserveInstrumentChoice.DEPOSIT) {
+            ReviewWizardCalculator.PRODUCT_RESERVE_FINAM_MM
+        } else {
+            ReviewWizardCalculator.PRODUCT_RESERVE_DEPOSIT
+        }
+        val providerCode = if (choice == ReserveInstrumentChoice.DEPOSIT) "deposit" else "finam"
+        PfpAnalyticsTracker.trackProductSelected(
+            provider = providerCode,
+            productId = addId,
+            amount = currentDraft?.initialCapital ?: 0.0,
+            selected = true
+        )
+        _dashboardState.update { state ->
+            val nextDrafts = if (nextDraft != null) {
+                state.reviewWizard.draftsByStep + (ReviewWizardStep.RESERVE to nextDraft)
+            } else {
+                state.reviewWizard.draftsByStep
+            }
+            val nextSelected = (state.reviewWizard.selectedProductIds - removeId) + addId
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    draftsByStep = nextDrafts,
+                    selectedProductIds = nextSelected
+                )
+            )
+        }
+    }
+
+    fun togglePartnerProduct(offer: PartnerProductOffer) {
+        val currentlySelected = offer.id in _dashboardState.value.reviewWizard.selectedProductIds
+        val nextSelected = !currentlySelected
+        PfpAnalyticsTracker.trackProductSelected(
+            provider = offer.provider.code,
+            productId = offer.id,
+            amount = offer.amount,
+            selected = nextSelected
+        )
+        _dashboardState.update { state ->
+            val updatedSet = if (nextSelected) {
+                state.reviewWizard.selectedProductIds + offer.id
+            } else {
+                state.reviewWizard.selectedProductIds - offer.id
+            }
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(selectedProductIds = updatedSet)
+            )
+        }
+    }
+
+    fun nextReviewWizardStep() {
+        val currentState = _dashboardState.value
+        val wizard = currentState.reviewWizard
+        val currentStep = wizard.currentStep
+        val currentDraft = wizard.draftsByStep[currentStep]
+        val nextStep = wizard.nextStepOrNull() ?: return
+
+        PfpAnalyticsTracker.trackStepCompleted(
+            stepName = currentStep.analyticsKey,
+            wasModified = currentDraft?.modified == true
+        )
+
+        val shouldSync = currentDraft?.modified == true ||
+            (nextStep == ReviewWizardStep.FINAL && wizard.draftsByStep.values.any { it.modified })
+
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    currentStep = nextStep,
+                    syncNotice = if (shouldSync && !isLocalPreviewMode) {
+                        "Сохраняем обновлённые параметры плана..."
+                    } else {
+                        null
+                    }
+                )
+            )
+        }
+
+        if (shouldSync) {
+            syncModifiedDraftsToBackend()
+        }
+    }
+
+    fun previousReviewWizardStep() {
+        val prev = _dashboardState.value.reviewWizard.previousStepOrNull() ?: return
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    currentStep = prev,
+                    syncNotice = null
+                )
+            )
+        }
+    }
+
+    fun downloadPdfFromWizard(source: String) {
+        PfpAnalyticsTracker.trackPdfDownloaded(source)
+        openPdfReport()
+    }
+
+    fun openPartnerCheckout(offer: PartnerProductOffer) {
+        PfpAnalyticsTracker.trackProductCheckoutClicked(
+            provider = offer.provider.code,
+            productId = offer.id,
+            amount = offer.amount
+        )
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(checkoutOffer = offer)
+            )
+        }
+    }
+
+    fun confirmPartnerCheckout(offer: PartnerProductOffer) {
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    checkoutOffer = null,
+                    selectedProductIds = state.reviewWizard.selectedProductIds + offer.id,
+                    submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds + offer.id
+                )
+            )
+        }
+    }
+
+    fun dismissPartnerCheckout() {
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(checkoutOffer = null)
+            )
+        }
+    }
+
+    fun finishReviewWizardToDashboard() {
+        PfpAnalyticsTracker.trackStepCompleted(
+            stepName = ReviewWizardStep.FINAL.analyticsKey,
+            wasModified = _dashboardState.value.reviewWizard.draftsByStep.values.any { it.modified }
+        )
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    isActive = false,
+                    syncNotice = null
+                )
+            )
+        }
+    }
+
+    private fun syncModifiedDraftsToBackend() {
+        if (isLocalPreviewMode) return
+        val current = _dashboardState.value
+        val modifiedDrafts = current.reviewWizard.draftsByStep.values.filter { it.modified }
+        if (modifiedDrafts.isEmpty()) return
+
+        val profile = _formState.value.currentAgentProfile
+        val isClientRole = isCurrentUserClientRole(profile)
+        val clientId = current.clientId ?: current.dashboard?.clientId
+
+        viewModelScope.launch {
+            _dashboardState.update { state ->
+                state.copy(
+                    reviewWizard = state.reviewWizard.copy(
+                        isSyncingBackend = true,
+                        syncNotice = "Синхронизируем обновлённый план с сервером..."
+                    )
+                )
+            }
+
+            var syncedSuccessfully = false
+
+            if (isClientRole) {
+                for (draft in modifiedDrafts) {
+                    val goalId = draft.goalId ?: continue
+                    val payload = CalculationGoalPayload(
+                        goalTypeId = draft.goalTypeId,
+                        name = draft.goalName,
+                        targetAmount = if (draft.step == ReviewWizardStep.MAIN_GOAL) {
+                            draft.targetAmountInitial.takeIf { it > 0.0 } ?: draft.projectedCapital
+                        } else {
+                            draft.projectedCapital.takeIf { it > 0.0 }
+                        },
+                        termMonths = draft.termMonths,
+                        riskProfile = draft.riskProfile,
+                        initialCapital = draft.initialCapital,
+                        monthlyReplenishment = draft.monthlyReplenishment.takeIf { it > 0.0 }
+                    )
+                    if (repository.recalculateGoal(goalId = goalId, goal = payload) is ApiResult.Success) {
+                        syncedSuccessfully = true
+                    }
+                }
+            } else {
+                val baseRequest = lastSubmittedFirstRunRequest
+                if (baseRequest != null && !baseRequest.goals.isNullOrEmpty()) {
+                    val byIndex = modifiedDrafts.associateBy { it.goalIndex }
+                    val updatedGoals = baseRequest.goals.mapIndexed { idx, original ->
+                        val draft = byIndex[idx] ?: return@mapIndexed original
+                        original.copy(
+                            initialCapital = draft.initialCapital,
+                            monthlyReplenishment = draft.monthlyReplenishment.takeIf { it > 0.0 }
+                                ?: original.monthlyReplenishment,
+                            termMonths = draft.termMonths,
+                            riskProfile = draft.riskProfile,
+                            riskProfileExtended = draft.riskProfile,
+                            targetAmount = if (draft.step == ReviewWizardStep.RESERVE) {
+                                draft.initialCapital.coerceAtLeast(50_000.0)
+                            } else {
+                                original.targetAmount
+                            }
+                        )
+                    }
+                    val updatedRequest = baseRequest.copy(goals = updatedGoals)
+                    val res = repository.submitFirstRun(
+                        request = updatedRequest,
+                        isClientRole = false,
+                        knownClientId = clientId
+                    )
+                    if (res is ApiResult.Success) {
+                        lastSubmittedFirstRunRequest = updatedRequest
+                        syncedSuccessfully = true
+                        val serverCalc = res.data.calculation
+                        if (serverCalc != null) {
+                            _dashboardState.update { state ->
+                                val applied = ReviewWizardCalculator.applyDraftsToCalculation(
+                                    calculation = serverCalc,
+                                    drafts = state.reviewWizard.draftsByStep
+                                )
+                                state.copy(
+                                    dashboard = state.dashboard?.copy(calculation = applied)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            _dashboardState.update { state ->
+                state.copy(
+                    reviewWizard = state.reviewWizard.copy(
+                        isSyncingBackend = false,
+                        syncNotice = if (syncedSuccessfully) {
+                            "Параметры синхронизированы — PDF-отчёт учтёт ваши правки"
+                        } else {
+                            "Изменения применены к плану"
+                        }
+                    )
+                )
             }
         }
     }
@@ -2563,6 +2973,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     fun reset() {
         checkedForUserId = null
         isLocalPreviewMode = false
+        lastSubmittedFirstRunRequest = null
         localPreviewClients.clear()
         localPreviewDashboards.clear()
         syncedMortgageCreditIds.clear()
