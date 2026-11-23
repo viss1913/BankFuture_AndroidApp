@@ -74,6 +74,7 @@ import com.example.ui.dashboard.review.PartnerCheckoutDialog
 import com.example.ui.dashboard.review.ReviewWizardCallbacks
 import com.example.ui.dashboard.review.ReviewWizardScreen
 import com.example.ui.dashboard.sections.DashboardBenefitsSection
+import com.example.ui.dashboard.sections.DashboardBudgetHealthCard
 import com.example.ui.dashboard.sections.DashboardGoalsSection
 import com.example.ui.dashboard.sections.DashboardOverviewSection
 import com.example.ui.dashboard.sections.DashboardProductsSection
@@ -157,9 +158,10 @@ fun ClientPfpDashboardScreen(
         ?: goals.sumOf(PortfolioAnalytics::effectiveInitialCapital)
     val totalMonthly = summary?.consolidatedPortfolio?.totalMonthlyReplenishment?.takeIf { it > 0.0 }
         ?: goals.sumOf(PortfolioAnalytics::effectiveMonthlyReplenishment)
-    val totalBenefit = summary?.totalStateBenefit
-        ?: summary?.taxBenefitsSummary?.totals?.totalStateBenefits
-        ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
+    val stateBenefits = remember(summary, goals) {
+        PortfolioAnalytics.effectivePlanStateBenefits(summary, goals)
+    }
+    val totalBenefit = stateBenefits.total
     val avgYield = remember(goals) {
         goals.mapNotNull(PortfolioAnalytics::effectiveGoalYieldPercent)
             .takeIf { it.isNotEmpty() }
@@ -424,7 +426,7 @@ fun ClientPfpDashboardScreen(
                                     longTermHorizonLabel = longTermHorizonLabel,
                                     totalInitial = totalInitial,
                                     totalMonthly = totalMonthly,
-                                    totalBenefit = totalBenefit,
+                                    stateBenefits = stateBenefits,
                                     netWorth = dashboard.netWorth,
                                     goalsCount = summary?.goalsCount ?: goals.size,
                                     avgYieldPercent = avgYield
@@ -552,13 +554,19 @@ fun ClientPfpDashboardScreen(
                                             )
                                         }
 
-                                        if (state.reviewWizard.activePyramidSteps.isNotEmpty()) {
+                                        val wizardStepCount = state.reviewWizard.totalGoalSteps
+                                        if (wizardStepCount > 0) {
                                             AthenaReviewWizardLaunchBanner(
-                                                stepsCount = state.reviewWizard.activePyramidSteps.size,
+                                                stepsCount = wizardStepCount,
                                                 selectedProductsCount = state.reviewWizard.selectedProductIds.size,
                                                 onClick = onLaunchReviewWizard
                                             )
                                         }
+
+                                        DashboardBudgetHealthCard(
+                                            dashboard = dashboard,
+                                            totalPlanMonthly = totalMonthly
+                                        )
 
                                         if (goals.isNotEmpty()) {
                                             Column(
@@ -573,7 +581,7 @@ fun ClientPfpDashboardScreen(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
-                                                        text = "Финансовые цели (${goals.size})",
+                                                        text = "Ваши цели (${goals.size})",
                                                         style = MaterialTheme.typography.titleMedium.copy(
                                                             fontWeight = FontWeight.SemiBold
                                                         ),
@@ -581,7 +589,7 @@ fun ClientPfpDashboardScreen(
                                                     )
                                                     TextButton(onClick = { onSelectTab(DashboardTab.GOALS) }) {
                                                         Text(
-                                                            text = "Подробнее",
+                                                            text = "Все цели",
                                                             style = MaterialTheme.typography.labelLarge,
                                                             color = BrassSecondary
                                                         )
@@ -680,7 +688,7 @@ private fun PrivateWealthHeroCard(
     longTermHorizonLabel: String?,
     totalInitial: Double,
     totalMonthly: Double,
-    totalBenefit: Double,
+    stateBenefits: PlanStateBenefits,
     netWorth: Double?,
     goalsCount: Int,
     avgYieldPercent: Double?
@@ -805,8 +813,9 @@ private fun PrivateWealthHeroCard(
                         value = OnboardingFormatters.formatRub(totalInitial)
                     )
                     HeroMiniStat(
-                        label = "Взносы / мес",
-                        value = OnboardingFormatters.formatRub(totalMonthly)
+                        label = "Пополнять / мес",
+                        value = OnboardingFormatters.formatRub(totalMonthly),
+                        valueColor = Color(0xFFF6D58E)
                     )
                     if (netWorth != null && netWorth != 0.0) {
                         HeroMiniStat(
@@ -818,7 +827,7 @@ private fun PrivateWealthHeroCard(
                 }
             }
 
-            if (totalBenefit > 0.0) {
+            if (stateBenefits.total > 0.0) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFFF6D58E).copy(alpha = 0.16f),
@@ -826,7 +835,7 @@ private fun PrivateWealthHeroCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Вычеты и софинансирование ПДС: +${OnboardingFormatters.formatRub(totalBenefit)}",
+                        text = "${stateBenefits.summaryBadgeTitle()}: +${OnboardingFormatters.formatRub(stateBenefits.total)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFF6D58E),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -914,7 +923,8 @@ private fun AthenaReviewWizardLaunchBanner(
 private fun HeroMiniStat(
     label: String,
     value: String,
-    alignEnd: Boolean = false
+    alignEnd: Boolean = false,
+    valueColor: Color = IvoryOnPrimary
 ) {
     Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
         Text(
@@ -927,7 +937,7 @@ private fun HeroMiniStat(
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = IvoryOnPrimary,
+            color = valueColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis

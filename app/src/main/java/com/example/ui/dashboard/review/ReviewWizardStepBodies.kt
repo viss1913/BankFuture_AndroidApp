@@ -426,10 +426,15 @@ fun PensionPresentationStepBody(
     val desiredFuture = goalStep.desiredMonthlyIncomeWithInflation
     val marketAndStatePct = breakdown.marketPct + breakdown.statePct
 
+    val incomeSourcePhrase = if (breakdown.stateSupport > 0.0) {
+        "доход портфеля и налоговые льготы"
+    } else {
+        "инвестиционный доход портфеля"
+    }
     val speech = if (desiredNow != null && desiredFuture != null) {
         "Чтобы с $targetYear года получать пассивный доход ${OnboardingFormatters.formatRub(desiredNow)}/мес в сегодняшних ценах (с учётом инфляции это ${OnboardingFormatters.formatRub(desiredFuture)}/мес), нужен капитал ${OnboardingFormatters.formatRub(draft.projectedCapital)}. Для этого достаточно откладывать ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес — около $marketAndStatePct% суммы заработает время и рынок."
     } else {
-        "На горизонте ${termLabelRu(draft.termMonths)} (до $targetYear г.) работает главный секрет инвестиций — сложный процент. Вы откладываете ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес, а к финалу получаете ${OnboardingFormatters.formatRub(draft.projectedCapital)}, из которых $marketAndStatePct% приносит доход портфеля и льготы."
+        "На горизонте ${termLabelRu(draft.termMonths)} (до $targetYear г.) работает главный секрет инвестиций — сложный процент. Вы откладываете ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес, а к финалу получаете ${OnboardingFormatters.formatRub(draft.projectedCapital)}, из которых $marketAndStatePct% приносит $incomeSourcePhrase."
     }
 
     var contentVisible by remember(goalStep.id, animateTyping) { mutableStateOf(!animateTyping) }

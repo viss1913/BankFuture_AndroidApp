@@ -173,4 +173,80 @@ class PortfolioAnalyticsTest {
         assertEquals("Денежный поток", brief.insights[1].badge)
         assertEquals("Господдержка", brief.insights[2].badge)
     }
+
+    @Test
+    fun plainStocksAndBondsPortfolio_neverCountsCofinancingOrTaxDeductions() {
+        val goals = listOf(
+            CalculatedGoalResultDto(
+                goalId = 10,
+                goalName = "Пассивный доход",
+                goalType = "PASSIVE_INCOME",
+                goalTypeId = 2,
+                termMonths = 144,
+                summary = GoalCalculationSummary(
+                    initialCapital = 200_000.0,
+                    monthlyReplenishment = 25_000.0,
+                    projectedCapitalAtEnd = 12_000_000.0,
+                    totalCofinancing = 360_000.0,
+                    totalTaxBenefit = 240_000.0
+                ),
+                details = GoalCalculationDetails(
+                    portfolioName = "Портфель сбалансированный",
+                    initialInstruments = listOf(
+                        PortfolioInstrumentLine(name = "Портфель Облигаций", productType = "BONDS", share = 50.0, yield = 15.0),
+                        PortfolioInstrumentLine(name = "Портфель Акций", productType = "STOCKS", share = 50.0, yield = 19.0)
+                    ),
+                    monthlyInstruments = listOf(
+                        PortfolioInstrumentLine(name = "Портфель Облигаций", productType = "BONDS", share = 40.0, yield = 15.0),
+                        PortfolioInstrumentLine(name = "Портфель Акций", productType = "STOCKS", share = 60.0, yield = 19.0)
+                    )
+                )
+            ),
+            CalculatedGoalResultDto(
+                goalId = 11,
+                goalName = "Автомобиль",
+                goalType = "OTHER",
+                goalTypeId = 4,
+                termMonths = 24,
+                summary = GoalCalculationSummary(
+                    initialCapital = 100_000.0,
+                    monthlyReplenishment = 80_000.0,
+                    projectedCapitalAtEnd = 2_400_000.0
+                ),
+                details = GoalCalculationDetails(
+                    initialInstruments = listOf(
+                        PortfolioInstrumentLine(name = "Портфель Облигаций", productType = "BONDS", share = 100.0, yield = 15.0)
+                    ),
+                    monthlyInstruments = listOf(
+                        PortfolioInstrumentLine(name = "Портфель Облигаций", productType = "BONDS", share = 100.0, yield = 15.0)
+                    )
+                )
+            )
+        )
+
+        val summary = CalculationSummary(
+            goalsCount = 2,
+            totalCapital = 14_400_000.0,
+            totalStateBenefit = 600_000.0
+        )
+
+        assertTrue(PortfolioAnalytics.hasOnlyClassicMarketInstruments(goals[0]))
+        assertEquals(0.0, PortfolioAnalytics.effectivePdsCofinancing(goals[0]), 0.01)
+        assertEquals(0.0, PortfolioAnalytics.effectiveTaxDeduction(goals[0]), 0.01)
+        assertEquals(0.0, PortfolioAnalytics.effectiveTaxAndCofinancing(goals[0]), 0.01)
+
+        val planBenefits = PortfolioAnalytics.effectivePlanStateBenefits(summary, goals)
+        assertEquals(0.0, planBenefits.total, 0.01)
+        assertEquals(0.0, planBenefits.pdsCofinancing, 0.01)
+
+        // Consolidated final portfolio rows merge initial + monthly into unified instruments
+        val rows = PortfolioAnalytics.buildConsolidatedPortfolioRows(summary, goals)
+        assertEquals(2, rows.size)
+        val bonds = rows.first { it.name.contains("Облигаций") }
+        val stocks = rows.first { it.name.contains("Акций") }
+        assertEquals(200_000.0, bonds.initialAmount, 1.0) // 100k from goal 1 + 100k from goal 2
+        assertEquals(100_000.0, stocks.initialAmount, 1.0) // 100k from goal 1
+        assertEquals(90_000.0, bonds.monthlyAmount, 1.0) // 10k from goal 1 + 80k from goal 2
+        assertEquals(15_000.0, stocks.monthlyAmount, 1.0) // 15k from goal 1
+    }
 }

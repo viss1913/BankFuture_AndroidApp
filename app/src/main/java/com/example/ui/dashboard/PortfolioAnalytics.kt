@@ -16,6 +16,54 @@ data class GoalPortfolioSummary(
     val monthlyInstruments: List<PortfolioInstrumentLine>
 )
 
+data class ConsolidatedInstrumentRow(
+    val name: String,
+    val productType: String?,
+    val initialAmount: Double,
+    val initialSharePercent: Double,
+    val monthlyAmount: Double,
+    val monthlySharePercent: Double,
+    val yieldPercent: Double?
+)
+
+data class PlanStateBenefits(
+    val pdsCofinancing: Double = 0.0,
+    val pdsDeduction: Double = 0.0,
+    val iisDeduction: Double = 0.0,
+    val nsjDeduction: Double = 0.0,
+    val childrenDeduction: Double = 0.0,
+    val uncategorizedTaxDeduction: Double = 0.0,
+    val year2026Total: Double = 0.0
+) {
+    val totalTaxDeductions: Double
+        get() = (pdsDeduction + iisDeduction + nsjDeduction + childrenDeduction + uncategorizedTaxDeduction)
+            .coerceAtLeast(0.0)
+
+    val total: Double
+        get() = (pdsCofinancing + totalTaxDeductions).coerceAtLeast(0.0)
+
+    val hasAnyPds: Boolean
+        get() = pdsCofinancing > 0.0 || pdsDeduction > 0.0
+
+    fun summaryBadgeTitle(): String = when {
+        pdsCofinancing > 0.0 && totalTaxDeductions > 0.0 -> "Вычеты и софинансирование ПДС"
+        pdsCofinancing > 0.0 -> "Софинансирование ПДС"
+        iisDeduction > 0.0 && pdsDeduction == 0.0 && nsjDeduction == 0.0 && childrenDeduction == 0.0 -> "Налоговый вычет (ИИС)"
+        nsjDeduction > 0.0 && pdsDeduction == 0.0 && iisDeduction == 0.0 && childrenDeduction == 0.0 -> "Социальный вычет (НСЖ)"
+        childrenDeduction > 0.0 && pdsDeduction == 0.0 && iisDeduction == 0.0 && nsjDeduction == 0.0 -> "Налоговый вычет на детей"
+        else -> "Налоговые вычеты"
+    }
+
+    fun shortComponentsLabel(): String = buildList {
+        if (pdsCofinancing > 0.0) add("софинансирование ПДС")
+        if (pdsDeduction > 0.0) add("вычет ПДС")
+        if (iisDeduction > 0.0) add("вычет ИИС")
+        if (nsjDeduction > 0.0) add("вычет НСЖ")
+        if (childrenDeduction > 0.0) add("вычет на детей")
+        if (isEmpty() && uncategorizedTaxDeduction > 0.0) add("налоговые вычеты")
+    }.joinToString(", ")
+}
+
 object PortfolioAnalytics {
 
     fun isLifeGoal(goal: CalculatedGoalResultDto): Boolean =
@@ -51,6 +99,13 @@ object PortfolioAnalytics {
         return raw.coerceAtLeast(0.0)
     }
 
+    fun effectiveGoalCostInitial(goal: CalculatedGoalResultDto): Double? {
+        return (goal.financials?.costInitial
+            ?: goal.summary?.targetAmountInitial
+            ?: goal.details?.targetAmountInitial)
+            ?.takeIf { it > 0.0 }
+    }
+
     fun effectiveTargetOrProjectedCapital(goal: CalculatedGoalResultDto): Double {
         val raw = goal.summary?.projectedCapitalAtEnd
             ?: goal.summary?.totalCapitalAtEnd
@@ -72,16 +127,177 @@ object PortfolioAnalytics {
             ?: goal.passiveIncomeCalculation?.yieldPercent
     }
 
-    fun effectiveTaxAndCofinancing(goal: CalculatedGoalResultDto): Double {
-        val tax = goal.summary?.totalTaxBenefit
+    fun allGoalInstruments(goal: CalculatedGoalResultDto): List<PortfolioInstrumentLine> {
+        val raw = buildList {
+            goal.details?.initialInstruments?.let(::addAll)
+            goal.details?.monthlyInstruments?.let(::addAll)
+            goal.details?.instruments?.let(::addAll)
+            goal.details?.portfolio?.instruments?.let(::addAll)
+        }
+        return raw
+    }
+
+    fun hasPdsInstrument(goal: CalculatedGoalResultDto): Boolean {
+        val portfolioName = (goal.details?.portfolioName ?: goal.details?.portfolio?.name).orEmpty().lowercase()
+        if (containsPdsMarker(portfolioName)) return true
+        return allGoalInstruments(goal).any { inst ->
+            containsPdsMarker((inst.productType ?: "").lowercase()) ||
+                containsPdsMarker((inst.name ?: "").lowercase())
+        }
+    }
+
+    fun hasIisInstrument(goal: CalculatedGoalResultDto): Boolean {
+        val portfolioName = (goal.details?.portfolioName ?: goal.details?.portfolio?.name).orEmpty().lowercase()
+        if (containsIisMarker(portfolioName)) return true
+        return allGoalInstruments(goal).any { inst ->
+            containsIisMarker((inst.productType ?: "").lowercase()) ||
+                containsIisMarker((inst.name ?: "").lowercase())
+        }
+    }
+
+    fun hasNsjInstrument(goal: CalculatedGoalResultDto): Boolean {
+        if (isLifeGoal(goal)) return true
+        val program = (goal.details?.programName ?: goal.details?.portfolioName).orEmpty().lowercase()
+        if (containsNsjMarker(program)) return true
+        return allGoalInstruments(goal).any { inst ->
+            containsNsjMarker((inst.productType ?: "").lowercase()) ||
+                containsNsjMarker((inst.name ?: "").lowercase())
+        }
+    }
+
+    /**
+     * True when the goal explicitly lists instruments and NONE of them are PDS, IIS, or NSJ
+     * (e.g. strictly plain stocks, bonds, deposits, or money-market funds).
+     */
+    fun hasOnlyClassicMarketInstruments(goal: CalculatedGoalResultDto): Boolean {
+        val instruments = allGoalInstruments(goal)
+        if (instruments.isEmpty()) return false
+        return !hasPdsInstrument(goal) && !hasIisInstrument(goal) && !hasNsjInstrument(goal)
+    }
+
+    private fun rawGoalTax(goal: CalculatedGoalResultDto): Double {
+        return (goal.summary?.totalTaxBenefit
             ?: goal.summary?.stateBenefit
             ?: goal.details?.totalTaxDeductions
-            ?: 0.0
-        val cofin = goal.summary?.totalCofinancing
+            ?: 0.0).coerceAtLeast(0.0)
+    }
+
+    private fun rawGoalCofinancing(goal: CalculatedGoalResultDto): Double {
+        return (goal.summary?.totalCofinancing
             ?: goal.pdsCofinancing?.totalCofinancingWithInvestment
             ?: goal.pdsCofinancing?.totalCofinancingNominal
-            ?: 0.0
-        return (tax + cofin).coerceAtLeast(0.0)
+            ?: 0.0).coerceAtLeast(0.0)
+    }
+
+    fun effectivePdsCofinancing(goal: CalculatedGoalResultDto): Double {
+        val instruments = allGoalInstruments(goal)
+        if (instruments.isNotEmpty() && !hasPdsInstrument(goal)) {
+            return 0.0
+        }
+        return rawGoalCofinancing(goal)
+    }
+
+    fun effectiveTaxDeduction(goal: CalculatedGoalResultDto): Double {
+        if (hasOnlyClassicMarketInstruments(goal)) {
+            return 0.0
+        }
+        return rawGoalTax(goal)
+    }
+
+    fun effectiveTaxAndCofinancing(goal: CalculatedGoalResultDto): Double {
+        return (effectiveTaxDeduction(goal) + effectivePdsCofinancing(goal)).coerceAtLeast(0.0)
+    }
+
+    /**
+     * Computes verified state benefits across the plan without fabricating PDS cofinancing or
+     * tax deductions for plain stock/bond/deposit portfolios.
+     */
+    fun effectivePlanStateBenefits(
+        summary: CalculationSummary?,
+        goals: List<CalculatedGoalResultDto>
+    ): PlanStateBenefits {
+        val allHaveExplicitClassicOnly = goals.isNotEmpty() && goals.all(::hasOnlyClassicMarketInstruments)
+        val allowPds = goals.isEmpty() || goals.any { g ->
+            hasPdsInstrument(g) || (allGoalInstruments(g).isEmpty() && rawGoalCofinancing(g) > 0.0)
+        }
+        val allowIis = goals.isEmpty() || goals.any { g ->
+            hasIisInstrument(g) || (allGoalInstruments(g).isEmpty() && rawGoalTax(g) > 0.0)
+        }
+        val allowNsj = goals.isEmpty() || goals.any(::hasNsjInstrument)
+
+        val taxSummary = summary?.taxBenefitsSummary
+        if (taxSummary != null) {
+            val pdsCofin = if (allowPds) (taxSummary.pdsBenefits?.totalCofinancing ?: 0.0).coerceAtLeast(0.0) else 0.0
+            val pdsDed = if (allowPds) (taxSummary.pdsBenefits?.totalDeductions ?: 0.0).coerceAtLeast(0.0) else 0.0
+            val iisDed = if (allowIis) (taxSummary.iisBenefits?.totalDeductions ?: 0.0).coerceAtLeast(0.0) else 0.0
+            val nsjDed = if (allowNsj) (taxSummary.nsjBenefits?.totalDeductions ?: 0.0).coerceAtLeast(0.0) else 0.0
+            val childDed = (taxSummary.childrenBenefits?.totalDeductions ?: 0.0).coerceAtLeast(0.0)
+
+            val y2026 = (if (allowPds) (taxSummary.pdsBenefits?.cofinancing2026 ?: 0.0) + (taxSummary.pdsBenefits?.deduction2026 ?: 0.0) else 0.0) +
+                (if (allowIis) (taxSummary.iisBenefits?.deduction2026 ?: 0.0) else 0.0) +
+                (if (allowNsj) (taxSummary.nsjBenefits?.deduction2026 ?: 0.0) else 0.0) +
+                (taxSummary.childrenBenefits?.deduction2026 ?: 0.0)
+
+            return PlanStateBenefits(
+                pdsCofinancing = pdsCofin,
+                pdsDeduction = pdsDed,
+                iisDeduction = iisDed,
+                nsjDeduction = nsjDed,
+                childrenDeduction = childDed,
+                year2026Total = y2026.coerceAtLeast(0.0)
+            )
+        }
+
+        if (allHaveExplicitClassicOnly) {
+            return PlanStateBenefits()
+        }
+
+        val goalsPdsCofin = goals.sumOf(::effectivePdsCofinancing)
+        val goalsTaxDed = goals.sumOf(::effectiveTaxDeduction)
+        val pdsDed = goals.filter { hasPdsInstrument(it) && !hasIisInstrument(it) && !hasNsjInstrument(it) }
+            .sumOf(::effectiveTaxDeduction)
+        val iisDed = goals.filter { hasIisInstrument(it) && !hasPdsInstrument(it) && !hasNsjInstrument(it) }
+            .sumOf(::effectiveTaxDeduction)
+        val nsjDed = goals.filter { hasNsjInstrument(it) }
+            .sumOf(::effectiveTaxDeduction)
+        val categorizedTax = pdsDed + iisDed + nsjDed
+        val uncategorized = (goalsTaxDed - categorizedTax).coerceAtLeast(0.0)
+
+        val goalsCombined = goalsPdsCofin + goalsTaxDed
+        if (goalsCombined > 0.0) {
+            return PlanStateBenefits(
+                pdsCofinancing = goalsPdsCofin,
+                pdsDeduction = pdsDed,
+                iisDeduction = iisDed,
+                nsjDeduction = nsjDed,
+                uncategorizedTaxDeduction = uncategorized
+            )
+        }
+
+        val summaryTotal = (summary?.totalStateBenefit ?: 0.0).coerceAtLeast(0.0)
+        return if (summaryTotal > 0.0 && (allowPds || allowIis || allowNsj)) {
+            PlanStateBenefits(uncategorizedTaxDeduction = summaryTotal)
+        } else {
+            PlanStateBenefits()
+        }
+    }
+
+    private fun containsPdsMarker(text: String): Boolean {
+        if (text.isBlank()) return false
+        return Regex("(^|[^a-zа-яё])(pds|пдс|нпф)([^a-zа-яё]|$)").containsMatchIn(text) ||
+            "долгосрочн" in text
+    }
+
+    private fun containsIisMarker(text: String): Boolean {
+        if (text.isBlank()) return false
+        return Regex("(^|[^a-zа-яё])(iis|iis3|iis_3|иис|иис-3|иис3)([^a-zа-яё]|$)").containsMatchIn(text) ||
+            "индивидуальн" in text
+    }
+
+    private fun containsNsjMarker(text: String): Boolean {
+        if (text.isBlank()) return false
+        return Regex("(^|[^a-zа-яё])(nsj|нсж|исж)([^a-zа-яё]|$)").containsMatchIn(text) ||
+            "страхован" in text
     }
 
     fun sanitizeStrategyText(raw: String?): String? {
@@ -243,6 +459,88 @@ object PortfolioAnalytics {
             },
             includeAmountsInResult = totalMonthly > 0.0
         )
+    }
+
+    /**
+     * Merges consolidated initial capital allocation and monthly cashflow allocation into a single
+     * unified Final Portfolio table across all goals (one row per instrument).
+     */
+    fun buildConsolidatedPortfolioRows(
+        summary: CalculationSummary?,
+        goals: List<CalculatedGoalResultDto>
+    ): List<ConsolidatedInstrumentRow> {
+        val initialList = buildConsolidatedInitialAllocation(summary, goals)
+        val monthlyList = buildConsolidatedMonthlyAllocation(summary, goals)
+        if (initialList.isEmpty() && monthlyList.isEmpty()) return emptyList()
+
+        val totalInit = summary?.consolidatedPortfolio?.totalInitialCapital
+            ?: goals.sumOf(::effectiveInitialCapital)
+        val totalMonthly = summary?.consolidatedPortfolio?.totalMonthlyReplenishment?.takeIf { it > 0.0 }
+            ?: goals.sumOf(::effectiveMonthlyReplenishment)
+
+        data class RowAcc(
+            val displayName: String,
+            var productType: String? = null,
+            var initialAmount: Double = 0.0,
+            var initialShare: Double = 0.0,
+            var monthlyAmount: Double = 0.0,
+            var monthlyShare: Double = 0.0,
+            var yieldSum: Double = 0.0,
+            var yieldWeight: Double = 0.0
+        )
+
+        val rows = linkedMapOf<String, RowAcc>()
+
+        initialList.forEach { inst ->
+            val name = sanitizeStrategyText(inst.name)?.takeIf { it.isNotBlank() }
+                ?: sanitizeStrategyText(inst.productType)?.takeIf { it.isNotBlank() }
+                ?: "Инструмент"
+            val key = name.lowercase()
+            val share = (inst.share ?: 0.0).coerceAtLeast(0.0)
+            val amt = inst.amount?.takeIf { it > 0.0 }
+                ?: if (totalInit > 0.0 && share > 0.0) totalInit * share / 100.0 else 0.0
+            val acc = rows.getOrPut(key) { RowAcc(displayName = name, productType = inst.productType) }
+            acc.initialAmount += amt
+            acc.initialShare += share
+            inst.yield?.takeIf { it > 0.0 }?.let { y ->
+                val w = amt.takeIf { it > 0.0 } ?: share.coerceAtLeast(1.0)
+                acc.yieldSum += y * w
+                acc.yieldWeight += w
+            }
+        }
+
+        monthlyList.forEach { inst ->
+            val name = sanitizeStrategyText(inst.name)?.takeIf { it.isNotBlank() }
+                ?: sanitizeStrategyText(inst.productType)?.takeIf { it.isNotBlank() }
+                ?: "Инструмент"
+            val key = name.lowercase()
+            val share = (inst.share ?: 0.0).coerceAtLeast(0.0)
+            val amt = inst.amount?.takeIf { it > 0.0 }
+                ?: if (totalMonthly > 0.0 && share > 0.0) totalMonthly * share / 100.0 else 0.0
+            val acc = rows.getOrPut(key) { RowAcc(displayName = name, productType = inst.productType) }
+            if (acc.productType.isNullOrBlank()) acc.productType = inst.productType
+            acc.monthlyAmount += amt
+            acc.monthlyShare += share
+            inst.yield?.takeIf { it > 0.0 }?.let { y ->
+                val w = (amt * 12.0).takeIf { it > 0.0 } ?: share.coerceAtLeast(1.0)
+                acc.yieldSum += y * w
+                acc.yieldWeight += w
+            }
+        }
+
+        return rows.values.map { acc ->
+            ConsolidatedInstrumentRow(
+                name = acc.displayName,
+                productType = acc.productType,
+                initialAmount = acc.initialAmount,
+                initialSharePercent = acc.initialShare,
+                monthlyAmount = acc.monthlyAmount,
+                monthlySharePercent = acc.monthlyShare,
+                yieldPercent = if (acc.yieldWeight > 0.0) acc.yieldSum / acc.yieldWeight else null
+            )
+        }.sortedByDescending { row ->
+            (row.monthlyAmount * 12.0) + row.initialAmount + row.monthlySharePercent + row.initialSharePercent
+        }
     }
 
     fun summarizeGoalPortfolios(goals: List<CalculatedGoalResultDto>): List<GoalPortfolioSummary> {

@@ -309,4 +309,80 @@ class ReviewWizardCalculatorTest {
             names
         )
     }
+
+    @Test
+    fun stocksAndBondsGoalsHaveZeroPhantomCofinancingAndTaxBenefit() {
+        val goals = listOf(
+            CalculatedGoalResultDto(
+                goalId = 20,
+                goalName = "Пассивный доход",
+                goalType = "PASSIVE_INCOME",
+                goalTypeId = 2,
+                termMonths = 144,
+                riskProfile = "BALANCED",
+                summary = GoalCalculationSummary(
+                    initialCapital = 150_000.0,
+                    monthlyReplenishment = 20_000.0,
+                    projectedCapitalAtEnd = 10_000_000.0,
+                    portfolioYieldAnnual = 17.0
+                ),
+                details = GoalCalculationDetails(
+                    initialInstruments = listOf(
+                        com.example.data.model.PortfolioInstrumentLine(name = "Портфель Акций", productType = "STOCKS", share = 60.0, yield = 19.0),
+                        com.example.data.model.PortfolioInstrumentLine(name = "Портфель Облигаций", productType = "BONDS", share = 40.0, yield = 15.0)
+                    ),
+                    monthlyInstruments = listOf(
+                        com.example.data.model.PortfolioInstrumentLine(name = "Портфель Акций", productType = "STOCKS", share = 60.0, yield = 19.0),
+                        com.example.data.model.PortfolioInstrumentLine(name = "Портфель Облигаций", productType = "BONDS", share = 40.0, yield = 15.0)
+                    )
+                )
+            ),
+            CalculatedGoalResultDto(
+                goalId = 21,
+                goalName = "Автомобиль",
+                goalType = "OTHER",
+                goalTypeId = 4,
+                termMonths = 24,
+                riskProfile = "CONSERVATIVE",
+                summary = GoalCalculationSummary(
+                    initialCapital = 200_000.0,
+                    monthlyReplenishment = 90_000.0,
+                    projectedCapitalAtEnd = 3_000_000.0,
+                    portfolioYieldAnnual = 15.0
+                ),
+                details = GoalCalculationDetails(
+                    monthlyInstruments = listOf(
+                        com.example.data.model.PortfolioInstrumentLine(name = "Портфель Облигаций", productType = "BONDS", share = 100.0, yield = 15.0)
+                    )
+                )
+            )
+        )
+        val calc = CalculationResponse(
+            summary = CalculationSummary(goalsCount = 2, totalCapital = 13_000_000.0),
+            goals = goals
+        )
+        val dash = sampleDashboard(calc)
+        val wizard = ReviewWizardCalculator.buildInitialState(dash, calc, autoOpen = true)
+
+        val pensionDraft = wizard.draftsByStep[ReviewWizardStep.PENSION]!!
+        val mainDraft = wizard.draftsByStep[ReviewWizardStep.MAIN_GOAL]!!
+
+        assertEquals(0.0, pensionDraft.computedPdsCofinancing, 0.01)
+        assertEquals(0.0, pensionDraft.computedPdsCofinancingAnnual, 0.01)
+        assertEquals(0.0, pensionDraft.computedTaxBenefit, 0.01)
+        assertEquals(0.0, pensionDraft.computedIisAnnualDeduction, 0.01)
+
+        assertEquals(0.0, mainDraft.computedPdsCofinancing, 0.01)
+        assertEquals(0.0, mainDraft.computedTaxBenefit, 0.01)
+
+        // Even when modified, plain stocks/bonds must NOT invent PDS cofinancing or IIS deductions
+        val tunedPension = pensionDraft.copy(monthlyReplenishment = 30_000.0, modified = true)
+        assertEquals(0.0, tunedPension.computedPdsCofinancing, 0.01)
+        assertEquals(0.0, tunedPension.computedTaxBenefit, 0.01)
+
+        // Partner offers should not push PDS or IIS when portfolio is plain stocks & bonds
+        val offers = ReviewWizardCalculator.buildPartnerOffers(dash, wizard.draftsByStep)
+        assertFalse(offers.any { it.id == ReviewWizardCalculator.PRODUCT_NPF_PDS })
+        assertFalse(offers.any { it.id == ReviewWizardCalculator.PRODUCT_FINAM_IIS })
+    }
 }

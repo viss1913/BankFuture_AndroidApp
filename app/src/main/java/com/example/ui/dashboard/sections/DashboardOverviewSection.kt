@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.HorizontalDivider
@@ -26,16 +29,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.model.CalculatedGoalResultDto
+import androidx.compose.ui.unit.sp
 import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
 import com.example.data.model.PortfolioInstrumentLine
-import com.example.data.model.TaxBenefitsSummary
-import com.example.ui.dashboard.GoalPortfolioSummary
+import com.example.ui.dashboard.ConsolidatedInstrumentRow
+import com.example.ui.dashboard.PlanStateBenefits
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.components.AllocationDonutChart
 import com.example.ui.dashboard.components.AllocationSlice
@@ -50,9 +54,12 @@ import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.ParchmentGoldContainer
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
+import com.example.ui.theme.TerracottaError
 import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun DashboardOverviewSection(
@@ -64,6 +71,10 @@ fun DashboardOverviewSection(
     val goals = calculation?.goals.orEmpty()
     val consolidated = summary?.consolidatedPortfolio
 
+    val consolidatedRows = remember(summary, goals) {
+        PortfolioAnalytics.buildConsolidatedPortfolioRows(summary, goals)
+    }
+
     val assetsAllocationSlices = remember(consolidated, goals) {
         PortfolioAnalytics.buildConsolidatedInitialAllocation(summary, goals)
             .toAllocationSlices(colorOffset = 0, fallbackLabel = "Инструмент")
@@ -74,37 +85,50 @@ fun DashboardOverviewSection(
             .toAllocationSlices(colorOffset = 1, fallbackLabel = "Взнос")
     }
 
-    val goalPortfolios = remember(goals) {
-        PortfolioAnalytics.summarizeGoalPortfolios(goals)
-    }
-
     val totalInit = consolidated?.totalInitialCapital
         ?: goals.sumOf(PortfolioAnalytics::effectiveInitialCapital)
     val totalMonthly = consolidated?.totalMonthlyReplenishment?.takeIf { it > 0.0 }
         ?: goals.sumOf(PortfolioAnalytics::effectiveMonthlyReplenishment)
 
+    val weightedYield = remember(goals) {
+        val pairs = goals.mapNotNull { g ->
+            val y = PortfolioAnalytics.effectiveGoalYieldPercent(g)?.takeIf { it > 0.0 } ?: return@mapNotNull null
+            val w = PortfolioAnalytics.effectiveTargetOrProjectedCapital(g).coerceAtLeast(1.0)
+            w to y
+        }
+        val totalW = pairs.sumOf { it.first }
+        if (totalW > 0.0) pairs.sumOf { it.first * it.second } / totalW else null
+    }
+
+    val stateBenefits = remember(summary, goals) {
+        PortfolioAnalytics.effectivePlanStateBenefits(summary, goals)
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (goalPortfolios.isNotEmpty() && goalPortfolios.any {
-                it.initialInstruments.isNotEmpty() || it.monthlyInstruments.isNotEmpty() || it.expectedYieldPercent != null
-            }
-        ) {
-            PortfolioStrategyMatrixCard(portfolios = goalPortfolios)
+        // Consolidated Final Portfolio card ONLY (no per-goal portfolios!)
+        if (consolidatedRows.isNotEmpty()) {
+            ConsolidatedFinalPortfolioCard(
+                rows = consolidatedRows,
+                totalInitial = totalInit,
+                totalMonthly = totalMonthly,
+                weightedYieldPercent = weightedYield
+            )
         }
 
         if (assetsAllocationSlices.isNotEmpty()) {
             AllocationDonutChart(
                 title = if (totalInit > 0.0) {
-                    "Распределение стартового капитала"
+                    "Итоговый портфель • Стартовый капитал"
                 } else {
-                    "Целевая структура портфеля"
+                    "Целевая структура итогового портфеля"
                 },
                 subtitle = if (totalInit > 0.0) {
-                    "Консолидированная аллокация по классам и инструментам"
+                    "Единое распределение стартовой суммы по всем целям"
                 } else {
-                    "Целевое соотношение инструментов по вашему плану"
+                    "Единое соотношение инструментов по плану"
                 },
                 centerTopLabel = if (totalInit > 0.0) "Старт" else "Микс",
                 centerValue = if (totalInit > 0.0) {
@@ -118,8 +142,8 @@ fun DashboardOverviewSection(
 
         if (cashFlowSlices.isNotEmpty()) {
             AllocationDonutChart(
-                title = "Структура ежемесячных пополнений",
-                subtitle = "Куда направляются регулярные взносы",
+                title = "Итоговый портфель • Пополнения в месяц",
+                subtitle = "Куда направляются ежемесячные взносы по всем целям",
                 centerTopLabel = "В мес.",
                 centerValue = OnboardingFormatters.formatRub(totalMonthly),
                 slices = cashFlowSlices
@@ -130,15 +154,9 @@ fun DashboardOverviewSection(
             CapitalTrajectoryChart(goals = goals)
         }
 
-        val goalsBenefitSum = remember(goals) { goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing) }
-        val taxSummary = summary?.taxBenefitsSummary
-        if (taxSummary != null) {
-            TaxBenefitsBreakdownCard(taxBenefits = taxSummary)
-        } else if (goalsBenefitSum > 0.0 || (summary?.totalStateBenefit ?: 0.0) > 0.0) {
-            CompactStateSupportCard(
-                totalSupport = summary?.totalStateBenefit ?: goalsBenefitSum,
-                goals = goals
-            )
+        // Only show verified state benefits card if real benefits > 0 (never phantom PDS on stocks/bonds!)
+        if (stateBenefits.total > 0.0) {
+            VerifiedStateBenefitsCard(benefits = stateBenefits)
         }
 
         dashboard.riskProfileResult?.let { riskRes ->
@@ -267,10 +285,391 @@ fun DashboardOverviewSection(
     }
 }
 
+/**
+ * Compact Budget Reality Check for the main dashboard:
+ * compares household income & fixed expenses against total monthly PFP contributions.
+ */
 @Composable
-private fun PortfolioStrategyMatrixCard(
-    portfolios: List<GoalPortfolioSummary>
+fun DashboardBudgetHealthCard(
+    dashboard: ClientDashboardData,
+    totalPlanMonthly: Double,
+    modifier: Modifier = Modifier
 ) {
+    val income = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
+        .coerceAtLeast(0.0)
+    if (income <= 0.0 || totalPlanMonthly <= 0.0) return
+
+    val fixedExpenses = (dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
+        dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0))
+        .coerceAtLeast(0.0)
+    val freeBeforePlan = income - fixedExpenses
+    val balanceAfterPlan = freeBeforePlan - totalPlanMonthly
+    val isDeficit = balanceAfterPlan < -1.0
+    val isTight = !isDeficit && freeBeforePlan > 0.0 && (totalPlanMonthly / freeBeforePlan) >= 0.80
+
+    val badgeBg = when {
+        isDeficit -> TerracottaError.copy(alpha = 0.14f)
+        isTight -> ParchmentGoldContainer
+        else -> MintSageContainer
+    }
+    val badgeFg = when {
+        isDeficit -> TerracottaError
+        isTight -> BrassSecondary
+        else -> EmeraldPrimary
+    }
+    val badgeText = when {
+        isDeficit -> "Дефицит ${OnboardingFormatters.formatRub(abs(balanceAfterPlan))}/мес"
+        isTight -> "Плотный бюджет"
+        else -> "Комфортно"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, if (isDeficit) TerracottaError.copy(alpha = 0.35f) else SubtleHairlineOutline),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("dashboard_budget_health_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AccountBalanceWallet,
+                        contentDescription = null,
+                        tint = if (isDeficit) TerracottaError else EmeraldPrimary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = "Нагрузка на бюджет",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = CharcoalOnBackground
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = badgeBg
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = badgeFg,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BudgetMiniPill(
+                    label = "Свободно",
+                    value = OnboardingFormatters.formatRub(freeBeforePlan.coerceAtLeast(0.0)),
+                    modifier = Modifier.weight(1f)
+                )
+                BudgetMiniPill(
+                    label = "На цели",
+                    value = OnboardingFormatters.formatRub(totalPlanMonthly),
+                    valueColor = EmeraldPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                BudgetMiniPill(
+                    label = if (isDeficit) "Не хватает" else "Остаётся",
+                    value = OnboardingFormatters.formatRub(abs(balanceAfterPlan)),
+                    valueColor = if (isDeficit) TerracottaError else EmeraldPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (isDeficit) {
+                Text(
+                    text = "Пополнения по всем целям сейчас выше свободного остатка — стоит увеличить срок самой крупной цели или пересчитать приоритеты.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF7D2D1E)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetMiniPill(
+    label: String,
+    value: String,
+    valueColor: Color = CharcoalOnBackground,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = WarmStoneSurfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(0.8.dp, SubtleHairlineOutline),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedSageOnSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = valueColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Unified Consolidated Final Portfolio card (replaces per-goal portfolios).
+ * Displays all instruments aggregated across the entire plan with start capital, monthly flow, and yield.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConsolidatedFinalPortfolioCard(
+    rows: List<ConsolidatedInstrumentRow>,
+    totalInitial: Double,
+    totalMonthly: Double,
+    weightedYieldPercent: Double?
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_consolidated_portfolio_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PieChart,
+                        contentDescription = null,
+                        tint = EmeraldPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Итоговый портфель",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = CharcoalOnBackground
+                        )
+                        Text(
+                            text = "Консолидированный состав по всем целям плана",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedSageOnSurfaceVariant
+                        )
+                    }
+                }
+                weightedYieldPercent?.takeIf { it > 0.0 }?.let { y ->
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = ParchmentGoldContainer,
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        Text(
+                            text = "~${OnboardingFormatters.formatPercent(y)} год.",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = BrassSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // Summary strip: Start + Monthly totals
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BudgetMiniPill(
+                    label = "Стартовый капитал",
+                    value = OnboardingFormatters.formatRub(totalInitial),
+                    modifier = Modifier.weight(1f)
+                )
+                BudgetMiniPill(
+                    label = "Пополнение / мес",
+                    value = if (totalMonthly > 0.0) "${OnboardingFormatters.formatRub(totalMonthly)}/мес" else "0 ₽/мес",
+                    valueColor = EmeraldPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Stacked horizontal allocation bar
+            val barWeights = rows.map { r ->
+                val raw = when {
+                    totalMonthly > 0.0 && r.monthlySharePercent > 0.0 -> r.monthlySharePercent
+                    r.initialSharePercent > 0.0 -> r.initialSharePercent
+                    else -> 1.0
+                }
+                raw.coerceAtLeast(1.0)
+            }
+            val barSum = barWeights.sum().coerceAtLeast(1.0)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                rows.forEachIndexed { idx, _ ->
+                    Box(
+                        modifier = Modifier
+                            .weight((barWeights[idx] / barSum).toFloat().coerceAtLeast(0.05f))
+                            .height(8.dp)
+                            .background(DashboardChartPalette[idx % DashboardChartPalette.size])
+                    )
+                }
+            }
+
+            // Consolidated per-instrument rows
+            rows.forEachIndexed { idx, row ->
+                if (idx > 0) {
+                    HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.75f))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(DashboardChartPalette[idx % DashboardChartPalette.size])
+                            )
+                            Text(
+                                text = row.name,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = CharcoalOnBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        row.yieldPercent?.takeIf { it > 0.0 }?.let { y ->
+                            Text(
+                                text = "${OnboardingFormatters.formatPercent(y)} год.",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = BrassSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (row.initialAmount > 0.0 || row.initialSharePercent > 0.0) {
+                            val initText = buildString {
+                                append("Старт: ")
+                                if (row.initialAmount > 0.0) {
+                                    append(OnboardingFormatters.formatRub(row.initialAmount))
+                                    if (row.initialSharePercent > 0.0) {
+                                        append(" (${row.initialSharePercent.roundToInt()}%)")
+                                    }
+                                } else {
+                                    append("${row.initialSharePercent.roundToInt()}%")
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = WarmStoneSurfaceVariant.copy(alpha = 0.7f)
+                            ) {
+                                Text(
+                                    text = initText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CharcoalOnBackground,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        if (row.monthlyAmount > 0.0 || row.monthlySharePercent > 0.0) {
+                            val monthlyText = buildString {
+                                append("В месяц: ")
+                                if (row.monthlyAmount > 0.0) {
+                                    append("${OnboardingFormatters.formatRub(row.monthlyAmount)}/мес")
+                                    if (row.monthlySharePercent > 0.0) {
+                                        append(" (${row.monthlySharePercent.roundToInt()}%)")
+                                    }
+                                } else {
+                                    append("${row.monthlySharePercent.roundToInt()}%")
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MintSageContainer.copy(alpha = 0.72f)
+                            ) {
+                                Text(
+                                    text = monthlyText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = EmeraldPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerifiedStateBenefitsCard(benefits: PlanStateBenefits) {
+    if (benefits.total <= 0.0) return
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = PureCardSurface,
@@ -278,211 +677,7 @@ private fun PortfolioStrategyMatrixCard(
         border = BorderStroke(1.dp, SubtleHairlineOutline),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("dashboard_portfolio_summary_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.PieChart,
-                    contentDescription = null,
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Column {
-                    Text(
-                        text = "Портфели по целям",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CharcoalOnBackground
-                    )
-                    Text(
-                        text = "Стратегия, доходность и состав инструментов каждой цели",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
-                    )
-                }
-            }
-
-            portfolios.forEachIndexed { idx, item ->
-                if (idx > 0) {
-                    HorizontalDivider(color = SubtleHairlineOutline)
-                }
-                val hasInit = item.initialInstruments.isNotEmpty()
-                val hasMonthly = item.monthlyInstruments.isNotEmpty()
-                val sameComposition = hasInit && hasMonthly &&
-                    item.initialInstruments.map { (it.name ?: it.productType) to it.share?.toInt() } ==
-                    item.monthlyInstruments.map { (it.name ?: it.productType) to it.share?.toInt() }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.goalName,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = CharcoalOnBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = item.portfolioName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSageOnSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        item.expectedYieldPercent?.takeIf { it > 0.0 }?.let { y ->
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = ParchmentGoldContainer,
-                                modifier = Modifier.padding(start = 8.dp)
-                            ) {
-                                Text(
-                                    text = "${OnboardingFormatters.formatPercent(y)} год.",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = BrassSecondary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (hasInit || hasMonthly) {
-                        if (sameComposition) {
-                            PortfolioInstrumentBlock(
-                                sectionLabel = null,
-                                instruments = item.monthlyInstruments
-                            )
-                        } else {
-                            if (hasInit) {
-                                PortfolioInstrumentBlock(
-                                    sectionLabel = "Стартовый капитал",
-                                    instruments = item.initialInstruments
-                                )
-                            }
-                            if (hasMonthly) {
-                                PortfolioInstrumentBlock(
-                                    sectionLabel = "Ежемесячное пополнение",
-                                    instruments = item.monthlyInstruments
-                                )
-                            }
-                        }
-                    } else if (item.monthlyReplenishment > 0.0 || item.initialCapital > 0.0) {
-                        val flowText = buildList {
-                            if (item.initialCapital > 0.0) add("Старт: ${OnboardingFormatters.formatRub(item.initialCapital)}")
-                            if (item.monthlyReplenishment > 0.0) add("Взнос: ${OnboardingFormatters.formatRub(item.monthlyReplenishment)}/мес")
-                        }.joinToString(" • ")
-                        Text(
-                            text = flowText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSageOnSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PortfolioInstrumentBlock(
-    sectionLabel: String?,
-    instruments: List<PortfolioInstrumentLine>
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (!sectionLabel.isNullOrBlank()) {
-            Text(
-                text = sectionLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MutedSageOnSurfaceVariant
-            )
-        }
-        val totalShare = instruments.sumOf { (it.share ?: 0.0).coerceAtLeast(0.0) }
-            .takeIf { it > 0.0 } ?: instruments.size.toDouble()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(999.dp)),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            instruments.forEachIndexed { i, inst ->
-                val weight = ((inst.share ?: 1.0).coerceAtLeast(0.5) / totalShare).toFloat()
-                    .coerceAtLeast(0.05f)
-                Box(
-                    modifier = Modifier
-                        .weight(weight)
-                        .height(6.dp)
-                        .background(DashboardChartPalette[i % DashboardChartPalette.size])
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            instruments.forEachIndexed { i, inst ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(DashboardChartPalette[i % DashboardChartPalette.size])
-                        )
-                        Text(
-                            text = inst.name ?: inst.productType ?: "Инструмент",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CharcoalOnBackground,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    val rightParts = buildList {
-                        inst.share?.let { add(OnboardingFormatters.formatPercent(it)) }
-                        inst.yield?.takeIf { it > 0.0 }?.let { add("${OnboardingFormatters.formatPercent(it)} год.") }
-                        inst.amount?.takeIf { it > 0.0 }?.let { add(OnboardingFormatters.formatRub(it)) }
-                    }.joinToString(" • ")
-                    Text(
-                        text = rightParts,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactStateSupportCard(
-    totalSupport: Double,
-    goals: List<CalculatedGoalResultDto>
-) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
-        modifier = Modifier.fillMaxWidth()
+            .testTag("dashboard_verified_benefits_card")
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -495,7 +690,8 @@ private fun CompactStateSupportCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.AccountBalance,
@@ -504,7 +700,7 @@ private fun CompactStateSupportCard(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Господдержка и вычеты",
+                        text = benefits.summaryBadgeTitle(),
                         style = MaterialTheme.typography.titleMedium,
                         color = CharcoalOnBackground
                     )
@@ -514,168 +710,51 @@ private fun CompactStateSupportCard(
                     color = ParchmentGoldContainer
                 ) {
                     Text(
-                        text = "+${OnboardingFormatters.formatRub(totalSupport)}",
+                        text = "+${OnboardingFormatters.formatRub(benefits.total)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = BrassSecondary,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
-            goals.forEach { goal ->
-                val goalSupport = PortfolioAnalytics.effectiveTaxAndCofinancing(goal)
-                if (goalSupport > 0.0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = goal.goalName ?: "Цель",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSageOnSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "+${OnboardingFormatters.formatRub(goalSupport)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = EmeraldPrimary
-                        )
-                    }
-                }
+
+            if (benefits.pdsCofinancing > 0.0) {
+                BenefitLineItem("ПДС: софинансирование от государства", benefits.pdsCofinancing)
             }
-        }
-    }
-}
-
-@Composable
-private fun TaxBenefitsBreakdownCard(taxBenefits: TaxBenefitsSummary) {
-    val pds = taxBenefits.pdsBenefits
-    val iis = taxBenefits.iisBenefits
-    val child = taxBenefits.childrenBenefits
-    val nsj = taxBenefits.nsjBenefits
-    val totals = taxBenefits.totals
-
-    val hasAnyValue = listOfNotNull(
-        pds?.totalDeductions,
-        pds?.totalCofinancing,
-        iis?.totalDeductions,
-        child?.totalDeductions,
-        nsj?.totalDeductions,
-        totals?.totalStateBenefits
-    ).any { it > 0.0 }
-    if (!hasAnyValue) return
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountBalance,
-                        contentDescription = null,
-                        tint = BrassSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "Господдержка и вычеты",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CharcoalOnBackground
-                    )
-                }
-                totals?.totalStateBenefits?.takeIf { it > 0.0 }?.let { total ->
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = ParchmentGoldContainer
-                    ) {
-                        Text(
-                            text = "+${OnboardingFormatters.formatRub(total)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = BrassSecondary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
+            if (benefits.pdsDeduction > 0.0) {
+                BenefitLineItem("ПДС: налоговый вычет", benefits.pdsDeduction)
+            }
+            if (benefits.iisDeduction > 0.0) {
+                BenefitLineItem("ИИС: налоговый вычет", benefits.iisDeduction)
+            }
+            if (benefits.nsjDeduction > 0.0) {
+                BenefitLineItem("НСЖ: социальный вычет", benefits.nsjDeduction)
+            }
+            if (benefits.childrenDeduction > 0.0) {
+                BenefitLineItem("Стандартный вычет на детей", benefits.childrenDeduction)
+            }
+            if (benefits.uncategorizedTaxDeduction > 0.0) {
+                BenefitLineItem("Налоговые вычеты по плану", benefits.uncategorizedTaxDeduction)
             }
 
-            if (pds != null && ((pds.totalCofinancing ?: 0.0) > 0.0 || (pds.totalDeductions ?: 0.0) > 0.0)) {
-                BenefitLineItem(
-                    label = "ПДС: софинансирование от государства",
-                    value2026 = pds.cofinancing2026,
-                    total = pds.totalCofinancing
-                )
-                BenefitLineItem(
-                    label = "ПДС: налоговый вычет",
-                    value2026 = pds.deduction2026,
-                    total = pds.totalDeductions
-                )
-            }
-            if (iis != null && (iis.totalDeductions ?: 0.0) > 0.0) {
-                BenefitLineItem(
-                    label = "ИИС: налоговый вычет",
-                    value2026 = iis.deduction2026,
-                    total = iis.totalDeductions
-                )
-            }
-            if (nsj != null && (nsj.totalDeductions ?: 0.0) > 0.0) {
-                BenefitLineItem(
-                    label = "НСЖ: социальный вычет",
-                    value2026 = nsj.deduction2026,
-                    total = nsj.totalDeductions
-                )
-            }
-            if (child != null && (child.totalDeductions ?: 0.0) > 0.0) {
-                BenefitLineItem(
-                    label = "Стандартный вычет на детей",
-                    value2026 = child.deduction2026,
-                    total = child.totalDeductions
-                )
-            }
-
-            totals?.let { t ->
+            if (benefits.year2026Total > 0.0) {
                 HorizontalDivider(color = SubtleHairlineOutline)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text(
-                            text = "В 2026 году",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSageOnSurfaceVariant
-                        )
-                        val sum2026 = (t.deduction2026 ?: 0.0) + (t.cofinancing2026 ?: 0.0)
-                        Text(
-                            text = OnboardingFormatters.formatRub(sum2026),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = EmeraldPrimary
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "За весь горизонт плана",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSageOnSurfaceVariant
-                        )
-                        Text(
-                            text = OnboardingFormatters.formatRub(t.totalStateBenefits),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = CharcoalOnBackground
-                        )
-                    }
+                    Text(
+                        text = "Оценка возврата в ближайший год",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSageOnSurfaceVariant
+                    )
+                    Text(
+                        text = "+${OnboardingFormatters.formatRub(benefits.year2026Total)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = EmeraldPrimary
+                    )
                 }
             }
         }
@@ -685,33 +764,28 @@ private fun TaxBenefitsBreakdownCard(taxBenefits: TaxBenefitsSummary) {
 @Composable
 private fun BenefitLineItem(
     label: String,
-    value2026: Double?,
-    total: Double?
+    total: Double
 ) {
-    if ((total ?: 0.0) <= 0.0 && (value2026 ?: 0.0) <= 0.0) return
+    if (total <= 0.0) return
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = CharcoalOnBackground
-            )
-            value2026?.takeIf { it > 0.0 }?.let {
-                Text(
-                    text = "в т.ч. 2026: +${OnboardingFormatters.formatRub(it)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedSageOnSurfaceVariant
-                )
-            }
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = CharcoalOnBackground,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        )
         Text(
             text = "+${OnboardingFormatters.formatRub(total)}",
             style = MaterialTheme.typography.titleSmall,
-            color = EmeraldPrimary
+            color = EmeraldPrimary,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

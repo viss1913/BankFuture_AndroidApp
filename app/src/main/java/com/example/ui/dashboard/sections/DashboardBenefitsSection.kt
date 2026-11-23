@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,11 +52,10 @@ fun DashboardBenefitsSection(
 ) {
     val summary = calculation?.summary
     val goals = calculation?.goals.orEmpty()
-    val taxSummary = summary?.taxBenefitsSummary
-    val goalsBenefitSum = goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
-    val totalBenefit = summary?.totalStateBenefit
-        ?: taxSummary?.totals?.totalStateBenefits
-        ?: goalsBenefitSum
+    val stateBenefits = remember(summary, goals) {
+        PortfolioAnalytics.effectivePlanStateBenefits(summary, goals)
+    }
+    val totalBenefit = stateBenefits.total
 
     Column(
         modifier = modifier
@@ -75,7 +75,11 @@ fun DashboardBenefitsSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "НАЛОГОВЫЕ ВЫЧЕТЫ И ГОСПОДДЕРЖКА",
+                    text = if (totalBenefit > 0.0) {
+                        stateBenefits.summaryBadgeTitle().uppercase()
+                    } else {
+                        "НАЛОГОВЫЕ ВЫЧЕТЫ И ЛЬГОТЫ"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(
                         letterSpacing = 0.8.sp,
                         fontWeight = FontWeight.SemiBold
@@ -86,19 +90,21 @@ fun DashboardBenefitsSection(
                     text = if (totalBenefit > 0.0) {
                         "+${OnboardingFormatters.formatRub(totalBenefit)}"
                     } else {
-                        "Доступны налоговые льготы"
+                        "Не применяются в текущем портфеле"
                     },
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 27.sp
+                        fontSize = if (totalBenefit > 0.0) 27.sp else 21.sp
                     ),
                     color = IvoryOnPrimary
                 )
                 Text(
                     text = if (totalBenefit > 0.0) {
-                        "Суммарный эффект от софинансирования ПДС, вычетов по ИИС-3, НСЖ и семейных льгот на горизонте плана."
+                        val parts = stateBenefits.shortComponentsLabel()
+                            .takeIf { it.isNotBlank() } ?: "налоговые вычеты"
+                        "Расчётный эффект на горизонте плана: $parts."
                     } else {
-                        "Подключите ПДС, ИИС-3 или НСЖ на вкладке «Продукты», чтобы ежегодно возвращать НДФЛ и получать софинансирование государства."
+                        "В текущем итоговом портфеле используются классические рыночные инструменты (акции, облигации, депозиты), по которым софинансирование ПДС и налоговые вычеты не начисляются."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFC8D7D0)
@@ -106,7 +112,7 @@ fun DashboardBenefitsSection(
             }
         }
 
-        // Breakdown card
+        // Breakdown card — only shows real verified items
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = PureCardSurface,
@@ -134,50 +140,54 @@ fun DashboardBenefitsSection(
                     )
                 }
 
-                if (taxSummary != null) {
-                    var anyLine = false
-                    taxSummary.pdsBenefits?.totalCofinancing?.takeIf { it > 0.0 }?.let {
-                        anyLine = true
-                        BenefitLineRow("Софинансирование ПДС (государство)", "+${OnboardingFormatters.formatRub(it)}")
+                if (totalBenefit > 0.0) {
+                    if (stateBenefits.pdsCofinancing > 0.0) {
+                        BenefitLineRow(
+                            "Софинансирование ПДС (государство)",
+                            "+${OnboardingFormatters.formatRub(stateBenefits.pdsCofinancing)}"
+                        )
                     }
-                    taxSummary.pdsBenefits?.totalDeductions?.takeIf { it > 0.0 }?.let {
-                        anyLine = true
-                        BenefitLineRow("Налоговый вычет по взносам ПДС", "+${OnboardingFormatters.formatRub(it)}")
+                    if (stateBenefits.pdsDeduction > 0.0) {
+                        BenefitLineRow(
+                            "Налоговый вычет по взносам ПДС",
+                            "+${OnboardingFormatters.formatRub(stateBenefits.pdsDeduction)}"
+                        )
                     }
-                    taxSummary.iisBenefits?.totalDeductions?.takeIf { it > 0.0 }?.let {
-                        anyLine = true
-                        BenefitLineRow("Налоговый вычет по ИИС-3", "+${OnboardingFormatters.formatRub(it)}")
+                    if (stateBenefits.iisDeduction > 0.0) {
+                        BenefitLineRow(
+                            "Налоговый вычет по ИИС",
+                            "+${OnboardingFormatters.formatRub(stateBenefits.iisDeduction)}"
+                        )
                     }
-                    taxSummary.nsjBenefits?.totalDeductions?.takeIf { it > 0.0 }?.let {
-                        anyLine = true
-                        BenefitLineRow("Социальный вычет по НСЖ", "+${OnboardingFormatters.formatRub(it)}")
+                    if (stateBenefits.nsjDeduction > 0.0) {
+                        BenefitLineRow(
+                            "Социальный вычет по НСЖ",
+                            "+${OnboardingFormatters.formatRub(stateBenefits.nsjDeduction)}"
+                        )
                     }
-                    taxSummary.childrenBenefits?.totalDeductions?.takeIf { it > 0.0 }?.let {
-                        anyLine = true
-                        BenefitLineRow("Стандартный вычет на детей", "+${OnboardingFormatters.formatRub(it)}")
+                    if (stateBenefits.childrenDeduction > 0.0) {
+                        BenefitLineRow(
+                            "Стандартный вычет на детей",
+                            "+${OnboardingFormatters.formatRub(stateBenefits.childrenDeduction)}"
+                        )
                     }
-                    if (!anyLine) {
-                        BenefitLineRow("Итоговая господдержка", "+${OnboardingFormatters.formatRub(totalBenefit)}")
+                    if (stateBenefits.uncategorizedTaxDeduction > 0.0) {
+                        BenefitLineRow(
+                            "Налоговые вычеты по плану",
+                            "+${OnboardingFormatters.formatRub(stateBenefits.uncategorizedTaxDeduction)}"
+                        )
                     }
                 } else {
-                    val benefitGoals = goals.filter { PortfolioAnalytics.effectiveTaxAndCofinancing(it) > 0.0 }
-                    if (benefitGoals.isNotEmpty()) {
-                        benefitGoals.forEach { g ->
-                            BenefitLineRow(
-                                label = g.goalName ?: "Цель",
-                                value = "+${OnboardingFormatters.formatRub(PortfolioAnalytics.effectiveTaxAndCofinancing(g))}"
-                            )
-                        }
-                    } else {
-                        BenefitLineRow("ПДС (госсофинансирование)", "до 36 000 ₽/год")
-                        BenefitLineRow("ИИС-3 (налоговый вычет)", "до 52 000 ₽/год")
-                        BenefitLineRow("НСЖ (социальный вычет)", "до 19 500 ₽/год")
-                    }
+                    Text(
+                        text = "По обычным брокерским счетам с акциями и облигациями, а также по банковским вкладам софинансирование и налоговые вычеты на взносы не предусмотрены. Вычеты появляются только при использовании ИИС, ПДС или долгосрочного НСЖ.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSageOnSurfaceVariant
+                    )
                 }
 
                 HorizontalDivider(color = SubtleHairlineOutline)
                 Text(
-                    text = "Льготы рассчитываются по действующему Налоговому кодексу РФ с учётом ставки НДФЛ и годовых лимитов.",
+                    text = "Расчёт выполняется строго по инструментам, фактически включённым в ваш финансовый план, без искусственных надбавок.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSageOnSurfaceVariant
                 )

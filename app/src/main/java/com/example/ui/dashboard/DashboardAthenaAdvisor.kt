@@ -30,9 +30,8 @@ object DashboardAthenaAdvisor {
             ?: goals.sumOf(PortfolioAnalytics::effectiveTargetOrProjectedCapital)
         val totalMonthly = summary?.consolidatedPortfolio?.totalMonthlyReplenishment
             ?: goals.sumOf(PortfolioAnalytics::effectiveMonthlyReplenishment)
-        val totalBenefit = summary?.totalStateBenefit
-            ?: summary?.taxBenefitsSummary?.totals?.totalStateBenefits
-            ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
+        val stateBenefits = PortfolioAnalytics.effectivePlanStateBenefits(summary, goals)
+        val totalBenefit = stateBenefits.total
 
         val firstName = extractFirstName(dashboard.displayName)
         val greeting = if (firstName != null) "$firstName, " else ""
@@ -92,9 +91,11 @@ object DashboardAthenaAdvisor {
                     append("В контур Family Office включены ${shieldParts.joinToString(", ")}. ")
                 }
                 if (totalBenefit > 0.0) {
-                    append("Дополнительно план задействует налоговые вычеты и господдержку на ${OnboardingFormatters.formatRub(totalBenefit)}.")
+                    val benefitDetails = stateBenefits.shortComponentsLabel()
+                        .takeIf { it.isNotBlank() } ?: "налоговые вычеты"
+                    append("Дополнительно план задействует $benefitDetails на ${OnboardingFormatters.formatRub(totalBenefit)}.")
                 } else {
-                    append("Ниже — карточки каждой цели и структура подобранных портфелей.")
+                    append("Ниже — карточки ваших целей с ключевыми суммами и итоговый портфель.")
                 }
             }
         }.trim()
@@ -148,11 +149,14 @@ object DashboardAthenaAdvisor {
             }
 
             if (totalBenefit > 0.0) {
+                val components = stateBenefits.shortComponentsLabel()
+                    .replaceFirstChar { it.uppercase() }
+                    .ifBlank { "Налоговые вычеты по инструментам плана" }
                 add(
                     AthenaPlanInsight(
                         badge = "Господдержка",
                         title = "+${OnboardingFormatters.formatRub(totalBenefit)}",
-                        detail = "Налоговые вычеты (ИИС, ПДС, НСЖ, дети) и софинансирование"
+                        detail = components
                     )
                 )
             } else if (hasReserve || hasLife || hasLegacy) {

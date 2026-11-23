@@ -127,7 +127,7 @@ fun DashboardProductsSection(
                     }
                 }
                 Text(
-                    text = "Переход от расчётных инструментов ПФП к реальным продуктам партнёров: Финам, СберСтрахование жизни, НПФ (ПДС) и подбор вкладов.",
+                    text = "Реальные продукты партнёров, подобранные строго под инструменты вашего итогового портфеля.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSageOnSurfaceVariant
                 )

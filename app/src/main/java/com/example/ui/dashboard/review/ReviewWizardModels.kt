@@ -61,6 +61,10 @@ data class GoalTuningDraft(
     val baseInsuranceLimit: Double,
     val baseTaxBenefit: Double,
     val baseCofinancing: Double,
+    val hasExplicitInstruments: Boolean = false,
+    val hasPdsInstrument: Boolean = false,
+    val hasIisInstrument: Boolean = false,
+    val hasNsjInstrument: Boolean = false,
     val reserveChoice: ReserveInstrumentChoice = ReserveInstrumentChoice.DEPOSIT,
     val modified: Boolean = false
 ) {
@@ -409,14 +413,12 @@ object ReviewWizardCalculator {
         val insuranceLimit = goal.summary?.targetCoverage
             ?: goal.nsjCalculation?.totalLimit
             ?: (monthly * termMonths * 1.15).coerceAtLeast(500_000.0)
-        val taxBenefit = goal.summary?.totalTaxBenefit
-            ?: goal.summary?.stateBenefit
-            ?: goal.details?.totalTaxDeductions
-            ?: 0.0
-        val cofin = goal.summary?.totalCofinancing
-            ?: goal.pdsCofinancing?.totalCofinancingWithInvestment
-            ?: goal.pdsCofinancing?.totalCofinancingNominal
-            ?: 0.0
+        val taxBenefit = PortfolioAnalytics.effectiveTaxDeduction(goal)
+        val cofin = PortfolioAnalytics.effectivePdsCofinancing(goal)
+        val hasExplicitInstruments = PortfolioAnalytics.allGoalInstruments(goal).isNotEmpty()
+        val hasPds = PortfolioAnalytics.hasPdsInstrument(goal)
+        val hasIis = PortfolioAnalytics.hasIisInstrument(goal)
+        val hasNsj = PortfolioAnalytics.hasNsjInstrument(goal)
 
         val effectiveInit = if (step == ReviewWizardStep.RESERVE && initCap <= 0.0) {
             targetInitial.coerceAtLeast(50_000.0)
@@ -454,6 +456,10 @@ object ReviewWizardCalculator {
             baseInsuranceLimit = insuranceLimit,
             baseTaxBenefit = taxBenefit,
             baseCofinancing = cofin,
+            hasExplicitInstruments = hasExplicitInstruments,
+            hasPdsInstrument = hasPds,
+            hasIisInstrument = hasIis,
+            hasNsjInstrument = hasNsj,
             reserveChoice = if (hasMoneyMarket) ReserveInstrumentChoice.MONEY_MARKET_FINAM else ReserveInstrumentChoice.DEPOSIT,
             modified = false
         )
@@ -466,9 +472,10 @@ object ReviewWizardCalculator {
             add(if (d.reserveChoice == ReserveInstrumentChoice.DEPOSIT) PRODUCT_RESERVE_DEPOSIT else PRODUCT_RESERVE_FINAM_MM)
         }
         if (drafts.containsKey(ReviewWizardStep.LIFE)) add(PRODUCT_SBER_LIFE_NSJ)
-        if (drafts.containsKey(ReviewWizardStep.PENSION)) {
-            add(PRODUCT_NPF_PDS)
-            add(PRODUCT_FINAM_IIS)
+        drafts[ReviewWizardStep.PENSION]?.let { p ->
+            if (supportsPds(p)) add(PRODUCT_NPF_PDS)
+            if (supportsIis(p)) add(PRODUCT_FINAM_IIS)
+            if (!supportsPds(p) && !supportsIis(p)) add(PRODUCT_FINAM_PORTFOLIO)
         }
         if (drafts.containsKey(ReviewWizardStep.MAIN_GOAL)) add(PRODUCT_FINAM_PORTFOLIO)
     }
@@ -556,40 +563,63 @@ object ReviewWizardCalculator {
             .coerceAtLeast(300_000.0)
     }
 
+    private fun supportsPds(draft: GoalTuningDraft): Boolean {
+        if (draft.hasPdsInstrument) return true
+        if (draft.hasExplicitInstruments) return false
+        return draft.baseCofinancing > 0.0
+    }
+
+    private fun supportsIis(draft: GoalTuningDraft): Boolean {
+        if (draft.hasIisInstrument) return true
+        if (draft.hasExplicitInstruments) return false
+        return draft.step == ReviewWizardStep.PENSION && draft.baseTaxBenefit > 0.0
+    }
+
+    private fun supportsNsj(draft: GoalTuningDraft): Boolean {
+        if (draft.hasNsjInstrument) return true
+        if (draft.hasExplicitInstruments) return false
+        return draft.step == ReviewWizardStep.LIFE
+    }
+
     fun computeTaxBenefit(draft: GoalTuningDraft): Double {
-        if (!draft.modified && draft.baseTaxBenefit > 0.0) {
-            return draft.baseTaxBenefit
+        if (!draft.modified) {
+            return draft.baseTaxBenefit.coerceAtLeast(0.0)
         }
         val years = (draft.termMonths / 12.0).coerceAtLeast(1.0)
         return when (draft.step) {
             ReviewWizardStep.LIFE -> {
+                if (!supportsNsj(draft)) return 0.0
                 val annualPremium = draft.monthlyReplenishment * 12.0
                 val annualTaxBase = annualPremium.coerceAtMost(150_000.0)
                 (annualTaxBase * 0.13 * years).roundToLong().toDouble()
             }
             ReviewWizardStep.PENSION -> {
+                if (!supportsIis(draft) && !supportsPds(draft)) return 0.0
                 val annualContrib = draft.monthlyReplenishment * 12.0
                 val annualDeduction = (annualContrib.coerceAtMost(400_000.0) * 0.13)
                 (annualDeduction * years).roundToLong().toDouble()
             }
-            else -> draft.baseTaxBenefit
+            else -> draft.baseTaxBenefit.coerceAtLeast(0.0)
         }
     }
 
     fun computePdsCofinancingAnnual(draft: GoalTuningDraft): Double {
+        if (!supportsPds(draft)) return 0.0
         val annualContrib = draft.monthlyReplenishment * 12.0
         return (annualContrib * 0.5).coerceIn(0.0, 36_000.0).roundToLong().toDouble()
     }
 
     fun computePdsCofinancingTotal(draft: GoalTuningDraft): Double {
-        if (!draft.modified && draft.baseCofinancing > 0.0) {
-            return draft.baseCofinancing
+        if (!draft.modified) {
+            return draft.baseCofinancing.coerceAtLeast(0.0)
         }
+        if (!supportsPds(draft)) return 0.0
         val cofinYears = (draft.termMonths / 12.0).coerceIn(1.0, 10.0)
         return (computePdsCofinancingAnnual(draft) * cofinYears).roundToLong().toDouble()
     }
 
     fun computeIisAnnualDeduction(draft: GoalTuningDraft): Double {
+        if (!supportsIis(draft)) return 0.0
         val annualContrib = draft.monthlyReplenishment * 12.0
         return (annualContrib.coerceAtMost(400_000.0) * 0.13).roundToLong().toDouble()
     }
@@ -681,7 +711,11 @@ object ReviewWizardCalculator {
                     highlightBadge = "Лимит ${formatCompact(lifeDraft.computedInsuranceLimit)}",
                     amount = lifeDraft.monthlyReplenishment,
                     isMonthlyAmount = true,
-                    secondaryBenefit = "Налоговый вычет +${formatCompact(lifeDraft.computedTaxBenefit)} за весь срок",
+                    secondaryBenefit = if (lifeDraft.computedTaxBenefit > 0.0) {
+                        "Налоговый вычет +${formatCompact(lifeDraft.computedTaxBenefit)} за весь срок"
+                    } else {
+                        "Страховой щит действует с первого дня оплаты полиса"
+                    },
                     ctaLabel = "Оформить полис"
                 )
             )
@@ -689,34 +723,73 @@ object ReviewWizardCalculator {
 
         val pensionDraft = drafts[ReviewWizardStep.PENSION]
         if (pensionDraft != null) {
-            add(
-                PartnerProductOffer(
-                    id = PRODUCT_NPF_PDS,
-                    provider = PartnerProvider.NPF,
-                    step = ReviewWizardStep.PENSION,
-                    title = "Программа долгосрочных сбережений (ПДС)",
-                    subtitle = "Договор в НПФ с государственным софинансированием",
-                    highlightBadge = "до +36 000 ₽/год",
-                    amount = (pensionDraft.monthlyReplenishment * 0.5).coerceAtLeast(3_000.0),
-                    isMonthlyAmount = true,
-                    secondaryBenefit = "Господдержка до ${formatCompact(pensionDraft.computedPdsCofinancing)} + налоговый вычет",
-                    ctaLabel = "Оформить ПДС"
+            val includePds = supportsPds(pensionDraft)
+            val includeIis = supportsIis(pensionDraft)
+            if (includePds) {
+                add(
+                    PartnerProductOffer(
+                        id = PRODUCT_NPF_PDS,
+                        provider = PartnerProvider.NPF,
+                        step = ReviewWizardStep.PENSION,
+                        title = "Программа долгосрочных сбережений (ПДС)",
+                        subtitle = "Договор в НПФ с государственным софинансированием",
+                        highlightBadge = "до +36 000 ₽/год",
+                        amount = if (includeIis) {
+                            (pensionDraft.monthlyReplenishment * 0.5).coerceAtLeast(3_000.0)
+                        } else {
+                            pensionDraft.monthlyReplenishment.coerceAtLeast(3_000.0)
+                        },
+                        isMonthlyAmount = true,
+                        secondaryBenefit = if (pensionDraft.computedPdsCofinancing > 0.0) {
+                            "Софинансирование до ${formatCompact(pensionDraft.computedPdsCofinancing)} за срок плана"
+                        } else {
+                            "Государственное софинансирование взносов и защита сбережений"
+                        },
+                        ctaLabel = "Оформить ПДС"
+                    )
                 )
-            )
-            add(
-                PartnerProductOffer(
-                    id = PRODUCT_FINAM_IIS,
-                    provider = PartnerProvider.FINAM,
-                    step = ReviewWizardStep.PENSION,
-                    title = "Финам • ИИС-3 и автоследование",
-                    subtitle = "Долгосрочный портфель с налоговым вычетом и льготой на доход",
-                    highlightBadge = "вычет до ${formatCompact(pensionDraft.computedIisAnnualDeduction)}/год",
-                    amount = (pensionDraft.monthlyReplenishment * 0.5).coerceAtLeast(5_000.0),
-                    isMonthlyAmount = true,
-                    secondaryBenefit = "Освобождение от НДФЛ на инвестдоход и вычет на взносы",
-                    ctaLabel = "Открыть ИИС в Финам"
+            }
+            if (includeIis) {
+                add(
+                    PartnerProductOffer(
+                        id = PRODUCT_FINAM_IIS,
+                        provider = PartnerProvider.FINAM,
+                        step = ReviewWizardStep.PENSION,
+                        title = "Финам • ИИС-3 и автоследование",
+                        subtitle = "Долгосрочный портфель с налоговым вычетом и льготой на доход",
+                        highlightBadge = if (pensionDraft.computedIisAnnualDeduction > 0.0) {
+                            "вычет до ${formatCompact(pensionDraft.computedIisAnnualDeduction)}/год"
+                        } else {
+                            "вычет 13–15%"
+                        },
+                        amount = if (includePds) {
+                            (pensionDraft.monthlyReplenishment * 0.5).coerceAtLeast(5_000.0)
+                        } else {
+                            pensionDraft.monthlyReplenishment.coerceAtLeast(5_000.0)
+                        },
+                        isMonthlyAmount = true,
+                        secondaryBenefit = "Освобождение от НДФЛ на инвестдоход и вычет на взносы",
+                        ctaLabel = "Открыть ИИС в Финам"
+                    )
                 )
-            )
+            }
+            if (!includePds && !includeIis && !drafts.containsKey(ReviewWizardStep.MAIN_GOAL)) {
+                val horizonYears = (pensionDraft.termMonths / 12).coerceAtLeast(1)
+                add(
+                    PartnerProductOffer(
+                        id = PRODUCT_FINAM_PORTFOLIO,
+                        provider = PartnerProvider.FINAM,
+                        step = ReviewWizardStep.PENSION,
+                        title = "Портфель акций и облигаций в Финам",
+                        subtitle = "Долгосрочная стратегия под «${pensionDraft.goalName}» на $horizonYears лет",
+                        highlightBadge = "~${String.format(java.util.Locale.US, "%.1f", pensionDraft.effectiveYieldPercent).replace('.', ',')}% год.",
+                        amount = pensionDraft.monthlyReplenishment.takeIf { it > 0.0 } ?: pensionDraft.initialCapital,
+                        isMonthlyAmount = pensionDraft.monthlyReplenishment > 0.0,
+                        secondaryBenefit = "Классический брокерский портфель без ограничений на вывод",
+                        ctaLabel = "Подключить в Финам"
+                    )
+                )
+            }
         }
 
         val mainDraft = drafts[ReviewWizardStep.MAIN_GOAL]

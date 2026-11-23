@@ -180,9 +180,11 @@ object PresentationInsightsEngine {
         val totalTargetCapital = calculation?.summary?.totalCapital?.takeIf { it > 0.0 }
             ?: goals.sumOf { it.draft.projectedCapital.coerceAtLeast(0.0) }
 
-        val totalStateBenefit = calculation?.summary?.totalStateBenefit?.takeIf { it > 0.0 }
-            ?: calculation?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits?.takeIf { it > 0.0 }
-            ?: calculation?.goals.orEmpty().sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
+        val stateBenefits = PortfolioAnalytics.effectivePlanStateBenefits(
+            summary = calculation?.summary,
+            goals = calculation?.goals.orEmpty()
+        )
+        val totalStateBenefit = stateBenefits.total
 
         val maxHorizonMonths = goals.maxOfOrNull { it.draft.termMonths } ?: 12
 
