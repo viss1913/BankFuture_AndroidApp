@@ -3,7 +3,9 @@ package com.example.ui.dashboard.review
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -27,20 +29,17 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,6 +49,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,7 +74,6 @@ import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EditorialBotanicalCanvas
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
@@ -113,6 +115,12 @@ fun ReviewWizardScreen(
     }
 
     val goals = calculation?.goals.orEmpty()
+
+    // Track already-seen steps within this presentation session so forward navigation
+    // plays Athena's live typing effect while going "Back" opens content immediately.
+    var visitedSteps by remember(dashboard.clientId) {
+        mutableStateOf<Set<ReviewWizardStep>>(emptySet())
+    }
 
     EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -198,9 +206,16 @@ fun ReviewWizardScreen(
                     .padding(innerPadding),
                 label = "review_wizard_step_transition"
             ) { step ->
-                // Each step owns its own fresh ScrollState starting at 0,
-                // guaranteeing the screen is ALWAYS at the top so Athena's message is immediately visible.
+                // Each step owns its own fresh ScrollState(0), guaranteeing the screen
+                // ALWAYS opens at the very top with Athena's explanation front and center.
                 val stepScrollState = rememberScrollState(initial = 0)
+                val shouldAnimate = remember(step) { step !in visitedSteps }
+                val markVisited: () -> Unit = {
+                    if (step !in visitedSteps) {
+                        visitedSteps = visitedSteps + step
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -217,10 +232,11 @@ fun ReviewWizardScreen(
                     ) {
                         when (step) {
                             ReviewWizardStep.INTRO -> WizardIntroBody(
-                                dashboard = dashboard,
                                 calculation = calculation,
                                 wizardState = wizardState,
                                 reportState = reportState,
+                                animateTyping = shouldAnimate,
+                                onStepRevealed = markVisited,
                                 onSkip = callbacks.onSkipToDashboard,
                                 onDownloadDraftPdf = { callbacks.onDownloadPdf("intro") }
                             )
@@ -230,7 +246,10 @@ fun ReviewWizardScreen(
                                     ReservePresentationStepBody(
                                         dashboard = dashboard,
                                         draft = draft,
-                                        goalDto = goals.getOrNull(draft.goalIndex)
+                                        goalDto = goals.getOrNull(draft.goalIndex),
+                                        allDrafts = wizardState.draftsByStep,
+                                        animateTyping = shouldAnimate,
+                                        onStepRevealed = markVisited
                                     )
                                 }
                             }
@@ -238,8 +257,12 @@ fun ReviewWizardScreen(
                                 val draft = wizardState.draftsByStep[ReviewWizardStep.LIFE]
                                 if (draft != null) {
                                     LifePresentationStepBody(
+                                        dashboard = dashboard,
                                         draft = draft,
-                                        goalDto = goals.getOrNull(draft.goalIndex)
+                                        goalDto = goals.getOrNull(draft.goalIndex),
+                                        allDrafts = wizardState.draftsByStep,
+                                        animateTyping = shouldAnimate,
+                                        onStepRevealed = markVisited
                                     )
                                 }
                             }
@@ -247,8 +270,12 @@ fun ReviewWizardScreen(
                                 val draft = wizardState.draftsByStep[ReviewWizardStep.PENSION]
                                 if (draft != null) {
                                     PensionPresentationStepBody(
+                                        dashboard = dashboard,
                                         draft = draft,
-                                        goalDto = goals.getOrNull(draft.goalIndex)
+                                        goalDto = goals.getOrNull(draft.goalIndex),
+                                        allDrafts = wizardState.draftsByStep,
+                                        animateTyping = shouldAnimate,
+                                        onStepRevealed = markVisited
                                     )
                                 }
                             }
@@ -259,7 +286,9 @@ fun ReviewWizardScreen(
                                         dashboard = dashboard,
                                         draft = draft,
                                         goalDto = goals.getOrNull(draft.goalIndex),
-                                        allDrafts = wizardState.draftsByStep
+                                        allDrafts = wizardState.draftsByStep,
+                                        animateTyping = shouldAnimate,
+                                        onStepRevealed = markVisited
                                     )
                                 }
                             }
@@ -269,6 +298,8 @@ fun ReviewWizardScreen(
                                 wizardState = wizardState,
                                 reportState = reportState,
                                 canSendEmail = canSendEmail,
+                                animateTyping = shouldAnimate,
+                                onStepRevealed = markVisited,
                                 onDownloadPdf = { callbacks.onDownloadPdf("final") },
                                 onSendEmail = callbacks.onSendEmail
                             )
@@ -342,10 +373,11 @@ private fun PyramidProgressStrip(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WizardIntroBody(
-    dashboard: ClientDashboardData,
     calculation: CalculationResponse?,
     wizardState: ReviewWizardState,
     reportState: ReportUiState,
+    animateTyping: Boolean,
+    onStepRevealed: () -> Unit,
     onSkip: () -> Unit,
     onDownloadDraftPdf: () -> Unit
 ) {
@@ -360,251 +392,192 @@ private fun WizardIntroBody(
         ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
     val stepsCount = wizardState.activePyramidSteps.size
 
+    var contentVisible by remember(animateTyping) { mutableStateOf(!animateTyping) }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Athena speaks FIRST at the very top of the screen
         AthenaStepSpeechCard(
+            transitionKey = "step_intro_${goals.size}_${totalCapital.toLong()}",
             tag = "ПЕРСОНАЛЬНЫЙ СОВЕТНИК",
             title = "Ваш финансовый план готов — давайте разберём его суть",
-            message = "Я выстроила ваш план по классической пирамиде финансового планирования: сначала защитный фундамент (ликвидный резерв и страхование), затем долгосрочный рост с господдержкой и ваша главная цель. За $stepsCount ${stepsWord(stepsCount)} я простыми словами объясню, зачем нужен каждый уровень и как именно будут работать ваши деньги."
+            message = "Я выстроила ваш план по классической пирамиде финансового планирования: от защитного фундамента к долгосрочному росту и главной цели. За $stepsCount ${stepsWord(stepsCount)} я наглядно покажу, как работают ваши деньги и откуда берётся итоговый капитал.",
+            animateTyping = animateTyping,
+            onRevealReady = {
+                contentVisible = true
+                onStepRevealed()
+            }
         )
 
-        // Editorial emerald summary card
-        val heroGradient = Brush.linearGradient(
-            colors = listOf(Color(0xFF0A2C20), EmeraldPrimary, Color(0xFF154735))
-        )
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
-            shadowElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth()
+        AnimatedVisibility(
+            visible = contentVisible,
+            enter = fadeIn(tween(260)) + expandVertically(tween(280))
         ) {
-            Column(
-                modifier = Modifier
-                    .background(heroGradient)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Visual 4-tier Financial Planning Pyramid
+                FinancialPyramidVisualizer(
+                    steps = wizardState.activePyramidSteps,
+                    draftsByStep = wizardState.draftsByStep,
+                    allCompleted = false
+                )
+
+                // Compact Emerald Summary Card
+                val heroGradient = Brush.linearGradient(
+                    colors = listOf(Color(0xFF0A2C20), EmeraldPrimary, Color(0xFF154735))
+                )
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "ИТОГ РАСЧЁТА",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 1.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = Color(0xFFE6CA8B),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color.White.copy(alpha = 0.14f)
+                    Column(
+                        modifier = Modifier
+                            .background(heroGradient)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "ИТОГ РАСЧЁТА",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 1.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = Color(0xFFE6CA8B),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "Целей: ${goals.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IvoryOnPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
+                            longTermCapital
+                        } else {
+                            totalCapital
+                        }
                         Text(
-                            text = "Целей: ${goals.size}",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = OnboardingFormatters.formatRub(primaryCapital),
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontSize = 29.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
                             color = IvoryOnPrimary,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val horizonText = longTermHorizon?.let { " ($it)" }.orEmpty()
+                        Text(
+                            text = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
+                                "Прогнозный долгосрочный капитал$horizonText"
+                            } else {
+                                "Прогнозный капитал по плану$horizonText"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFC8D7D0)
+                        )
+
+                        if (shortTermReserve > 0.0 || totalBenefit > 0.0) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (shortTermReserve > 0.0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color.White.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = "Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = IvoryOnPrimary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                if (totalBenefit > 0.0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color(0xFFF6D58E).copy(alpha = 0.2f)
+                                    ) {
+                                        Text(
+                                            text = "Господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = Color(0xFFF6D58E),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Secondary skip & PDF links
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onSkip,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("wizard_intro_skip_btn")
+                    ) {
+                        Text(
+                            text = "Весь дашборд",
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
-                        longTermCapital
-                    } else {
-                        totalCapital
-                    }
-                    Text(
-                        text = OnboardingFormatters.formatRub(primaryCapital),
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = IvoryOnPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val horizonText = longTermHorizon?.let { " ($it)" }.orEmpty()
-                    Text(
-                        text = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
-                            "Прогнозный долгосрочный капитал$horizonText"
+                    OutlinedButton(
+                        onClick = onDownloadDraftPdf,
+                        enabled = !reportState.isLoadingPdf,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("wizard_intro_pdf_btn")
+                    ) {
+                        if (reportState.isLoadingPdf) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
-                            "Прогнозный капитал по плану$horizonText"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFC8D7D0)
-                    )
-                }
-
-                if (shortTermReserve > 0.0 || totalBenefit > 0.0) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White.copy(alpha = 0.09f),
-                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (shortTermReserve > 0.0) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Краткосрочный резерв (1 год)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFC8D7D0),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = OnboardingFormatters.formatRub(shortTermReserve),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = IvoryOnPrimary,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                            if (totalBenefit > 0.0) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Вычеты и господдержка",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFC8D7D0),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "+${OnboardingFormatters.formatRub(totalBenefit)}",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color(0xFFF6D58E),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Pyramid roadmap overview
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Что мы разберём по шагам",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary
-                )
-                wizardState.activePyramidSteps.forEachIndexed { idx, step ->
-                    val draft = wizardState.draftsByStep[step]
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MintSageContainer,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = EmeraldPrimary
-                                )
-                            }
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = draft?.goalName ?: step.shortTitle,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = CharcoalOnBackground,
-                                maxLines = 2
+                            Icon(
+                                imageVector = Icons.Outlined.PictureAsPdf,
+                                contentDescription = null,
+                                tint = BrassSecondary,
+                                modifier = Modifier.size(17.dp)
                             )
-                            draft?.let { d ->
-                                Text(
-                                    text = "${termLabelRu(d.termMonths)} • ${OnboardingFormatters.formatRub(d.projectedCapital)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSageOnSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Скачать PDF",
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
-                }
-            }
-        }
-
-        // Secondary skip & PDF links
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = onSkip,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("wizard_intro_skip_btn")
-            ) {
-                Text(
-                    text = "Весь дашборд",
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            OutlinedButton(
-                onClick = onDownloadDraftPdf,
-                enabled = !reportState.isLoadingPdf,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("wizard_intro_pdf_btn")
-            ) {
-                if (reportState.isLoadingPdf) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.PictureAsPdf,
-                        contentDescription = null,
-                        tint = BrassSecondary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "Скачать PDF",
-                        maxLines = 1,
-                        softWrap = false
-                    )
                 }
             }
         }
@@ -619,6 +592,8 @@ private fun WizardFinalBody(
     wizardState: ReviewWizardState,
     reportState: ReportUiState,
     canSendEmail: Boolean,
+    animateTyping: Boolean,
+    onStepRevealed: () -> Unit,
     onDownloadPdf: () -> Unit,
     onSendEmail: () -> Unit
 ) {
@@ -634,267 +609,224 @@ private fun WizardFinalBody(
         ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
     val loadPct = ReviewWizardCalculator.computeFreeCashflowLoadPercent(dashboard, wizardState.draftsByStep)
 
+    var contentVisible by remember(animateTyping) { mutableStateOf(!animateTyping) }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AthenaStepSpeechCard(
+            transitionKey = "step_final_${goals.size}_${totalCapital.toLong()}",
             tag = "ИТОГ ПРЕЗЕНТАЦИИ",
             title = "Теперь у вас есть полная картина вашего плана",
-            message = "Мы прошли все уровни финансовой пирамиды — от защитного резерва и страхового щита до долгосрочного капитала и главной цели. Теперь вы можете перейти в полный дашборд для детального просмотра портфелей, вычетов и продуктов, или сразу сохранить PDF-отчёт."
+            message = "Мы прошли всю пирамиду целиком — от ликвидного резерва и страхового щита до долгосрочного капитала и главной мечты. Теперь можно перейти в полный дашборд с детальной структурой портфелей, вычетами и продуктами или сохранить PDF-отчёт.",
+            animateTyping = animateTyping,
+            onRevealReady = {
+                contentVisible = true
+                onStepRevealed()
+            }
         )
 
-        // Final Summary Card
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = EmeraldPrimary,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
+        AnimatedVisibility(
+            visible = contentVisible,
+            enter = fadeIn(tween(260)) + expandVertically(tween(280))
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
-                    longTermCapital
-                } else {
-                    totalCapital
-                }
-                Text(
-                    text = if (shortTermReserve > 0.0 && longTermCapital > 0.0 && !longTermHorizon.isNullOrBlank()) {
-                        "ДОЛГОСРОЧНЫЙ КАПИТАЛ ($longTermHorizon)".uppercase()
-                    } else {
-                        "ИТОГОВЫЙ ПРОГНОЗНЫЙ КАПИТАЛ"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                    color = Color(0xFFE6CA8B)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Completed illuminated Pyramid
+                FinancialPyramidVisualizer(
+                    steps = wizardState.activePyramidSteps,
+                    draftsByStep = wizardState.draftsByStep,
+                    allCompleted = true
                 )
-                Text(
-                    text = OnboardingFormatters.formatRub(primaryCapital),
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = IvoryOnPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (shortTermReserve > 0.0) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = "Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = IvoryOnPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    if (totalBenefit > 0.0) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFFF6D58E).copy(alpha = 0.2f)
-                        ) {
-                            Text(
-                                text = "Вычеты и ПДС: +${OnboardingFormatters.formatRub(totalBenefit)}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFF6D58E),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    loadPct?.let { pct ->
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (pct > 100) TerracottaError.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = "Свободный поток: $pct%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = IvoryOnPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
 
-        // Clean summary of all reviewed pyramid steps
-        if (wizardState.activePyramidSteps.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = PureCardSurface,
-                border = BorderStroke(1.dp, SubtleHairlineOutline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                // Final Summary Card
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = EmeraldPrimary,
+                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Сводка уровней вашего плана",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = EmeraldPrimary
-                    )
-                    wizardState.activePyramidSteps.forEachIndexed { idx, step ->
-                        val draft = wizardState.draftsByStep[step] ?: return@forEachIndexed
-                        if (idx > 0) HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = draft.goalName,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = CharcoalOnBackground,
-                                        maxLines = 2
-                                    )
-                                    Text(
-                                        text = termLabelRu(draft.termMonths),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MutedSageOnSurfaceVariant
-                                    )
-                                }
-                            }
-                            Text(
-                                text = OnboardingFormatters.formatRub(draft.projectedCapital),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = EmeraldPrimary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Document & Share Block
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Отчёт по финансовому плану",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = CharcoalOnBackground
-                )
-                OutlinedButton(
-                    onClick = onDownloadPdf,
-                    enabled = !reportState.isLoadingPdf,
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("wizard_final_pdf_btn")
-                ) {
-                    if (reportState.isLoadingPdf) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = EmeraldPrimary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.PictureAsPdf,
-                            contentDescription = null,
-                            tint = BrassSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Открыть PDF-отчёт")
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val shareText = buildString {
-                                appendLine("Персональный финансовый план • ${dashboard.displayName}")
-                                appendLine("Прогнозный капитал: ${OnboardingFormatters.formatRub(totalCapital)}")
-                                if (shortTermReserve > 0.0) {
-                                    appendLine("Финансовый резерв: ${OnboardingFormatters.formatRub(shortTermReserve)}")
-                                }
-                                if (totalBenefit > 0.0) {
-                                    appendLine("Вычеты и господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}")
-                                }
-                            }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Финансовый план ${dashboard.displayName}")
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                            }
-                            runCatching {
-                                context.startActivity(Intent.createChooser(intent, "Поделиться планом"))
-                            }
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .testTag("wizard_final_share_btn")
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
+                        val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
+                            longTermCapital
+                        } else {
+                            totalCapital
+                        }
+                        Text(
+                            text = if (shortTermReserve > 0.0 && longTermCapital > 0.0 && !longTermHorizon.isNullOrBlank()) {
+                                "ДОЛГОСРОЧНЫЙ КАПИТАЛ ($longTermHorizon)".uppercase()
+                            } else {
+                                "ИТОГОВЫЙ ПРОГНОЗНЫЙ КАПИТАЛ"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                            color = Color(0xFFE6CA8B)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Поделиться", maxLines = 1, softWrap = false)
+                        Text(
+                            text = OnboardingFormatters.formatRub(primaryCapital),
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = IvoryOnPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (shortTermReserve > 0.0) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.White.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = "Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IvoryOnPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (totalBenefit > 0.0) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color(0xFFF6D58E).copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = "Вычеты и ПДС: +${OnboardingFormatters.formatRub(totalBenefit)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color(0xFFF6D58E),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            loadPct?.let { pct ->
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (pct > 100) TerracottaError.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = "Свободный поток: $pct%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IvoryOnPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
+                }
 
-                    if (canSendEmail && !dashboard.email.isNullOrBlank()) {
+                // Document & Share Block
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = PureCardSurface,
+                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Отчёт по финансовому плану",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = CharcoalOnBackground
+                        )
                         OutlinedButton(
-                            onClick = onSendEmail,
-                            enabled = !reportState.isSendingEmail,
+                            onClick = onDownloadPdf,
+                            enabled = !reportState.isLoadingPdf,
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .testTag("wizard_final_email_btn")
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("wizard_final_pdf_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Email,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("На Email", maxLines = 1, softWrap = false)
+                            if (reportState.isLoadingPdf) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = EmeraldPrimary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.PictureAsPdf,
+                                    contentDescription = null,
+                                    tint = BrassSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Открыть PDF-отчёт")
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val shareText = buildString {
+                                        appendLine("Персональный финансовый план • ${dashboard.displayName}")
+                                        appendLine("Прогнозный капитал: ${OnboardingFormatters.formatRub(totalCapital)}")
+                                        if (shortTermReserve > 0.0) {
+                                            appendLine("Финансовый резерв: ${OnboardingFormatters.formatRub(shortTermReserve)}")
+                                        }
+                                        if (totalBenefit > 0.0) {
+                                            appendLine("Вычеты и господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}")
+                                        }
+                                    }
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Финансовый план ${dashboard.displayName}")
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(intent, "Поделиться планом"))
+                                    }
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("wizard_final_share_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Поделиться", maxLines = 1, softWrap = false)
+                            }
+
+                            if (canSendEmail && !dashboard.email.isNullOrBlank()) {
+                                OutlinedButton(
+                                    onClick = onSendEmail,
+                                    enabled = !reportState.isSendingEmail,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("wizard_final_email_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Email,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("На Email", maxLines = 1, softWrap = false)
+                                }
+                            }
                         }
                     }
                 }
