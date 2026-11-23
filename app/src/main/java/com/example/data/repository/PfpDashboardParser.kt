@@ -11,6 +11,7 @@ import com.example.data.model.ClientDashboardData
 import com.example.data.model.ClientExpenseItemDto
 import com.example.data.model.ClientRawGoalDto
 import com.example.data.model.ConsolidatedPortfolioDto
+import com.example.data.model.FirstRunResponse
 import com.example.data.model.GoalCalculationDetails
 import com.example.data.model.GoalCalculationSummary
 import com.example.data.model.GoalFinancialsDto
@@ -232,6 +233,41 @@ object PfpDashboardParser {
         )
     }
 
+    fun parseFirstRunResponseJson(rawJson: String): FirstRunResponse? {
+        val trimmed = rawJson.trim()
+        if (!trimmed.startsWith("{")) return null
+        val root = JSONObject(trimmed)
+        val clientObj = root.optJSONObject("client")
+        val clientId = optInt(root, "client_id")
+            ?: clientObj?.let { optInt(it, "id") }
+        val calcCandidate = root.opt("calculation")
+            ?: root.opt("plan")
+            ?: if (root.has("goals") || root.has("summary")) root else null
+        val calculation = parseCalculationResponseJson(calcCandidate)
+        val riskObj = root.optJSONObject("risk_profile_result")
+            ?: clientObj?.optJSONObject("risk_profile_result")
+        val expObj = root.optJSONObject("risk_profile_explanation")
+            ?: clientObj?.optJSONObject("risk_profile_explanation")
+        val riskResult = parseRiskProfileResult(riskObj, expObj)
+        val riskExp = riskResult?.explanation ?: expObj?.let { ex ->
+            RiskProfileExplanationDto(
+                version = optString(ex, "version"),
+                title = optString(ex, "title"),
+                summary = optString(ex, "summary"),
+                keyFactors = parseStringList(ex.optJSONArray("key_factors")),
+                recommendations = parseStringList(ex.optJSONArray("recommendations")),
+                caution = optString(ex, "caution"),
+                agentNote = optString(ex, "agent_note")
+            )
+        }
+        return FirstRunResponse(
+            clientId = clientId,
+            calculation = calculation,
+            riskProfileResult = riskResult,
+            riskProfileExplanation = riskExp
+        )
+    }
+
     fun parseCalculationResponseJson(raw: Any?): CalculationResponse? {
         if (raw == null || raw == JSONObject.NULL) return null
         return when (raw) {
@@ -423,7 +459,13 @@ object PfpDashboardParser {
                 }
 
                 val rootPortfolioObj = g.optJSONObject("portfolio")
-                val goalDetails = (detObj ?: rootPortfolioObj?.let { JSONObject() })?.let { d ->
+                val hasRootDetailFields = rootPortfolioObj != null ||
+                    g.optJSONArray("initial_instruments") != null ||
+                    g.optJSONArray("monthly_instruments") != null ||
+                    g.optJSONArray("instruments") != null ||
+                    optInt(g, "portfolio_id") != null ||
+                    !optString(g, "portfolio_name").isNullOrBlank()
+                val goalDetails = (detObj ?: if (hasRootDetailFields) JSONObject() else null)?.let { d ->
                     val nestedPortfolioObj = d.optJSONObject("portfolio") ?: rootPortfolioObj
                     val nestedPortfolio = nestedPortfolioObj?.let { p ->
                         com.example.data.model.NestedPortfolioDto(
@@ -432,11 +474,22 @@ object PfpDashboardParser {
                             instruments = parseInstruments(p.optJSONArray("instruments"))
                         )
                     }
-                    val parsedInstruments = parseInstruments(d.optJSONArray("instruments"))
-                        .ifEmpty { nestedPortfolio?.instruments.orEmpty() }
+                    val parsedInstruments = parseInstruments(
+                        d.optJSONArray("instruments") ?: g.optJSONArray("instruments")
+                    ).ifEmpty { nestedPortfolio?.instruments.orEmpty() }
+                    val parsedInitialInstruments = parseInstruments(
+                        d.optJSONArray("initial_instruments")
+                            ?: g.optJSONArray("initial_instruments")
+                            ?: nestedPortfolioObj?.optJSONArray("initial_instruments")
+                    )
+                    val parsedMonthlyInstruments = parseInstruments(
+                        d.optJSONArray("monthly_instruments")
+                            ?: g.optJSONArray("monthly_instruments")
+                            ?: nestedPortfolioObj?.optJSONArray("monthly_instruments")
+                    )
                     GoalCalculationDetails(
-                        portfolioId = optInt(d, "portfolio_id") ?: nestedPortfolio?.id,
-                        portfolioName = optString(d, "portfolio_name") ?: nestedPortfolio?.name,
+                        portfolioId = optInt(d, "portfolio_id") ?: optInt(g, "portfolio_id") ?: nestedPortfolio?.id,
+                        portfolioName = optString(d, "portfolio_name") ?: optString(g, "portfolio_name") ?: nestedPortfolio?.name,
                         portfolio = nestedPortfolio,
                         programName = optString(d, "program_name"),
                         companyName = optString(d, "company_name"),
@@ -445,12 +498,8 @@ object PfpDashboardParser {
                         targetCapitalRequired = optDouble(d, "target_capital_required"),
                         taxDeduction2026 = optDouble(d, "tax_deduction_2026"),
                         totalTaxDeductions = optDouble(d, "total_tax_deductions"),
-                        initialInstruments = parseInstruments(
-                            d.optJSONArray("initial_instruments") ?: g.optJSONArray("initial_instruments")
-                        ),
-                        monthlyInstruments = parseInstruments(
-                            d.optJSONArray("monthly_instruments") ?: g.optJSONArray("monthly_instruments")
-                        ),
+                        initialInstruments = parsedInitialInstruments,
+                        monthlyInstruments = parsedMonthlyInstruments,
                         instruments = parsedInstruments,
                         risks = parseInsuranceRisks(d.optJSONArray("risks")),
                         insuranceRisks = parseMatrixRisks(d.optJSONArray("insurance_risks")),
@@ -530,13 +579,27 @@ object PfpDashboardParser {
                 val item = arr.optJSONObject(i) ?: continue
                 add(
                     PortfolioInstrumentLine(
-                        name = optString(item, "name"),
-                        share = optDouble(item, "share"),
-                        yield = optDouble(item, "yield"),
+                        name = optString(item, "name")
+                            ?: optString(item, "product_name")
+                            ?: optString(item, "instrument_name")
+                            ?: optString(item, "title"),
+                        share = optDouble(item, "share")
+                            ?: optDouble(item, "share_percent")
+                            ?: optDouble(item, "weight")
+                            ?: optDouble(item, "allocation"),
+                        yield = optDouble(item, "yield")
+                            ?: optDouble(item, "yield_percent")
+                            ?: optDouble(item, "annual_yield")
+                            ?: optDouble(item, "expected_yield"),
                         shortTermYield = optDouble(item, "short_term_yield"),
-                        amount = optDouble(item, "amount"),
-                        productType = optString(item, "product_type"),
-                        productId = optInt(item, "product_id"),
+                        amount = optDouble(item, "amount")
+                            ?: optDouble(item, "initial_amount")
+                            ?: optDouble(item, "monthly_amount")
+                            ?: optDouble(item, "sum"),
+                        productType = optString(item, "product_type")
+                            ?: optString(item, "type")
+                            ?: optString(item, "category"),
+                        productId = optInt(item, "product_id") ?: optInt(item, "id"),
                         resolutPfpCode = optString(item, "resolut_pfp_code"),
                         paymentFrequency = optString(item, "payment_frequency")
                     )

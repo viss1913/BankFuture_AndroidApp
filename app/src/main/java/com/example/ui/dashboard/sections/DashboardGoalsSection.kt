@@ -127,7 +127,16 @@ fun FamilyOfficeGoalCard(
     val portfolioTitle = remember(goal) { PortfolioAnalytics.resolvePortfolioTitle(goal) }
     val initialInstruments = remember(goal) { PortfolioAnalytics.resolveGoalInitialInstruments(goal) }
     val monthlyInstruments = remember(goal) { PortfolioAnalytics.resolveGoalMonthlyInstruments(goal) }
-    val previewInstruments = if (monthlyInstruments.isNotEmpty()) monthlyInstruments else initialInstruments
+    val previewInstruments = remember(initialInstruments, monthlyInstruments) {
+        val seen = LinkedHashMap<String, com.example.data.model.PortfolioInstrumentLine>()
+        (initialInstruments + monthlyInstruments).forEach { inst ->
+            val key = (inst.name ?: inst.productType ?: "Инструмент").trim().lowercase()
+            if (!seen.containsKey(key)) {
+                seen[key] = inst
+            }
+        }
+        seen.values.toList()
+    }
 
     val horizonYears = ((goal.termMonths ?: summary?.targetMonths ?: 12) + 11) / 12
     val hasError = !goal.error.isNullOrBlank()
@@ -411,8 +420,12 @@ fun FamilyOfficeGoalCard(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    previewInstruments.take(4).forEachIndexed { instIdx, inst ->
-                                        val shareText = inst.share?.let { " ${it.toInt()}%" }.orEmpty()
+                                    previewInstruments.forEachIndexed { instIdx, inst ->
+                                        val shareText = if (initialInstruments.isEmpty() || monthlyInstruments.isEmpty()) {
+                                            inst.share?.let { " ${it.toInt()}%" }.orEmpty()
+                                        } else {
+                                            ""
+                                        }
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
                                             color = PureCardSurface,

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,7 +51,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.auth.components.InlineFeedbackBanner
+import com.example.ui.dashboard.components.RawJsonInspectorDialog
 import com.example.ui.dashboard.components.ReportViewerDialog
 import com.example.ui.dashboard.sections.DashboardFinanceReportSection
 import com.example.ui.dashboard.sections.DashboardGoalsSection
@@ -135,6 +140,7 @@ fun ClientPfpDashboardScreen(
     val athenaBrief = remember(dashboard, calculation) {
         dashboard?.let { DashboardAthenaAdvisor.buildBrief(it, calculation) }
     }
+    var showRawJsonDialog by remember { mutableStateOf(false) }
 
     EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -271,6 +277,20 @@ fun ClientPfpDashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    if (!dashboard?.rawDebugExchange.isNullOrBlank()) {
+                                        IconButton(
+                                            onClick = { showRawJsonDialog = true },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("dashboard_raw_json_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Code,
+                                                contentDescription = "Показать сырой JSON сервера",
+                                                tint = EmeraldPrimary
+                                            )
+                                        }
+                                    }
                                     IconButton(
                                         onClick = onRefreshDashboard,
                                         modifier = Modifier
@@ -577,6 +597,13 @@ fun ClientPfpDashboardScreen(
             onToggleIncludeSummary = onToggleIncludeSummary,
             onReloadHtml = onOpenHtmlReport,
             onReloadPdf = onOpenPdfReport
+        )
+    }
+
+    if (showRawJsonDialog && !dashboard?.rawDebugExchange.isNullOrBlank()) {
+        RawJsonInspectorDialog(
+            rawPayload = dashboard?.rawDebugExchange.orEmpty(),
+            onDismiss = { showRawJsonDialog = false }
         )
     }
 }

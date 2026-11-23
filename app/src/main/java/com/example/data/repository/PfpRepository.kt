@@ -197,6 +197,11 @@ class PfpRepository(
         val api = clientFactory.getPfpApi(baseUrl)
 
         return try {
+            val firstEndpoint = if (!isClientRole) {
+                "GET ${baseUrl}pfp/clients/$clientId/plans?include_chat_ai=0"
+            } else {
+                "GET ${baseUrl}client/$clientId?include_chat_ai=0"
+            }
             val firstResp = if (!isClientRole) {
                 api.getClientPlansRaw(projectKey = projectKey, clientId = clientId, includeChatAi = "0")
             } else {
@@ -206,11 +211,25 @@ class PfpRepository(
                 val raw = firstResp.body()?.string().orEmpty()
                 val parsed = PfpDashboardParser.parseClientDashboardJson(raw, fallbackRow)
                 if (parsed != null) {
-                    return ApiResult.Success(enrichRiskProfileExplanationIfNeeded(api, projectKey, parsed, isClientRole))
+                    val debugText = formatDebugExchange(
+                        endpoint = firstEndpoint,
+                        projectKey = projectKey,
+                        requestJson = null,
+                        responseJson = raw
+                    )
+                    return ApiResult.Success(
+                        enrichRiskProfileExplanationIfNeeded(api, projectKey, parsed, isClientRole)
+                            .copy(rawDebugExchange = debugText)
+                    )
                 }
             }
 
             // Fallback to the alternative endpoint
+            val altEndpoint = if (!isClientRole) {
+                "GET ${baseUrl}client/$clientId?include_chat_ai=0"
+            } else {
+                "GET ${baseUrl}pfp/clients/$clientId/plans?include_chat_ai=0"
+            }
             val altResp = if (!isClientRole) {
                 api.getClientByIdRaw(projectKey = projectKey, clientId = clientId, includeChatAi = "0")
             } else {
@@ -220,7 +239,16 @@ class PfpRepository(
                 val raw = altResp.body()?.string().orEmpty()
                 val parsed = PfpDashboardParser.parseClientDashboardJson(raw, fallbackRow)
                 if (parsed != null) {
-                    return ApiResult.Success(enrichRiskProfileExplanationIfNeeded(api, projectKey, parsed, isClientRole))
+                    val debugText = formatDebugExchange(
+                        endpoint = altEndpoint,
+                        projectKey = projectKey,
+                        requestJson = null,
+                        responseJson = raw
+                    )
+                    return ApiResult.Success(
+                        enrichRiskProfileExplanationIfNeeded(api, projectKey, parsed, isClientRole)
+                            .copy(rawDebugExchange = debugText)
+                    )
                 }
             }
 
@@ -578,7 +606,11 @@ class PfpRepository(
         knownClientId: Int? = null
     ): ApiResult<FirstRunResponse> {
         val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
         val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
 
         if (isClientRole) {
             val fullName = listOf(
@@ -621,27 +653,115 @@ class PfpRepository(
                     taxChildren = request.client.taxChildren
                 )
             )
-            val myPlanResult = executeApiCall { api ->
-                api.submitMyPlanFirstRun(projectKey = projectKey, body = myPlanBody)
-            }
-            if (myPlanResult is ApiResult.Success) {
-                return ApiResult.Success(
-                    FirstRunResponse(
-                        clientId = knownClientId,
-                        calculation = myPlanResult.data
+            try {
+                val myPlanResp = api.submitMyPlanFirstRunRaw(projectKey = projectKey, body = myPlanBody)
+                if (myPlanResp.isSuccessful) {
+                    val raw = myPlanResp.body()?.string().orEmpty()
+                    val parsed = PfpDashboardParser.parseFirstRunResponseJson(raw)
+                        ?: FirstRunResponse(
+                            clientId = knownClientId,
+                            calculation = PfpDashboardParser.parseCalculationResponseJson(raw)
+                        )
+                    val reqJson = runCatching {
+                        clientFactory.moshi.adapter(CalculationRequest::class.java).toJson(myPlanBody)
+                    }.getOrNull()
+                    return ApiResult.Success(
+                        parsed.copy(
+                            clientId = parsed.clientId ?: knownClientId,
+                            rawDebugExchange = formatDebugExchange(
+                                endpoint = "POST ${baseUrl}my/plan/first-run",
+                                projectKey = projectKey,
+                                requestJson = reqJson,
+                                responseJson = raw
+                            )
+                        )
                     )
-                )
-            }
-            if (myPlanResult is ApiResult.Error &&
-                myPlanResult.code != 404 &&
-                myPlanResult.code != 403 &&
-                myPlanResult.code != 400
-            ) {
-                return myPlanResult
+                }
+                val code = myPlanResp.code()
+                if (code != 404 && code != 403 && code != 400) {
+                    val errorText = myPlanResp.errorBody()?.string()
+                    return ApiResult.Error(clientFactory.parseErrorMessage(errorText, code), code)
+                }
+            } catch (e: IOException) {
+                return ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+            } catch (_: Exception) {
+                // Fall through to /client/first-run
             }
         }
 
-        return executeApiCall { api -> api.submitFirstRun(projectKey = projectKey, body = request) }
+        return try {
+            val response = api.submitFirstRunRaw(projectKey = projectKey, body = request)
+            if (response.isSuccessful) {
+                val raw = response.body()?.string().orEmpty()
+                val parsed = PfpDashboardParser.parseFirstRunResponseJson(raw)
+                    ?: runCatching {
+                        clientFactory.moshi.adapter(FirstRunResponse::class.java).fromJson(raw)
+                    }.getOrNull()
+                if (parsed != null) {
+                    val reqJson = runCatching {
+                        clientFactory.moshi.adapter(FullClientRequest::class.java).toJson(request)
+                    }.getOrNull()
+                    ApiResult.Success(
+                        parsed.copy(
+                            rawDebugExchange = formatDebugExchange(
+                                endpoint = "POST ${baseUrl}client/first-run",
+                                projectKey = projectKey,
+                                requestJson = reqJson,
+                                responseJson = raw
+                            )
+                        )
+                    )
+                } else {
+                    ApiResult.Error("Не удалось разобрать ответ расчёта сервера", response.code())
+                }
+            } else {
+                val errorText = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorText, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка расчёта")
+        }
+    }
+
+    private fun formatDebugExchange(
+        endpoint: String,
+        projectKey: String,
+        requestJson: String?,
+        responseJson: String
+    ): String {
+        val prettyReq = requestJson?.let(::prettyPrintJson)
+        val prettyResp = prettyPrintJson(responseJson)
+        return buildString {
+            appendLine("=== ENDPOINT ===")
+            appendLine(endpoint)
+            appendLine("x-project-key: $projectKey")
+            if (!prettyReq.isNullOrBlank()) {
+                appendLine()
+                appendLine("=== REQUEST JSON ===")
+                appendLine(prettyReq)
+            }
+            appendLine()
+            appendLine("=== RESPONSE JSON ===")
+            appendLine(prettyResp)
+        }
+    }
+
+    private fun prettyPrintJson(raw: String): String {
+        val trimmed = raw.trim()
+        return try {
+            when {
+                trimmed.startsWith("{") -> JSONObject(trimmed).toString(2)
+                trimmed.startsWith("[") -> JSONArray(trimmed).toString(2)
+                else -> trimmed
+            }
+        } catch (_: Exception) {
+            trimmed
+        }
     }
 
     private suspend fun enrichRiskProfileExplanationIfNeeded(

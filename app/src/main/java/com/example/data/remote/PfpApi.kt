@@ -94,6 +94,12 @@ interface PfpApi {
         @Body body: FullClientRequest
     ): Response<FirstRunResponse>
 
+    @POST("client/first-run")
+    suspend fun submitFirstRunRaw(
+        @Header("x-project-key") projectKey: String,
+        @Body body: FullClientRequest
+    ): Response<ResponseBody>
+
     @POST("client/calculate")
     suspend fun calculateClientPlan(
         @Header("x-project-key") projectKey: String,
@@ -105,6 +111,12 @@ interface PfpApi {
         @Header("x-project-key") projectKey: String,
         @Body body: CalculationRequest
     ): Response<CalculationResponse>
+
+    @POST("my/plan/first-run")
+    suspend fun submitMyPlanFirstRunRaw(
+        @Header("x-project-key") projectKey: String,
+        @Body body: CalculationRequest
+    ): Response<ResponseBody>
 
     @POST("my/plan/{goalId}/recalculate")
     suspend fun recalculateMyGoal(

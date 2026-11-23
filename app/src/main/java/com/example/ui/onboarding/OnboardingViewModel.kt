@@ -1963,9 +1963,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     )
                     val nonReserveGoalChanged = finalResponse.calculation?.goals.orEmpty().any { g ->
                         g.goalTypeId != 7 && g.goalTypeId != 5 &&
-                            !g.riskProfile.equals(finalThree, ignoreCase = true)
+                            (!g.riskProfile.equals(finalThree, ignoreCase = true) ||
+                                (!g.riskProfileExtended.isNullOrBlank() &&
+                                    !g.riskProfileExtended.equals(finalExtended, ignoreCase = true)))
                     }
-                    if ((finalThree != initialThreeRisk || nonReserveGoalChanged) &&
+                    val extendedChanged = !finalExtended.equals(initialExtendedRisk, ignoreCase = true)
+                    if ((finalThree != initialThreeRisk || extendedChanged || nonReserveGoalChanged) &&
                         !isClientRole && !request.client.email.isNullOrBlank()
                     ) {
                         val updatedReq = request.copy(goals = buildGoalsPayload(finalThree, finalExtended))
@@ -1995,7 +1998,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         request = request,
                         calculation = enrichedFirstRun.calculation,
                         overrideRiskResult = serverRiskDto,
-                        overrideRiskExplanation = serverRiskExp
+                        overrideRiskExplanation = serverRiskExp,
+                        rawDebugExchange = enrichedFirstRun.rawDebugExchange
                     )
                     _dashboardState.value = DashboardUiState(
                         isOpen = true,
@@ -2425,7 +2429,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         request: FullClientRequest,
         calculation: CalculationResponse?,
         overrideRiskResult: RiskProfileResultDto? = null,
-        overrideRiskExplanation: RiskProfileExplanationDto? = null
+        overrideRiskExplanation: RiskProfileExplanationDto? = null,
+        rawDebugExchange: String? = null
     ): ClientDashboardData {
         val fullName = listOf(state.lastName, state.firstName, state.middleName)
             .map { it.trim() }
@@ -2484,7 +2489,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     category = it.category,
                     amount = it.amount
                 )
-            }
+            },
+            rawDebugExchange = rawDebugExchange
         )
     }
 

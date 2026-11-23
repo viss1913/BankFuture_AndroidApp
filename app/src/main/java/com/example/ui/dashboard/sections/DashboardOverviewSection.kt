@@ -310,8 +310,13 @@ private fun PortfolioStrategyMatrixCard(
                 if (idx > 0) {
                     HorizontalDivider(color = SubtleHairlineOutline)
                 }
-                val instruments = item.monthlyInstruments.ifEmpty { item.initialInstruments }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val hasInit = item.initialInstruments.isNotEmpty()
+                val hasMonthly = item.monthlyInstruments.isNotEmpty()
+                val sameComposition = hasInit && hasMonthly &&
+                    item.initialInstruments.map { (it.name ?: it.productType) to it.share?.toInt() } ==
+                    item.monthlyInstruments.map { (it.name ?: it.productType) to it.share?.toInt() }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -348,65 +353,24 @@ private fun PortfolioStrategyMatrixCard(
                         }
                     }
 
-                    if (instruments.isNotEmpty()) {
-                        // Segmented color proportion bar
-                        val totalShare = instruments.sumOf { (it.share ?: 0.0).coerceAtLeast(0.0) }
-                            .takeIf { it > 0.0 } ?: instruments.size.toDouble()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            instruments.forEachIndexed { i, inst ->
-                                val weight = ((inst.share ?: 1.0).coerceAtLeast(0.5) / totalShare).toFloat()
-                                    .coerceAtLeast(0.05f)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(weight)
-                                        .height(6.dp)
-                                        .background(DashboardChartPalette[i % DashboardChartPalette.size])
+                    if (hasInit || hasMonthly) {
+                        if (sameComposition) {
+                            PortfolioInstrumentBlock(
+                                sectionLabel = null,
+                                instruments = item.monthlyInstruments
+                            )
+                        } else {
+                            if (hasInit) {
+                                PortfolioInstrumentBlock(
+                                    sectionLabel = "Стартовый капитал",
+                                    instruments = item.initialInstruments
                                 )
                             }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            instruments.take(4).forEachIndexed { i, inst ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(DashboardChartPalette[i % DashboardChartPalette.size])
-                                        )
-                                        Text(
-                                            text = inst.name ?: inst.productType ?: "Инструмент",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = CharcoalOnBackground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    val rightParts = buildList {
-                                        inst.share?.let { add(OnboardingFormatters.formatPercent(it)) }
-                                        inst.amount?.takeIf { it > 0.0 }?.let { add(OnboardingFormatters.formatRub(it)) }
-                                    }.joinToString(" • ")
-                                    Text(
-                                        text = rightParts,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MutedSageOnSurfaceVariant
-                                    )
-                                }
+                            if (hasMonthly) {
+                                PortfolioInstrumentBlock(
+                                    sectionLabel = "Ежемесячное пополнение",
+                                    instruments = item.monthlyInstruments
+                                )
                             }
                         }
                     } else if (item.monthlyReplenishment > 0.0 || item.initialCapital > 0.0) {
@@ -420,6 +384,83 @@ private fun PortfolioStrategyMatrixCard(
                             color = MutedSageOnSurfaceVariant
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PortfolioInstrumentBlock(
+    sectionLabel: String?,
+    instruments: List<PortfolioInstrumentLine>
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (!sectionLabel.isNullOrBlank()) {
+            Text(
+                text = sectionLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MutedSageOnSurfaceVariant
+            )
+        }
+        val totalShare = instruments.sumOf { (it.share ?: 0.0).coerceAtLeast(0.0) }
+            .takeIf { it > 0.0 } ?: instruments.size.toDouble()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(999.dp)),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            instruments.forEachIndexed { i, inst ->
+                val weight = ((inst.share ?: 1.0).coerceAtLeast(0.5) / totalShare).toFloat()
+                    .coerceAtLeast(0.05f)
+                Box(
+                    modifier = Modifier
+                        .weight(weight)
+                        .height(6.dp)
+                        .background(DashboardChartPalette[i % DashboardChartPalette.size])
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            instruments.forEachIndexed { i, inst ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(DashboardChartPalette[i % DashboardChartPalette.size])
+                        )
+                        Text(
+                            text = inst.name ?: inst.productType ?: "Инструмент",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CharcoalOnBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val rightParts = buildList {
+                        inst.share?.let { add(OnboardingFormatters.formatPercent(it)) }
+                        inst.yield?.takeIf { it > 0.0 }?.let { add("${OnboardingFormatters.formatPercent(it)} год.") }
+                        inst.amount?.takeIf { it > 0.0 }?.let { add(OnboardingFormatters.formatRub(it)) }
+                    }.joinToString(" • ")
+                    Text(
+                        text = rightParts,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedSageOnSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
                 }
             }
         }

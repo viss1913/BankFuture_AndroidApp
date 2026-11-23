@@ -330,7 +330,8 @@ data class FirstRunResponse(
     @Json(name = "client_id") val clientId: Int? = null,
     val calculation: CalculationResponse? = null,
     @Json(name = "risk_profile_result") val riskProfileResult: RiskProfileResultDto? = null,
-    @Json(name = "risk_profile_explanation") val riskProfileExplanation: RiskProfileExplanationDto? = null
+    @Json(name = "risk_profile_explanation") val riskProfileExplanation: RiskProfileExplanationDto? = null,
+    @Transient val rawDebugExchange: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -615,7 +616,8 @@ data class ClientDashboardData(
     val assets: List<ClientBalanceItemDto> = emptyList(),
     val liabilities: List<ClientCreditItemDto> = emptyList(),
     val expenses: List<ClientExpenseItemDto> = emptyList(),
-    val rawGoals: List<ClientRawGoalDto> = emptyList()
+    val rawGoals: List<ClientRawGoalDto> = emptyList(),
+    val rawDebugExchange: String? = null
 )
 
 @JsonClass(generateAdapter = true)
