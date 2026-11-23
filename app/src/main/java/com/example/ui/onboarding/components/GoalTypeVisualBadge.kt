@@ -44,6 +44,7 @@ fun goalHeroDrawableRes(type: GoalCategoryType): Int {
         GoalCategoryType.APARTMENT -> R.drawable.img_goal_apartment_1795361136640
         GoalCategoryType.COUNTRY_HOUSE -> R.drawable.img_goal_country_house_1795361138236
         GoalCategoryType.MORTGAGE_DOWN_PAYMENT -> R.drawable.img_goal_mortgage_down_payment_1795361137820
+        GoalCategoryType.RELOCATION -> R.drawable.img_goal_travel_1795361137819
         GoalCategoryType.RENOVATION -> R.drawable.img_goal_renovation_1795361137888
         GoalCategoryType.TRAVEL -> R.drawable.img_goal_travel_1795361137819
         GoalCategoryType.CAR -> R.drawable.img_goal_car_1795361190343

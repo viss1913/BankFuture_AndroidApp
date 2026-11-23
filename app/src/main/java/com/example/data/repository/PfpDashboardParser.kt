@@ -284,24 +284,30 @@ object PfpDashboardParser {
 
         val goals = parseCalculatedGoals(unwrapped.optJSONArray("goals"))
         val summaryObj = unwrapped.optJSONObject("summary")
+        val cpObj = summaryObj?.optJSONObject("consolidated_portfolio")
+            ?: unwrapped.optJSONObject("consolidated_portfolio")
+        val consolidated = cpObj?.let { cp ->
+            ConsolidatedPortfolioDto(
+                totalInitialCapital = optDouble(cp, "total_initial_capital"),
+                totalMonthlyReplenishment = optDouble(cp, "total_monthly_replenishment"),
+                assetsAllocation = parseInstruments(cp.optJSONArray("assets_allocation")),
+                cashFlowAllocation = parseInstruments(cp.optJSONArray("cash_flow_allocation"))
+            )
+        }
+        val fallbackCap = goals.sumOf {
+            it.summary?.projectedCapitalAtEnd
+                ?: it.summary?.totalCapitalAtEnd
+                ?: it.financials?.costWithInflation
+                ?: it.passiveIncomeCalculation?.requiredCapital
+                ?: it.details?.targetCapitalRequired
+                ?: it.summary?.targetCoverage
+                ?: it.nsjCalculation?.totalLimit
+                ?: it.summary?.initialCapital
+                ?: it.financials?.initialCapital
+                ?: 0.0
+        }
         val summary = summaryObj?.let { s ->
-            val consolidated = s.optJSONObject("consolidated_portfolio")?.let { cp ->
-                ConsolidatedPortfolioDto(
-                    totalInitialCapital = optDouble(cp, "total_initial_capital"),
-                    totalMonthlyReplenishment = optDouble(cp, "total_monthly_replenishment"),
-                    assetsAllocation = parseInstruments(cp.optJSONArray("assets_allocation")),
-                    cashFlowAllocation = parseInstruments(cp.optJSONArray("cash_flow_allocation"))
-                )
-            }
             val taxSummary = s.optJSONObject("tax_benefits_summary")?.let(::parseTaxBenefitsSummary)
-            val fallbackCap = goals.sumOf {
-                it.summary?.projectedCapitalAtEnd
-                    ?: it.summary?.totalCapitalAtEnd
-                    ?: it.financials?.costWithInflation
-                    ?: it.passiveIncomeCalculation?.requiredCapital
-                    ?: it.summary?.initialCapital
-                    ?: 0.0
-            }
             CalculationSummary(
                 goalsCount = optInt(s, "goals_count") ?: goals.size.takeIf { it > 0 },
                 totalCapital = optDouble(s, "total_capital") ?: fallbackCap.takeIf { it > 0.0 },
@@ -313,17 +319,11 @@ object PfpDashboardParser {
                 consolidatedPortfolio = consolidated,
                 taxBenefitsSummary = taxSummary
             )
-        } ?: if (goals.isNotEmpty()) {
+        } ?: if (goals.isNotEmpty() || consolidated != null) {
             CalculationSummary(
-                goalsCount = goals.size,
-                totalCapital = goals.sumOf {
-                    it.summary?.projectedCapitalAtEnd
-                        ?: it.summary?.totalCapitalAtEnd
-                        ?: it.financials?.costWithInflation
-                        ?: it.passiveIncomeCalculation?.requiredCapital
-                        ?: it.summary?.initialCapital
-                        ?: 0.0
-                }
+                goalsCount = goals.size.takeIf { it > 0 },
+                totalCapital = fallbackCap.takeIf { it > 0.0 },
+                consolidatedPortfolio = consolidated
             )
         } else null
 
@@ -422,18 +422,36 @@ object PfpDashboardParser {
                     )
                 }
 
-                val goalDetails = detObj?.let { d ->
+                val rootPortfolioObj = g.optJSONObject("portfolio")
+                val goalDetails = (detObj ?: rootPortfolioObj?.let { JSONObject() })?.let { d ->
+                    val nestedPortfolioObj = d.optJSONObject("portfolio") ?: rootPortfolioObj
+                    val nestedPortfolio = nestedPortfolioObj?.let { p ->
+                        com.example.data.model.NestedPortfolioDto(
+                            id = optInt(p, "id"),
+                            name = optString(p, "name"),
+                            instruments = parseInstruments(p.optJSONArray("instruments"))
+                        )
+                    }
+                    val parsedInstruments = parseInstruments(d.optJSONArray("instruments"))
+                        .ifEmpty { nestedPortfolio?.instruments.orEmpty() }
                     GoalCalculationDetails(
-                        portfolioId = optInt(d, "portfolio_id"),
-                        portfolioName = optString(d, "portfolio_name"),
+                        portfolioId = optInt(d, "portfolio_id") ?: nestedPortfolio?.id,
+                        portfolioName = optString(d, "portfolio_name") ?: nestedPortfolio?.name,
+                        portfolio = nestedPortfolio,
                         programName = optString(d, "program_name"),
                         companyName = optString(d, "company_name"),
                         insurerName = optString(d, "insurer_name"),
+                        targetAmountInitial = optDouble(d, "target_amount_initial"),
+                        targetCapitalRequired = optDouble(d, "target_capital_required"),
                         taxDeduction2026 = optDouble(d, "tax_deduction_2026"),
                         totalTaxDeductions = optDouble(d, "total_tax_deductions"),
-                        initialInstruments = parseInstruments(d.optJSONArray("initial_instruments")),
-                        monthlyInstruments = parseInstruments(d.optJSONArray("monthly_instruments")),
-                        instruments = parseInstruments(d.optJSONArray("instruments")),
+                        initialInstruments = parseInstruments(
+                            d.optJSONArray("initial_instruments") ?: g.optJSONArray("initial_instruments")
+                        ),
+                        monthlyInstruments = parseInstruments(
+                            d.optJSONArray("monthly_instruments") ?: g.optJSONArray("monthly_instruments")
+                        ),
+                        instruments = parsedInstruments,
                         risks = parseInsuranceRisks(d.optJSONArray("risks")),
                         insuranceRisks = parseMatrixRisks(d.optJSONArray("insurance_risks")),
                         yearlyBreakdown = parseYearlyBreakdown(d.optJSONArray("yearly_breakdown")),

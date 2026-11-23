@@ -192,32 +192,32 @@ object RiskProfileAdvisor {
         portfolioClasses: List<PortfolioClassDto>,
         fallbackId: Int = category.backendPortfolioClassId
     ): Int {
-        if (portfolioClasses.isEmpty()) return fallbackId
+        if (portfolioClasses.isEmpty()) return category.backendPortfolioClassId
         val byCode = portfolioClasses.associateBy { it.code.orEmpty().trim().uppercase() }
         val matchByCode: Int? = when (category) {
             GoalCategoryType.RETIREMENT ->
-                byCode["PENSION"]?.id ?: byCode["PASSIVE_INCOME"]?.id
+                byCode["PENSION"]?.id
             GoalCategoryType.PASSIVE_INCOME ->
                 byCode["PASSIVE_INCOME"]?.id
+            GoalCategoryType.CAPITAL_PRESERVE ->
+                byCode["INVESTMENT"]?.id
             GoalCategoryType.LEGACY ->
                 byCode["INHERITANCE"]?.id
             GoalCategoryType.APARTMENT,
             GoalCategoryType.COUNTRY_HOUSE,
             GoalCategoryType.MORTGAGE_DOWN_PAYMENT,
-            GoalCategoryType.RENOVATION ->
-                byCode["REAL_ESTATE"]?.id ?: byCode["HOUSING"]?.id ?: byCode["INVESTMENT"]?.id
-            GoalCategoryType.CHILD_EDUCATION ->
-                byCode["EDUCATION"]?.id ?: byCode["INVESTMENT"]?.id
-            GoalCategoryType.CAPITAL_PRESERVE,
+            GoalCategoryType.RELOCATION,
+            GoalCategoryType.RENOVATION,
+            GoalCategoryType.CHILD_EDUCATION,
             GoalCategoryType.TRAVEL,
             GoalCategoryType.CAR,
             GoalCategoryType.WEDDING_EVENT,
             GoalCategoryType.CAPITAL,
             GoalCategoryType.BUSINESS,
             GoalCategoryType.CUSTOM ->
-                byCode["OTHER"]?.id ?: byCode["INVESTMENT"]?.id
+                byCode["OTHER"]?.id
         }
-        return matchByCode ?: fallbackId
+        return matchByCode ?: category.backendPortfolioClassId.takeIf { it > 0 } ?: fallbackId
     }
 
     /**

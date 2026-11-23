@@ -144,15 +144,12 @@ class OnboardingFlowRoutingTest {
         assertEquals(GoalFlowSubStep.CATALOG, vm.formState.value.goalFlowSubStep)
         assertFalse(vm.formState.value.goalSuggestions.any { it.type == GoalCategoryType.LEGACY })
 
-        // Pick another goal or simply go next (need at least 1 goal to leave step 7)
+        // Pick another goal from Главные цели -> advances directly to Step 8 (no Capital Preserve)
         vm.addGoalFromCatalog(GoalCategoryType.TRAVEL, openEditor = true)
         val travelId = vm.formState.value.editingGoalId!!
         vm.updateGoal(travelId) { it.copy(targetAmountText = "600000", termYearsText = "2") }
         vm.finishGoalEditor()
 
-        // Should stay on Step 7 Catalog for elderly, then Далее -> Step 8 (no Capital Preserve)
-        assertEquals(7, vm.formState.value.step)
-        vm.goToNextStep()
         assertEquals(8, vm.formState.value.step)
 
         // From Step 8 -> skips Step 9 & 10 -> Step 11
@@ -163,5 +160,48 @@ class OnboardingFlowRoutingTest {
         vm.goToPreviousStep()
         assertEquals(8, vm.formState.value.step)
         assertTrue(vm.formState.value.goals.none { it.goalCategory == GoalCategoryType.LEGACY })
+    }
+
+    @Test
+    fun nonElderly_zeroAssets_picksMortgageDownPayment_advancesToNextStep_skipsReserveAndLifeProtection_andIncludesGoalInPlan() {
+        val vm = createPreviewViewModel()
+        seedCompletedStep6(vm, gender = "male", birthDateInput = "15.05.1990")
+
+        // Step 6 -> Step 7 -> decline suggestion to reach Главные цели (CATALOG)
+        vm.goToNextStep()
+        vm.declineCurrentSuggestion()
+        assertEquals(GoalFlowSubStep.CATALOG, vm.formState.value.goalFlowSubStep)
+
+        // Select "Первый взнос на ипотеку", fill parameters, finish -> immediately advances to Step 8
+        vm.addGoalFromCatalog(GoalCategoryType.MORTGAGE_DOWN_PAYMENT, openEditor = true)
+        assertEquals(GoalFlowSubStep.EDIT_GOAL, vm.formState.value.goalFlowSubStep)
+        val mortgageId = vm.formState.value.editingGoalId!!
+        vm.updateGoal(mortgageId) {
+            it.copy(targetAmountText = "3000000", termYearsText = "3")
+        }
+        vm.finishGoalEditor()
+        assertEquals(8, vm.formState.value.step)
+
+        // Capital = 0, total assets < 500,000 -> Step 8 Next skips BOTH Step 9 (Reserve) and Step 10 (Life Protection)
+        vm.goToNextStep()
+        assertEquals(11, vm.formState.value.step)
+
+        // Back from Step 11 returns to Step 8 (never Step 9 or 10)
+        vm.goToPreviousStep()
+        assertEquals(8, vm.formState.value.step)
+        vm.goToNextStep()
+        assertEquals(11, vm.formState.value.step)
+
+        // Answer risk profile questionnaire and calculate PFP
+        val answers = com.example.ui.onboarding.risk.RiskProfileAdvisor
+            .orderedQuestions(vm.formState.value.questionnaire)
+            .associate { it.code to "a2" }
+        answers.forEach { (code, ans) -> vm.selectQuestionnaireOption(code, ans) }
+        vm.submitFirstRun()
+
+        val calcGoals = vm.formState.value.firstRunResult?.calculation?.goals.orEmpty()
+        assertEquals(1, calcGoals.size)
+        assertEquals("Первый взнос на ипотеку", calcGoals.first().goalName)
+        assertTrue(calcGoals.none { it.goalTypeId == 7 || it.goalTypeId == 5 })
     }
 }

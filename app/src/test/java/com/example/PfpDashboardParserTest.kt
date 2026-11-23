@@ -315,5 +315,66 @@ class PfpDashboardParserTest {
         assertEquals(495000.0, pds.totalCofinancingWithInvestment ?: 0.0, 0.1)
         assertEquals(3705000.0, pds.newCapitalGap ?: 0.0, 0.1)
     }
+
+    @Test
+    fun parseClientDashboardJson_parsesNestedDetailsPortfolioAndRootConsolidatedPortfolio() {
+        val raw = """
+            {
+              "client": {
+                "id": 108,
+                "first_name": "Ирина",
+                "last_name": "Крылова",
+                "goals_summary": {
+                  "consolidated_portfolio": {
+                    "total_initial_capital": 0,
+                    "total_monthly_replenishment": 42000,
+                    "cash_flow_allocation": [
+                      {"name": "ОФЗ", "share": 0.6, "amount": 25200, "yield": 15.0},
+                      {"name": "ПДС", "share": 0.4, "amount": 16800, "yield": 16.5}
+                    ]
+                  },
+                  "goals": [
+                    {
+                      "goal_id": 11,
+                      "goal_name": "Защита семьи",
+                      "goal_type": "LIFE",
+                      "goal_type_id": 5,
+                      "term_months": 120,
+                      "nsj_calculation": {
+                        "success": true,
+                        "total_premium": 120000,
+                        "total_limit": 4500000,
+                        "term_years": 10
+                      },
+                      "details": {
+                        "target_capital_required": 4500000,
+                        "portfolio": {
+                          "id": 31,
+                          "name": "НСЖ Защитный Премиум",
+                          "instruments": [
+                            {"name": "Полис НСЖ Премиум", "share": 100, "yield": 10.5}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val dashboard = PfpDashboardParser.parseClientDashboardJson(raw)
+        assertNotNull(dashboard)
+        val calc = dashboard!!.calculation!!
+        assertEquals(4500000.0, calc.summary?.totalCapital ?: 0.0, 0.1)
+        assertEquals(2, calc.summary?.consolidatedPortfolio?.cashFlowAllocation?.size)
+
+        val goal = calc.goals.single()
+        assertEquals("НСЖ Защитный Премиум", goal.details?.portfolioName)
+        assertEquals(1, goal.details?.instruments?.size)
+        assertEquals("Полис НСЖ Премиум", goal.details?.instruments?.first()?.name)
+        assertEquals(4500000.0, goal.details?.targetCapitalRequired ?: 0.0, 0.1)
+    }
 }
+
 

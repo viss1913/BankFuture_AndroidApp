@@ -629,6 +629,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     errorMessage = "Максимум ${SmartGoalAdvisorEngine.config.maxActiveGoals} целей. Объедините или удалите лишние."
                 )
             }
+            val sourceSubStep = if (
+                state.goalFlowSubStep == GoalFlowSubStep.AI_SUGGESTIONS &&
+                state.goalSuggestions.getOrNull(state.currentSuggestionIndex) == null
+            ) {
+                GoalFlowSubStep.CATALOG
+            } else {
+                state.goalFlowSubStep
+            }
             if (type == GoalCategoryType.PASSIVE_INCOME || type == GoalCategoryType.RETIREMENT) {
                 val existingIncomeGoal = state.goals.firstOrNull {
                     it.goalCategory == GoalCategoryType.PASSIVE_INCOME ||
@@ -637,7 +645,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 if (existingIncomeGoal != null) {
                     return@update state.copy(
                         editingGoalId = existingIncomeGoal.id,
-                        previousGoalSubStep = state.goalFlowSubStep,
+                        previousGoalSubStep = sourceSubStep,
                         goalFlowSubStep = GoalFlowSubStep.EDIT_GOAL,
                         errorMessage = null
                     )
@@ -647,7 +655,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 if (existing != null) {
                     return@update state.copy(
                         editingGoalId = existing.id,
-                        previousGoalSubStep = state.goalFlowSubStep,
+                        previousGoalSubStep = sourceSubStep,
                         goalFlowSubStep = GoalFlowSubStep.EDIT_GOAL,
                         errorMessage = null
                     )
@@ -665,7 +673,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     goals = state.goals + newGoal,
                     declinedSuggestions = cleanedDeclined,
                     editingGoalId = newGoal.id,
-                    previousGoalSubStep = state.goalFlowSubStep,
+                    previousGoalSubStep = sourceSubStep,
                     goalFlowSubStep = GoalFlowSubStep.EDIT_GOAL,
                     freeTextGoalQuery = "",
                     errorMessage = null
@@ -724,17 +732,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 )
             }
-            val isNonElderly = !SmartGoalAdvisorEngine.isElderlyClient(state.gender, state.age)
-            val isPrimaryCatalogGoal = editingGoal != null &&
-                editingGoal.goalCategory !in setOf(
-                    GoalCategoryType.RETIREMENT,
-                    GoalCategoryType.PASSIVE_INCOME,
-                    GoalCategoryType.CHILD_EDUCATION
-                )
-            if (isNonElderly &&
-                state.previousGoalSubStep == GoalFlowSubStep.CATALOG &&
-                isPrimaryCatalogGoal
-            ) {
+            if (state.previousGoalSubStep == GoalFlowSubStep.CATALOG && editingGoal != null) {
                 val cleared = state.copy(
                     editingGoalId = null,
                     goalFlowSubStep = GoalFlowSubStep.CATALOG,
@@ -1267,7 +1265,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun shouldOfferFinancialReserve(state: OnboardingFormState): Boolean {
-        return !SmartGoalAdvisorEngine.isElderlyClient(state.gender, state.age)
+        return !SmartGoalAdvisorEngine.isElderlyClient(state.gender, state.age) &&
+            state.assetsTotal >= LifeProtectionAdvisor.MIN_ASSETS_RUB &&
+            state.monetaryCapitalTotal > 0.0
     }
 
     private fun nextStepAfterStep(state: OnboardingFormState, fromStep: Int = state.step): Int {
@@ -1649,21 +1649,30 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             effectiveLifeProtectionGoal?.let { add(it) }
         }
 
+        val effectiveClientIncome = state.avgMonthlyIncome.takeIf { it > 0.0 }
+            ?: state.householdMonthlyIncome.takeIf { it > 0.0 }
+            ?: 100_000.0
+
         fun buildGoalsPayload(riskThree: String, riskExtended: String): List<ClientGoalPayload> {
             return allDraftGoals.map { goal ->
-                val isPassiveIncome = goal.goalTypeId == 2
+                val isIncomeGoal = goal.goalTypeId == 1 || goal.goalTypeId == 2
+                val isInvestmentGrowOnly = goal.goalTypeId == 3
                 val isConservativeOnly = goal.goalTypeId == 7 || goal.goalTypeId == 5
-                val payloadTarget = SmartGoalAdvisorEngine.effectiveTargetAmountForPayload(goal)
+                val payloadTarget = if (isInvestmentGrowOnly) {
+                    null
+                } else {
+                    SmartGoalAdvisorEngine.effectiveTargetAmountForPayload(goal)
+                }
                 ClientGoalPayload(
                     goalTypeId = goal.goalTypeId,
                     name = goal.name.trim(),
                     targetAmount = payloadTarget,
-                    desiredMonthlyIncome = if (isPassiveIncome) goal.targetAmount else null,
+                    desiredMonthlyIncome = if (isIncomeGoal) goal.targetAmount else null,
                     termMonths = goal.termMonths,
                     riskProfile = if (isConservativeOnly) "CONSERVATIVE" else riskThree,
                     riskProfileExtended = if (isConservativeOnly) "CONSERVATIVE" else riskExtended,
                     initialCapital = goal.initialCapital,
-                    avgMonthlyIncome = state.avgMonthlyIncome,
+                    avgMonthlyIncome = effectiveClientIncome,
                     monthlyReplenishment = goal.monthlyReplenishment
                 )
             }
@@ -1685,7 +1694,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 sex = state.gender,
                 phone = state.phone.trim().takeIf { it.isNotBlank() },
                 email = state.email.trim().takeIf { it.isNotBlank() },
-                avgMonthlyIncome = state.avgMonthlyIncome,
+                avgMonthlyIncome = effectiveClientIncome,
                 spouseAvgMonthlyIncome = if (state.hasSpouse && state.spouseMonthlyIncome > 0.0) {
                     state.spouseMonthlyIncome
                 } else {
@@ -1739,7 +1748,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 val goalYield = if (isConservativeOnly) 12.0 else annualYield
                 val goalMonthlyRate = (goalYield / 100.0) / 12.0
                 val months = goal.termMonths.coerceAtLeast(1)
-                val targetCap = if (goal.goalTypeId == 2) {
+                val targetCap = if (goal.goalTypeId == 1 || goal.goalTypeId == 2) {
                     goal.targetAmount * 12.0 / (goalYield / 100.0).coerceAtLeast(0.05)
                 } else {
                     SmartGoalAdvisorEngine.effectiveTargetAmountForPayload(goal, goalYield)
@@ -1753,6 +1762,19 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 val monthlyNeed = goal.monthlyReplenishment
                     ?: ((remaining / annuityFactor.coerceAtLeast(1.0)).roundToLong().toDouble())
+
+                val initialGoalInstruments = buildLocalPreviewInstruments(
+                    goalTypeId = goal.goalTypeId,
+                    riskExtended = if (isConservativeOnly) "CONSERVATIVE" else effectiveExt,
+                    baseAmount = goal.initialCapital,
+                    isMonthly = false
+                )
+                val monthlyGoalInstruments = buildLocalPreviewInstruments(
+                    goalTypeId = goal.goalTypeId,
+                    riskExtended = if (isConservativeOnly) "CONSERVATIVE" else effectiveExt,
+                    baseAmount = monthlyNeed,
+                    isMonthly = true
+                )
 
                 CalculatedGoalResultDto(
                     goalId = idx + 1,
@@ -1782,11 +1804,27 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     ),
                     details = GoalCalculationDetails(
                         portfolioId = idx + 1,
-                        portfolioName = if (isConservativeOnly) "Консервативный резерв" else portfolioTitle
+                        portfolioName = if (isConservativeOnly) "Консервативный резерв" else portfolioTitle,
+                        initialInstruments = initialGoalInstruments,
+                        monthlyInstruments = monthlyGoalInstruments
                     )
                 )
             }
             val totalCap = calculatedGoals.sumOf { it.summary?.projectedCapitalAtEnd ?: 0.0 }
+            val totalInitCap = calculatedGoals.sumOf { it.summary?.initialCapital ?: 0.0 }
+            val totalMonthlyPlan = calculatedGoals.sumOf { it.summary?.monthlyReplenishment ?: 0.0 }
+            val tempSummary = CalculationSummary(
+                goalsCount = calculatedGoals.size,
+                totalCapital = totalCap
+            )
+            val consolidatedInit = com.example.ui.dashboard.PortfolioAnalytics.buildConsolidatedInitialAllocation(
+                tempSummary,
+                calculatedGoals
+            )
+            val consolidatedMonthly = com.example.ui.dashboard.PortfolioAnalytics.buildConsolidatedMonthlyAllocation(
+                tempSummary,
+                calculatedGoals
+            )
             val taxBenefit = if (state.enableChildrenTaxDeduction && state.children.isNotEmpty()) {
                 state.children.size * 18_200.0
             } else {
@@ -1799,7 +1837,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     summary = CalculationSummary(
                         goalsCount = calculatedGoals.size,
                         totalCapital = totalCap,
-                        totalStateBenefit = taxBenefit
+                        totalStateBenefit = taxBenefit,
+                        consolidatedPortfolio = com.example.data.model.ConsolidatedPortfolioDto(
+                            totalInitialCapital = totalInitCap,
+                            totalMonthlyReplenishment = totalMonthlyPlan,
+                            assetsAllocation = consolidatedInit,
+                            cashFlowAllocation = consolidatedMonthly
+                        )
                     ),
                     goals = calculatedGoals
                 ),
@@ -2442,6 +2486,72 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         )
+    }
+
+    private fun buildLocalPreviewInstruments(
+        goalTypeId: Int,
+        riskExtended: String,
+        baseAmount: Double,
+        isMonthly: Boolean
+    ): List<com.example.data.model.PortfolioInstrumentLine> {
+        val shares: List<Triple<String, Double, Pair<Double, String>>> = when {
+            goalTypeId == 7 -> listOf(
+                Triple("Фонд денежного рынка (LQDT)", 60.0, 15.5 to "MONEY_MARKET"),
+                Triple("Накопительный счёт / депозит", 40.0, 14.0 to "DEPOSIT")
+            )
+            goalTypeId == 5 -> listOf(
+                Triple("Накопительное страхование жизни (НСЖ)", 100.0, 10.5 to "NSJ")
+            )
+            goalTypeId == 11 -> listOf(
+                Triple("Инвестиционное страхование (ИСЖ Наследство)", 65.0, 12.0 to "ISJ"),
+                Triple("ОФЗ длинного срока", 35.0, 14.5 to "BOND")
+            )
+            goalTypeId == 8 -> listOf(
+                Triple("ЗПИФ Коммерческая недвижимость", 70.0, 17.0 to "REAL_ESTATE"),
+                Triple("Дивидендные акции и ОФЗ", 30.0, 15.0 to "EQUITY")
+            )
+            riskExtended.uppercase() == "CONSERVATIVE" -> listOf(
+                Triple("ОФЗ и корпоративные облигации", 55.0, 15.0 to "BOND"),
+                Triple("ПДС (Программа долгосрочных сбережений)", 30.0, 16.2 to "PDS"),
+                Triple("Фонд денежного рынка", 15.0, 15.5 to "MONEY_MARKET")
+            )
+            riskExtended.uppercase() == "MODERATELY_CONSERVATIVE" -> listOf(
+                Triple("ОФЗ и облигации надёжных эмитентов", 45.0, 15.2 to "BOND"),
+                Triple("ПДС с господдержкой", 35.0, 16.5 to "PDS"),
+                Triple("Дивидендные акции РФ (ИИС-3)", 20.0, 17.5 to "EQUITY")
+            )
+            riskExtended.uppercase() == "MODERATELY_AGGRESSIVE" -> listOf(
+                Triple("Дивидендные и ростовые акции (ИИС-3)", 45.0, 18.5 to "EQUITY"),
+                Triple("ПДС Баланс", 30.0, 16.5 to "PDS"),
+                Triple("ОФЗ и замещающие облигации", 25.0, 15.0 to "BOND")
+            )
+            riskExtended.uppercase() == "AGGRESSIVE" -> listOf(
+                Triple("Акции роста и индексные ETF (ИИС-3)", 60.0, 19.5 to "EQUITY"),
+                Triple("ПДС с высокой долей акций", 25.0, 17.0 to "PDS"),
+                Triple("Корпоративные облигации", 15.0, 15.5 to "BOND")
+            )
+            else -> listOf(
+                Triple("ОФЗ и корпоративные облигации", 40.0, 15.2 to "BOND"),
+                Triple("ПДС с софинансированием", 35.0, 16.5 to "PDS"),
+                Triple("Дивидендные акции (ИИС-3)", 25.0, 17.8 to "EQUITY")
+            )
+        }
+        return shares.mapIndexed { idx, (name, sharePct, yieldAndType) ->
+            val calcAmount = if (baseAmount > 0.0) {
+                if (isMonthly) ((baseAmount * sharePct / 100.0).roundToLong().toDouble())
+                else baseAmount * sharePct / 100.0
+            } else {
+                null
+            }
+            com.example.data.model.PortfolioInstrumentLine(
+                name = name,
+                share = sharePct,
+                yield = yieldAndType.first,
+                amount = calcAmount,
+                productType = yieldAndType.second,
+                productId = idx + 1
+            )
+        }
     }
 
     fun reset() {

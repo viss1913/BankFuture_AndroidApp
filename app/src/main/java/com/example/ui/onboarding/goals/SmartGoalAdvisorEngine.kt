@@ -295,6 +295,7 @@ object SmartGoalAdvisorEngine {
             listOf("ипотек", "первый взнос", "первоначал").any { it in q } -> GoalCategoryType.MORTGAGE_DOWN_PAYMENT
             listOf("квартир", "однуш", "двуш", "трёш", "треш", "студи", "жиль").any { it in q } -> GoalCategoryType.APARTMENT
             listOf("загород", "дом", "дач", "коттедж", "участ").any { it in q } -> GoalCategoryType.COUNTRY_HOUSE
+            listOf("переезд", "релокац", "эмиграц").any { it in q } -> GoalCategoryType.RELOCATION
             listOf("ремонт", "отделк", "дизайн", "мебел").any { it in q } -> GoalCategoryType.RENOVATION
             listOf("путешеств", "отпуск", "море", "поездк", "тур", "отдох", "европ", "турц").any { it in q } -> GoalCategoryType.TRAVEL
             listOf("свадьб", "юбилей", "торжеств", "праздник", "событ").any { it in q } -> GoalCategoryType.WEDDING_EVENT
@@ -470,6 +471,16 @@ object SmartGoalAdvisorEngine {
                 priority = GoalPriority.MEDIUM,
                 source = "catalog"
             )
+            GoalCategoryType.RELOCATION -> DraftGoal(
+                id = allocateGoalId(),
+                goalCategory = type,
+                goalTypeId = type.backendPortfolioClassId,
+                name = finalTitle,
+                targetAmountText = "2500000",
+                termYearsText = type.defaultTermYears.toString(),
+                priority = GoalPriority.MEDIUM,
+                source = "catalog"
+            )
             GoalCategoryType.CUSTOM -> DraftGoal(
                 id = allocateGoalId(),
                 goalCategory = type,
@@ -538,6 +549,7 @@ object SmartGoalAdvisorEngine {
                 }
                 add(GoalCategoryType.CAR)
                 add(GoalCategoryType.TRAVEL)
+                add(GoalCategoryType.RELOCATION)
                 add(GoalCategoryType.WEDDING_EVENT)
                 add(GoalCategoryType.RENOVATION)
                 if (!needsFirstHome) {
@@ -563,6 +575,7 @@ object SmartGoalAdvisorEngine {
                 }
                 add(GoalCategoryType.CAR)
                 add(GoalCategoryType.TRAVEL)
+                add(GoalCategoryType.RELOCATION)
                 add(GoalCategoryType.RENOVATION)
                 add(GoalCategoryType.CAPITAL)
                 if (effectiveAge >= pensionFrom) {
@@ -590,6 +603,7 @@ object SmartGoalAdvisorEngine {
                 add(GoalCategoryType.COUNTRY_HOUSE)
                 add(GoalCategoryType.APARTMENT)
                 add(GoalCategoryType.TRAVEL)
+                add(GoalCategoryType.RELOCATION)
                 add(GoalCategoryType.RENOVATION)
                 if (hasChildren) {
                     add(GoalCategoryType.CHILD_EDUCATION)
@@ -657,11 +671,9 @@ object SmartGoalAdvisorEngine {
             }
             GoalFlowSubStep.CATALOG -> {
                 if (state.goals.isEmpty()) {
-                    "Выберите вашу главную финансовую цель из каталога ниже."
-                } else if (!isElderlyClient(state.gender, state.age)) {
-                    "Выберите цель из каталога — после сохранения сразу перейдём к капиталу, либо нажмите «Далее»."
+                    "Выберите главную цель — после ввода параметров сразу перейдём к следующему этапу."
                 } else {
-                    "Сверху — уже заведённые цели, ниже — категории для дополнения плана."
+                    "Сверху — уже заведённые цели. Выберите главную цель или нажмите «Далее»."
                 }
             }
             GoalFlowSubStep.EDIT_GOAL -> {

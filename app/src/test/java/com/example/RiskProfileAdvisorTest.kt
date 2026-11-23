@@ -114,28 +114,41 @@ class RiskProfileAdvisorTest {
     }
 
     @Test
-    fun resolveGoalTypeId_prefersServerPortfolioClassesAndFallsBackToDocumentedIds() {
+    fun resolveGoalTypeId_mapsAllMainGoalsToOther_onlyCapitalPreserveToInvestment_andPreservesFixedIds() {
         val serverClasses = listOf(
-            PortfolioClassDto(id = 20, code = "PENSION", name = "Пенсия"),
-            PortfolioClassDto(id = 30, code = "EDUCATION", name = "Образование"),
-            PortfolioClassDto(id = 40, code = "REAL_ESTATE", name = "Недвижимость"),
-            PortfolioClassDto(id = 50, code = "OTHER", name = "Другие цели"),
+            PortfolioClassDto(id = 1, code = "PENSION", name = "Пенсия"),
+            PortfolioClassDto(id = 2, code = "PASSIVE_INCOME", name = "Пассивный доход"),
+            PortfolioClassDto(id = 3, code = "INVESTMENT", name = "Сохранить и приумножить"),
+            PortfolioClassDto(id = 4, code = "OTHER", name = "Прочие цели"),
             PortfolioClassDto(id = 11, code = "INHERITANCE", name = "Наследство")
         )
 
-        assertEquals(20, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.RETIREMENT, serverClasses))
-        assertEquals(30, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.CHILD_EDUCATION, serverClasses))
-        assertEquals(40, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.APARTMENT, serverClasses))
-        assertEquals(50, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.CAR, serverClasses))
+        assertEquals(1, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.RETIREMENT, serverClasses))
+        assertEquals(2, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.PASSIVE_INCOME, serverClasses))
+        assertEquals(3, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.CAPITAL_PRESERVE, serverClasses))
         assertEquals(11, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.LEGACY, serverClasses))
 
-        assertEquals(
-            GoalCategoryType.RETIREMENT.backendPortfolioClassId,
-            RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.RETIREMENT, emptyList())
-        )
-        assertEquals(
-            GoalCategoryType.CAPITAL.backendPortfolioClassId,
-            RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.CAPITAL, emptyList())
-        )
+        listOf(
+            GoalCategoryType.APARTMENT,
+            GoalCategoryType.COUNTRY_HOUSE,
+            GoalCategoryType.MORTGAGE_DOWN_PAYMENT,
+            GoalCategoryType.RELOCATION,
+            GoalCategoryType.RENOVATION,
+            GoalCategoryType.CHILD_EDUCATION,
+            GoalCategoryType.TRAVEL,
+            GoalCategoryType.CAR,
+            GoalCategoryType.WEDDING_EVENT,
+            GoalCategoryType.CAPITAL,
+            GoalCategoryType.BUSINESS,
+            GoalCategoryType.CUSTOM
+        ).forEach { category ->
+            assertEquals(4, RiskProfileAdvisor.resolveGoalTypeId(category, serverClasses))
+            assertEquals(4, RiskProfileAdvisor.resolveGoalTypeId(category, emptyList()))
+        }
+
+        assertEquals(1, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.RETIREMENT, emptyList()))
+        assertEquals(2, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.PASSIVE_INCOME, emptyList()))
+        assertEquals(3, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.CAPITAL_PRESERVE, emptyList()))
+        assertEquals(11, RiskProfileAdvisor.resolveGoalTypeId(GoalCategoryType.LEGACY, emptyList()))
     }
 }

@@ -14,21 +14,24 @@ class LifeProtectionAdvisorTest {
         val age55 = LifeProtectionAdvisor.calculateRecommendation(
             age = 55,
             monthlyIncome = 500_000.0,
-            monthlyExpenses = 100_000.0
+            monthlyExpenses = 100_000.0,
+            assetsTotal = 1_000_000.0
         )
         assertFalse(age55.isEligible)
 
         val age62 = LifeProtectionAdvisor.calculateRecommendation(
             age = 62,
             monthlyIncome = 500_000.0,
-            monthlyExpenses = 100_000.0
+            monthlyExpenses = 100_000.0,
+            assetsTotal = 1_000_000.0
         )
         assertFalse(age62.isEligible)
 
         val ageNull = LifeProtectionAdvisor.calculateRecommendation(
             age = null,
             monthlyIncome = 500_000.0,
-            monthlyExpenses = 100_000.0
+            monthlyExpenses = 100_000.0,
+            assetsTotal = 1_000_000.0
         )
         assertFalse(ageNull.isEligible)
 
@@ -36,7 +39,8 @@ class LifeProtectionAdvisorTest {
             age = 51,
             monthlyIncome = 500_000.0,
             monthlyExpenses = 100_000.0,
-            gender = "female"
+            gender = "female",
+            assetsTotal = 1_000_000.0
         )
         assertFalse(femaleAge51.isEligible)
 
@@ -44,9 +48,37 @@ class LifeProtectionAdvisorTest {
             age = 50,
             monthlyIncome = 500_000.0,
             monthlyExpenses = 100_000.0,
-            gender = "female"
+            gender = "female",
+            assetsTotal = 1_000_000.0
         )
         assertTrue(femaleAge50.isEligible)
+    }
+
+    @Test
+    fun notEligible_whenAssetsBelow500k_andEligibleAt500k() {
+        val zeroAssets = LifeProtectionAdvisor.calculateRecommendation(
+            age = 35,
+            monthlyIncome = 400_000.0,
+            monthlyExpenses = 100_000.0,
+            assetsTotal = 0.0
+        )
+        assertFalse(zeroAssets.isEligible)
+
+        val belowThreshold = LifeProtectionAdvisor.calculateRecommendation(
+            age = 35,
+            monthlyIncome = 400_000.0,
+            monthlyExpenses = 100_000.0,
+            assetsTotal = 499_999.0
+        )
+        assertFalse(belowThreshold.isEligible)
+
+        val atThreshold = LifeProtectionAdvisor.calculateRecommendation(
+            age = 35,
+            monthlyIncome = 400_000.0,
+            monthlyExpenses = 100_000.0,
+            assetsTotal = 500_000.0
+        )
+        assertTrue(atThreshold.isEligible)
     }
 
     @Test
@@ -55,7 +87,8 @@ class LifeProtectionAdvisorTest {
         val lowSurplus = LifeProtectionAdvisor.calculateRecommendation(
             age = 35,
             monthlyIncome = 100_000.0,
-            monthlyExpenses = 90_000.0
+            monthlyExpenses = 90_000.0,
+            assetsTotal = 1_000_000.0
         )
         assertFalse(lowSurplus.isEligible)
         assertEquals(240_000.0, lowSurplus.rawCalculatedLimit, 0.01)
@@ -63,7 +96,8 @@ class LifeProtectionAdvisorTest {
         val deficit = LifeProtectionAdvisor.calculateRecommendation(
             age = 35,
             monthlyIncome = 100_000.0,
-            monthlyExpenses = 140_000.0
+            monthlyExpenses = 140_000.0,
+            assetsTotal = 1_000_000.0
         )
         assertFalse(deficit.isEligible)
         assertEquals(0.0, deficit.rawCalculatedLimit, 0.01)
@@ -75,7 +109,8 @@ class LifeProtectionAdvisorTest {
         val minRec = LifeProtectionAdvisor.calculateRecommendation(
             age = 40,
             monthlyIncome = 112_500.0,
-            monthlyExpenses = 100_000.0
+            monthlyExpenses = 100_000.0,
+            assetsTotal = 1_000_000.0
         )
         assertTrue(minRec.isEligible)
         assertEquals(300_000.0, minRec.recommendedLimit, 0.01)
@@ -85,7 +120,8 @@ class LifeProtectionAdvisorTest {
         val state = OnboardingFormState(
             age = 38,
             avgMonthlyIncomeText = "300000",
-            expenseOtherText = "150000"
+            expenseOtherText = "150000",
+            capitalDepositsText = "1000000"
         )
         val midRec = LifeProtectionAdvisor.calculateRecommendation(state)
         assertTrue(midRec.isEligible)
@@ -100,7 +136,8 @@ class LifeProtectionAdvisorTest {
         val cappedRec = LifeProtectionAdvisor.calculateRecommendation(
             age = 42,
             monthlyIncome = 600_000.0,
-            monthlyExpenses = 200_000.0
+            monthlyExpenses = 200_000.0,
+            assetsTotal = 2_000_000.0
         )
         assertTrue(cappedRec.isEligible)
         assertEquals(9_600_000.0, cappedRec.rawCalculatedLimit, 0.01)

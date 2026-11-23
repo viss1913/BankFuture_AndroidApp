@@ -166,6 +166,7 @@ class SmartGoalAdvisorEngineTest {
         assertEquals(GoalCategoryType.COUNTRY_HOUSE, SmartGoalAdvisorEngine.matchFreeTextGoal("построить загородный дом"))
         assertEquals(GoalCategoryType.TRAVEL, SmartGoalAdvisorEngine.matchFreeTextGoal("поехать в отпуск на море"))
         assertEquals(GoalCategoryType.MORTGAGE_DOWN_PAYMENT, SmartGoalAdvisorEngine.matchFreeTextGoal("накопить на первый взнос по ипотеке"))
+        assertEquals(GoalCategoryType.RELOCATION, SmartGoalAdvisorEngine.matchFreeTextGoal("переезд в другой город"))
         assertEquals(GoalCategoryType.CHILD_EDUCATION, SmartGoalAdvisorEngine.matchFreeTextGoal("обучение сына в вузе"))
         assertNull(SmartGoalAdvisorEngine.matchFreeTextGoal("абвгд"))
     }

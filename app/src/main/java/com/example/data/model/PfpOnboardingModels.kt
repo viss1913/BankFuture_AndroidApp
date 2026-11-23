@@ -271,7 +271,7 @@ data class ClientExpensePayload(
 data class ClientGoalPayload(
     @Json(name = "goal_type_id") val goalTypeId: Int,
     val name: String,
-    @Json(name = "target_amount") val targetAmount: Double,
+    @Json(name = "target_amount") val targetAmount: Double? = null,
     @Json(name = "desired_monthly_income") val desiredMonthlyIncome: Double? = null,
     @Json(name = "term_months") val termMonths: Int,
     @Json(name = "risk_profile") val riskProfile: String,
@@ -288,7 +288,7 @@ data class ClientGoalPayload(
 data class CalculationGoalPayload(
     @Json(name = "goal_type_id") val goalTypeId: Int,
     val name: String,
-    @Json(name = "target_amount") val targetAmount: Double,
+    @Json(name = "target_amount") val targetAmount: Double? = null,
     @Json(name = "term_months") val termMonths: Int,
     @Json(name = "risk_profile") val riskProfile: String,
     @Json(name = "risk_profile_extended") val riskProfileExtended: String? = null,
@@ -446,12 +446,22 @@ data class GoalCalculationSummary(
 )
 
 @JsonClass(generateAdapter = true)
+data class NestedPortfolioDto(
+    val id: Int? = null,
+    val name: String? = null,
+    val instruments: List<PortfolioInstrumentLine> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
 data class GoalCalculationDetails(
     @Json(name = "portfolio_id") val portfolioId: Int? = null,
     @Json(name = "portfolio_name") val portfolioName: String? = null,
+    val portfolio: NestedPortfolioDto? = null,
     @Json(name = "program_name") val programName: String? = null,
     @Json(name = "company_name") val companyName: String? = null,
     @Json(name = "insurer_name") val insurerName: String? = null,
+    @Json(name = "target_amount_initial") val targetAmountInitial: Double? = null,
+    @Json(name = "target_capital_required") val targetCapitalRequired: Double? = null,
     @Json(name = "tax_deduction_2026") val taxDeduction2026: Double? = null,
     @Json(name = "total_tax_deductions") val totalTaxDeductions: Double? = null,
     @Json(name = "initial_instruments") val initialInstruments: List<PortfolioInstrumentLine> = emptyList(),

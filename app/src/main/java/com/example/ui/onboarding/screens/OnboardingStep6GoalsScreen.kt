@@ -497,7 +497,7 @@ private fun GoalCatalogSubStep(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Добавить цель из каталога",
+                        text = "Главные цели",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -669,47 +669,22 @@ private fun GoalEditSubStep(
                     }
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                OutlinedButton(
+                    onClick = { callbacks.onRemoveGoal(goal.id) },
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("goal_editor_delete_btn")
                 ) {
-                    OutlinedButton(
-                        onClick = { callbacks.onRemoveGoal(goal.id) },
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("goal_editor_delete_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Удалить цель",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Удалить", color = MaterialTheme.colorScheme.error)
-                    }
-
-                    Button(
-                        onClick = callbacks.onFinishGoalEditor,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = IvoryOnPrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("goal_editor_save_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Сохранить")
-                    }
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Удалить цель",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Удалить цель", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -946,7 +921,7 @@ private fun GoalSummarySubStep(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Добавить цель из каталога")
+            Text("Выбрать главную цель")
         }
     }
 }

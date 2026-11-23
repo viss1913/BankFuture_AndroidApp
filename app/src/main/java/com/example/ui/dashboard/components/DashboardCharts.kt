@@ -38,7 +38,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.data.model.CalculatedGoalResultDto
+import com.example.ui.dashboard.PortfolioAnalytics
+import com.example.ui.theme.BrassSecondary
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.theme.ParchmentGoldContainer
+import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.SubtleHairlineOutline
 import com.example.util.OnboardingFormatters
 import java.util.Calendar
 import java.util.TreeMap
@@ -116,12 +124,12 @@ fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<Trajectory
         var totalCap = 0.0
         var totalBen = 0.0
         for (goal in goals) {
-            val sum = goal.summary ?: continue
-            val gYears = (((goal.termMonths ?: sum.targetMonths ?: 12) + 11) / 12).coerceAtLeast(1)
-            val init = sum.initialCapital ?: 0.0
-            val end = sum.projectedCapitalAtEnd ?: sum.totalCapitalAtEnd ?: init
-            val monthly = sum.monthlyReplenishment ?: 0.0
-            val annualYield = (sum.accumulationYieldPercent ?: sum.portfolioYieldAnnual ?: 12.0) / 100.0
+            val sum = goal.summary
+            val gYears = (((goal.termMonths ?: sum?.targetMonths ?: 12) + 11) / 12).coerceAtLeast(1)
+            val init = PortfolioAnalytics.effectiveInitialCapital(goal)
+            val end = PortfolioAnalytics.effectiveTargetOrProjectedCapital(goal)
+            val monthly = PortfolioAnalytics.effectiveMonthlyReplenishment(goal)
+            val annualYield = (PortfolioAnalytics.effectiveGoalYieldPercent(goal) ?: 12.0) / 100.0
             val effectiveYr = yr.coerceAtMost(gYears)
 
             val valueAtYear = if (effectiveYr == 0) {
@@ -150,7 +158,7 @@ fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<Trajectory
                 }
             }
             totalCap += valueAtYear
-            val goalSupport = (sum.totalTaxBenefit ?: 0.0) + (sum.totalCofinancing ?: 0.0)
+            val goalSupport = PortfolioAnalytics.effectiveTaxAndCofinancing(goal)
             totalBen += goalSupport * (effectiveYr.toDouble() / gYears.toDouble())
         }
         TrajectoryPoint(
@@ -179,10 +187,10 @@ fun CapitalTrajectoryChart(
     val gridColor = MaterialTheme.colorScheme.outlineVariant
 
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, SubtleHairlineOutline),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -402,10 +410,10 @@ fun AllocationDonutChart(
     }
 
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, SubtleHairlineOutline),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(

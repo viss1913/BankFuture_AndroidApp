@@ -161,7 +161,7 @@ fun OnboardingWizardScreen(
         7 -> {
             val subSubtitle = when (state.goalFlowSubStep) {
                 GoalFlowSubStep.AI_SUGGESTIONS -> "Умный подбор целей"
-                GoalFlowSubStep.CATALOG -> "Каталог и заведённые цели"
+                GoalFlowSubStep.CATALOG -> "Главные цели"
                 GoalFlowSubStep.EDIT_GOAL -> "Параметры цели"
                 GoalFlowSubStep.SUMMARY -> "Список целей"
             }

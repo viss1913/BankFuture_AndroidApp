@@ -56,10 +56,10 @@ fun DashboardFinanceReportSection(
     ) {
         // Official HTML / PDF Report Card
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+            color = com.example.ui.theme.PureCardSurface,
+            tonalElevation = 1.dp,
+            border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -217,10 +217,10 @@ fun DashboardFinanceReportSection(
 
         if (hasBalance) {
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                color = com.example.ui.theme.PureCardSurface,
+                tonalElevation = 1.dp,
+                border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -340,10 +340,10 @@ fun DashboardFinanceReportSection(
         // Budget Card
         if ((dashboard.avgMonthlyIncome ?: 0.0) > 0.0 || dashboard.expenses.isNotEmpty()) {
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                color = com.example.ui.theme.PureCardSurface,
+                tonalElevation = 1.dp,
+                border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

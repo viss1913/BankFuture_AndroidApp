@@ -19,6 +19,7 @@ data class LifeProtectionRecommendation(
 object LifeProtectionAdvisor {
 
     const val MIN_AGE_EXCLUSIVE = 55
+    const val MIN_ASSETS_RUB = 500_000.0
     const val MIN_LIMIT_RUB = 300_000.0
     const val MAX_LIMIT_RUB = 5_000_000.0
     const val SURPLUS_SHARE = 0.10
@@ -29,7 +30,8 @@ object LifeProtectionAdvisor {
             age = state.age,
             monthlyIncome = state.householdMonthlyIncome,
             monthlyExpenses = state.totalMonthlyExpenses,
-            gender = state.gender
+            gender = state.gender,
+            assetsTotal = state.assetsTotal
         )
     }
 
@@ -37,7 +39,8 @@ object LifeProtectionAdvisor {
         age: Int?,
         monthlyIncome: Double,
         monthlyExpenses: Double,
-        gender: String? = null
+        gender: String? = null,
+        assetsTotal: Double = 0.0
     ): LifeProtectionRecommendation {
         val monthlySurplus = (monthlyIncome - monthlyExpenses).coerceAtLeast(0.0)
         val rawLimit = (monthlySurplus * SURPLUS_SHARE * 12.0 * HORIZON_YEARS)
@@ -59,6 +62,20 @@ object LifeProtectionAdvisor {
                 } else {
                     "Возраст 55 лет и старше"
                 },
+                explanationText = ""
+            )
+        }
+
+        if (assetsTotal < MIN_ASSETS_RUB) {
+            return LifeProtectionRecommendation(
+                isEligible = false,
+                clientAge = age,
+                monthlySurplus = monthlySurplus,
+                rawCalculatedLimit = rawLimit,
+                recommendedLimit = 0.0,
+                recommendedTermYears = 10,
+                wasCappedAtMax = false,
+                ineligibilityReason = "Сумма активов менее 500 000 ₽",
                 explanationText = ""
             )
         }

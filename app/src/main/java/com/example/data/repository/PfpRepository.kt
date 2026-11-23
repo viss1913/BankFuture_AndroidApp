@@ -611,7 +611,8 @@ class PfpRepository(
                     fio = fullName.takeIf { it.isNotBlank() },
                     phone = request.client.phone,
                     email = request.client.email,
-                    avgMonthlyIncome = request.client.avgMonthlyIncome,
+                    avgMonthlyIncome = request.client.avgMonthlyIncome?.takeIf { it > 0.0 }
+                        ?: request.goals?.firstNotNullOfOrNull { it.avgMonthlyIncome?.takeIf { v -> v > 0.0 } },
                     totalLiquidCapital = request.client.totalLiquidCapital,
                     riskProfileAnswers = request.client.riskProfileAnswers,
                     riskQuestionnaireVersionId = request.client.riskQuestionnaireVersionId,
@@ -726,12 +727,14 @@ class PfpRepository(
             PfpDashboardParser.parseClientRow(obj)
 
         fun defaultPortfolioClasses(): List<PortfolioClassDto> = listOf(
-            PortfolioClassDto(id = 7, code = "FIN_RESERVE", name = "Финансовый резерв"),
+            PortfolioClassDto(id = 1, code = "PENSION", name = "Пенсия"),
             PortfolioClassDto(id = 2, code = "PASSIVE_INCOME", name = "Пассивный доход"),
-            PortfolioClassDto(id = 3, code = "INVESTMENT", name = "Инвестиции / Крупная цель"),
+            PortfolioClassDto(id = 3, code = "INVESTMENT", name = "Сохранить и приумножить"),
+            PortfolioClassDto(id = 4, code = "OTHER", name = "Прочие цели"),
             PortfolioClassDto(id = 5, code = "LIFE", name = "Защита семьи (НСЖ)"),
-            PortfolioClassDto(id = 11, code = "INHERITANCE", name = "Наследство и передача капитала"),
-            PortfolioClassDto(id = 8, code = "RENT", name = "Рентный доход")
+            PortfolioClassDto(id = 7, code = "FIN_RESERVE", name = "Финансовый резерв"),
+            PortfolioClassDto(id = 8, code = "RENT", name = "Рентный доход"),
+            PortfolioClassDto(id = 11, code = "INHERITANCE", name = "Наследство и передача капитала")
         )
 
         /**

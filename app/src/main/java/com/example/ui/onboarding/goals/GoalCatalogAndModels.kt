@@ -26,7 +26,7 @@ enum class GoalCategoryType(
         shortHint = "Привычный уровень жизни на пенсии",
         groupName = "Долгосрочная",
         repeatable = false,
-        backendPortfolioClassId = 2,
+        backendPortfolioClassId = 1,
         defaultTermYears = 15
     ),
     CAPITAL_PRESERVE(
@@ -53,7 +53,7 @@ enum class GoalCategoryType(
         shortHint = "Вуз и развитие без нагрузки на бюджет",
         groupName = "Семья",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 10
     ),
     APARTMENT(
@@ -62,7 +62,7 @@ enum class GoalCategoryType(
         shortHint = "Покупка новой или расширение жилья",
         groupName = "Недвижимость",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 5
     ),
     COUNTRY_HOUSE(
@@ -71,7 +71,7 @@ enum class GoalCategoryType(
         shortHint = "Собственный дом или участок",
         groupName = "Недвижимость",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 7
     ),
     MORTGAGE_DOWN_PAYMENT(
@@ -80,8 +80,17 @@ enum class GoalCategoryType(
         shortHint = "Накопить стартовую сумму для покупки",
         groupName = "Недвижимость",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 3
+    ),
+    RELOCATION(
+        code = "relocation",
+        title = "Переезд",
+        shortHint = "Финансовый запас для смены города или страны",
+        groupName = "Образ жизни",
+        repeatable = true,
+        backendPortfolioClassId = 4,
+        defaultTermYears = 2
     ),
     RENOVATION(
         code = "renovation",
@@ -89,7 +98,7 @@ enum class GoalCategoryType(
         shortHint = "Обновление интерьера и обустройство",
         groupName = "Недвижимость",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 1
     ),
     TRAVEL(
@@ -98,7 +107,7 @@ enum class GoalCategoryType(
         shortHint = "Отпуск мечты или регулярные поездки",
         groupName = "Образ жизни",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 1
     ),
     CAR(
@@ -107,7 +116,7 @@ enum class GoalCategoryType(
         shortHint = "Покупка или обновление машины",
         groupName = "Образ жизни",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 2
     ),
     WEDDING_EVENT(
@@ -116,7 +125,7 @@ enum class GoalCategoryType(
         shortHint = "Важное семейное торжество",
         groupName = "Образ жизни",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 1
     ),
     CAPITAL(
@@ -125,7 +134,7 @@ enum class GoalCategoryType(
         shortHint = "Накопить целевую сумму на будущее",
         groupName = "Финансы",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 10
     ),
     BUSINESS(
@@ -134,7 +143,7 @@ enum class GoalCategoryType(
         shortHint = "Стартовый капитал для проекта",
         groupName = "Финансы",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 3
     ),
     CUSTOM(
@@ -143,7 +152,7 @@ enum class GoalCategoryType(
         shortHint = "Любая индивидуальная финансовая цель",
         groupName = "Прочее",
         repeatable = true,
-        backendPortfolioClassId = 3,
+        backendPortfolioClassId = 4,
         defaultTermYears = 3
     )
 }
