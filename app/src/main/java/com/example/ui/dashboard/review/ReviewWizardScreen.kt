@@ -26,9 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -36,10 +37,8 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,7 +50,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +65,6 @@ import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.ReportUiState
-import com.example.ui.onboarding.components.AthenaLeafSeal
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -76,7 +73,6 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.IvoryOnPrimary
 import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.TerracottaError
@@ -116,54 +112,39 @@ fun ReviewWizardScreen(
         }
     }
 
-    val offers = remember(dashboard, wizardState.draftsByStep) {
-        ReviewWizardCalculator.buildPartnerOffers(dashboard, wizardState.draftsByStep)
-    }
+    val goals = calculation?.goals.orEmpty()
 
     EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
-            bottomBar = {
-                ReviewWizardBottomBar(
-                    wizardState = wizardState,
-                    onPrevious = callbacks.onPreviousStep,
-                    onNext = callbacks.onNextStep,
-                    onStart = callbacks.onStartWizard,
-                    onEnterDashboard = callbacks.onEnterFullDashboard
-                )
-            }
-        ) { innerPadding ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 28.dp)
-            ) {
-                item {
+            topBar = {
+                Surface(
+                    color = AlabasterBackground.copy(alpha = 0.96f),
+                    border = BorderStroke(0.8.dp, SubtleHairlineOutline)
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 580.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Top row: Brand tag + Skip link
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "FAMILY OFFICE • РАЗБОР ПЛАНА",
+                                    text = "FAMILY OFFICE • ПРЕЗЕНТАЦИЯ ПЛАНА",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        letterSpacing = 0.8.sp,
+                                        letterSpacing = 0.7.sp,
                                         fontWeight = FontWeight.SemiBold
                                     ),
                                     color = BrassSecondary,
@@ -172,6 +153,7 @@ fun ReviewWizardScreen(
                                 )
                                 TextButton(
                                     onClick = callbacks.onSkipToDashboard,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("wizard_skip_top_btn")
@@ -186,7 +168,6 @@ fun ReviewWizardScreen(
                                 }
                             }
 
-                            // Pyramid 4-step progress indicator
                             if (wizardState.activePyramidSteps.isNotEmpty()) {
                                 PyramidProgressStrip(
                                     steps = wizardState.activePyramidSteps,
@@ -196,113 +177,106 @@ fun ReviewWizardScreen(
                         }
                     }
                 }
-
-                item {
+            },
+            bottomBar = {
+                ReviewWizardBottomBar(
+                    wizardState = wizardState,
+                    onPrevious = callbacks.onPreviousStep,
+                    onNext = callbacks.onNextStep,
+                    onStart = callbacks.onStartWizard,
+                    onEnterDashboard = callbacks.onEnterFullDashboard
+                )
+            }
+        ) { innerPadding ->
+            AnimatedContent(
+                targetState = wizardState.currentStep,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(140))
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                label = "review_wizard_step_transition"
+            ) { step ->
+                // Each step owns its own fresh ScrollState starting at 0,
+                // guaranteeing the screen is ALWAYS at the top so Athena's message is immediately visible.
+                val stepScrollState = rememberScrollState(initial = 0)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(stepScrollState)
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 14.dp, bottom = 28.dp)
+                        .testTag("wizard_scroll_container_${step.analyticsKey}"),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.TopCenter
+                            .widthIn(max = 580.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 580.dp)
-                        ) {
-                            AnimatedContent(
-                                targetState = wizardState.currentStep,
-                                transitionSpec = {
-                                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
-                                },
-                                label = "review_wizard_step_transition"
-                            ) { step ->
-                                when (step) {
-                                    ReviewWizardStep.INTRO -> WizardIntroBody(
+                        when (step) {
+                            ReviewWizardStep.INTRO -> WizardIntroBody(
+                                dashboard = dashboard,
+                                calculation = calculation,
+                                wizardState = wizardState,
+                                reportState = reportState,
+                                onSkip = callbacks.onSkipToDashboard,
+                                onDownloadDraftPdf = { callbacks.onDownloadPdf("intro") }
+                            )
+                            ReviewWizardStep.RESERVE -> {
+                                val draft = wizardState.draftsByStep[ReviewWizardStep.RESERVE]
+                                if (draft != null) {
+                                    ReservePresentationStepBody(
                                         dashboard = dashboard,
-                                        calculation = calculation,
-                                        wizardState = wizardState,
-                                        reportState = reportState,
-                                        onSkip = callbacks.onSkipToDashboard,
-                                        onDownloadDraftPdf = { callbacks.onDownloadPdf("intro") }
-                                    )
-                                    ReviewWizardStep.RESERVE -> {
-                                        val draft = wizardState.draftsByStep[ReviewWizardStep.RESERVE]
-                                        if (draft != null) {
-                                            ReserveReviewStepBody(
-                                                dashboard = dashboard,
-                                                draft = draft,
-                                                selectedProductIds = wizardState.selectedProductIds,
-                                                offers = offers,
-                                                onUpdateDraft = callbacks.onUpdateDraft,
-                                                onSelectReserveChoice = callbacks.onSelectReserveChoice
-                                            )
-                                        }
-                                    }
-                                    ReviewWizardStep.LIFE -> {
-                                        val draft = wizardState.draftsByStep[ReviewWizardStep.LIFE]
-                                        if (draft != null) {
-                                            LifeReviewStepBody(
-                                                draft = draft,
-                                                selectedProductIds = wizardState.selectedProductIds,
-                                                offers = offers,
-                                                onUpdateDraft = callbacks.onUpdateDraft,
-                                                onToggleProduct = callbacks.onToggleProduct
-                                            )
-                                        }
-                                    }
-                                    ReviewWizardStep.PENSION -> {
-                                        val draft = wizardState.draftsByStep[ReviewWizardStep.PENSION]
-                                        if (draft != null) {
-                                            PensionReviewStepBody(
-                                                draft = draft,
-                                                selectedProductIds = wizardState.selectedProductIds,
-                                                offers = offers,
-                                                onUpdateDraft = callbacks.onUpdateDraft,
-                                                onToggleProduct = callbacks.onToggleProduct
-                                            )
-                                        }
-                                    }
-                                    ReviewWizardStep.MAIN_GOAL -> {
-                                        val draft = wizardState.draftsByStep[ReviewWizardStep.MAIN_GOAL]
-                                        if (draft != null) {
-                                            MainGoalReviewStepBody(
-                                                dashboard = dashboard,
-                                                draft = draft,
-                                                allDrafts = wizardState.draftsByStep,
-                                                selectedProductIds = wizardState.selectedProductIds,
-                                                offers = offers,
-                                                onUpdateDraft = callbacks.onUpdateDraft,
-                                                onToggleProduct = callbacks.onToggleProduct
-                                            )
-                                        }
-                                    }
-                                    ReviewWizardStep.FINAL -> WizardFinalBody(
-                                        dashboard = dashboard,
-                                        calculation = calculation,
-                                        wizardState = wizardState,
-                                        offers = offers,
-                                        reportState = reportState,
-                                        canSendEmail = canSendEmail,
-                                        onDownloadPdf = { callbacks.onDownloadPdf("final") },
-                                        onSendEmail = callbacks.onSendEmail,
-                                        onOpenCheckout = callbacks.onOpenCheckout
+                                        draft = draft,
+                                        goalDto = goals.getOrNull(draft.goalIndex)
                                     )
                                 }
                             }
+                            ReviewWizardStep.LIFE -> {
+                                val draft = wizardState.draftsByStep[ReviewWizardStep.LIFE]
+                                if (draft != null) {
+                                    LifePresentationStepBody(
+                                        draft = draft,
+                                        goalDto = goals.getOrNull(draft.goalIndex)
+                                    )
+                                }
+                            }
+                            ReviewWizardStep.PENSION -> {
+                                val draft = wizardState.draftsByStep[ReviewWizardStep.PENSION]
+                                if (draft != null) {
+                                    PensionPresentationStepBody(
+                                        draft = draft,
+                                        goalDto = goals.getOrNull(draft.goalIndex)
+                                    )
+                                }
+                            }
+                            ReviewWizardStep.MAIN_GOAL -> {
+                                val draft = wizardState.draftsByStep[ReviewWizardStep.MAIN_GOAL]
+                                if (draft != null) {
+                                    MainGoalPresentationStepBody(
+                                        dashboard = dashboard,
+                                        draft = draft,
+                                        goalDto = goals.getOrNull(draft.goalIndex),
+                                        allDrafts = wizardState.draftsByStep
+                                    )
+                                }
+                            }
+                            ReviewWizardStep.FINAL -> WizardFinalBody(
+                                dashboard = dashboard,
+                                calculation = calculation,
+                                wizardState = wizardState,
+                                reportState = reportState,
+                                canSendEmail = canSendEmail,
+                                onDownloadPdf = { callbacks.onDownloadPdf("final") },
+                                onSendEmail = callbacks.onSendEmail
+                            )
                         }
                     }
                 }
             }
         }
-    }
-
-    wizardState.checkoutOffer?.let { offer ->
-        PartnerCheckoutDialog(
-            offer = offer,
-            isAlreadySubmitted = offer.id in wizardState.submittedCheckoutIds,
-            onConfirm = { callbacks.onConfirmCheckout(offer) },
-            onDismiss = callbacks.onDismissCheckout
-        )
     }
 }
 
@@ -317,56 +291,49 @@ private fun PyramidProgressStrip(
         else -> steps.indexOf(currentStep)
     }
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = PureCardSurface,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            steps.forEachIndexed { idx, step ->
-                val isDone = idx < activeIdx
-                val isCurrent = idx == activeIdx
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                when {
-                                    isDone -> EmeraldPrimary
-                                    isCurrent -> BrassSecondary
-                                    else -> SubtleHairlineOutline
-                                }
-                            )
-                    )
-                    Text(
-                        text = "${idx + 1}. ${step.shortTitle}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium
-                        ),
-                        color = when {
-                            isCurrent -> EmeraldPrimary
-                            isDone -> CharcoalOnBackground
-                            else -> MutedSageOnSurfaceVariant
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        steps.forEachIndexed { idx, step ->
+            val isDone = idx < activeIdx
+            val isCurrent = idx == activeIdx
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            when {
+                                isDone -> EmeraldPrimary
+                                isCurrent -> BrassSecondary
+                                else -> SubtleHairlineOutline
+                            }
+                        )
+                )
+                Text(
+                    text = "${idx + 1}. ${step.shortTitle}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = when {
+                        isCurrent -> EmeraldPrimary
+                        isDone -> CharcoalOnBackground
+                        else -> MutedSageOnSurfaceVariant
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -391,24 +358,32 @@ private fun WizardIntroBody(
     val totalBenefit = calculation?.summary?.totalStateBenefit
         ?: calculation?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits
         ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
+    val stepsCount = wizardState.activePyramidSteps.size
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Editorial emerald hero summary card
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Athena speaks FIRST at the very top of the screen
+        AthenaStepSpeechCard(
+            tag = "ПЕРСОНАЛЬНЫЙ СОВЕТНИК",
+            title = "Ваш финансовый план готов — давайте разберём его суть",
+            message = "Я выстроила ваш план по классической пирамиде финансового планирования: сначала защитный фундамент (ликвидный резерв и страхование), затем долгосрочный рост с господдержкой и ваша главная цель. За $stepsCount ${stepsWord(stepsCount)} я простыми словами объясню, зачем нужен каждый уровень и как именно будут работать ваши деньги."
+        )
+
+        // Editorial emerald summary card
         val heroGradient = Brush.linearGradient(
             colors = listOf(Color(0xFF0A2C20), EmeraldPrimary, Color(0xFF154735))
         )
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = Color.Transparent,
             border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
-            shadowElevation = 4.dp,
+            shadowElevation = 3.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .background(heroGradient)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -416,7 +391,7 @@ private fun WizardIntroBody(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "ВАШ ПЛАН ГОТОВ",
+                        text = "ИТОГ РАСЧЁТА",
                         style = MaterialTheme.typography.labelSmall.copy(
                             letterSpacing = 1.sp,
                             fontWeight = FontWeight.SemiBold
@@ -440,170 +415,154 @@ private fun WizardIntroBody(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
+                        longTermCapital
+                    } else {
+                        totalCapital
+                    }
                     Text(
-                        text = OnboardingFormatters.formatRub(totalCapital),
+                        text = OnboardingFormatters.formatRub(primaryCapital),
                         style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 31.sp,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = IvoryOnPrimary,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val horizonText = longTermHorizon?.let { " ($it)" }.orEmpty()
                     Text(
-                        text = "Совокупный прогнозный капитал по плану",
+                        text = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
+                            "Прогнозный долгосрочный капитал$horizonText"
+                        } else {
+                            "Прогнозный капитал по плану$horizonText"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFC8D7D0)
                     )
                 }
 
-                // Explicit separation of short-term reserve vs long-term capital
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.09f),
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (shortTermReserve > 0.0) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Краткосрочный резерв (1 год)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFC8D7D0),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = OnboardingFormatters.formatRub(shortTermReserve),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = IvoryOnPrimary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                        if (longTermCapital > 0.0) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                val horizonSuffix = longTermHorizon?.let { " ($it)" }.orEmpty()
-                                Text(
-                                    text = "Инвестиционный капитал$horizonSuffix",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFC8D7D0),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = OnboardingFormatters.formatRub(longTermCapital),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color(0xFFF6D58E),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (totalBenefit > 0.0) {
+                if (shortTermReserve > 0.0 || totalBenefit > 0.0) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF6D58E).copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White.copy(alpha = 0.09f),
+                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Господдержка и налоговые вычеты: +${OnboardingFormatters.formatRub(totalBenefit)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFFF6D58E),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Athena intro card explaining the pyramid logic
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AthenaLeafSeal(size = 26.dp)
-                    Text(
-                        text = "АФИНА • ПЕРСОНАЛЬНЫЙ СОВЕТНИК",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.6.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = BrassSecondary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                Text(
-                    text = "Пройдёмся по вашему плану за ${wizardState.activePyramidSteps.size} шага",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary
-                )
-                Text(
-                    text = "Чтобы не перегружать вас десятками таблиц, мы разберём план по пирамиде финансового планирования: от базового резерва и защиты семьи к пенсионному капиталу и вашей главной цели. На каждом шаге вы сможете подстроить суммы и выбрать удобные продукты.",
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                    color = CharcoalOnBackground.copy(alpha = 0.88f)
-                )
-
-                // Pyramid roadmap chips
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    wizardState.activePyramidSteps.forEachIndexed { idx, step ->
-                        val draft = wizardState.draftsByStep[step]
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MintSageContainer,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
+                            if (shortTermReserve > 0.0) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
                                     Text(
-                                        text = "${idx + 1}",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = EmeraldPrimary
+                                        text = "Краткосрочный резерв (1 год)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFC8D7D0),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = OnboardingFormatters.formatRub(shortTermReserve),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = IvoryOnPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
-                            Text(
-                                text = draft?.goalName ?: step.shortTitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = CharcoalOnBackground,
-                                maxLines = 2,
-                                modifier = Modifier.weight(1f)
-                            )
+                            if (totalBenefit > 0.0) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Вычеты и господдержка",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFC8D7D0),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "+${OnboardingFormatters.formatRub(totalBenefit)}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color(0xFFF6D58E),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Secondary skip & draft PDF links
+        // Pyramid roadmap overview
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = PureCardSurface,
+            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Что мы разберём по шагам",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = EmeraldPrimary
+                )
+                wizardState.activePyramidSteps.forEachIndexed { idx, step ->
+                    val draft = wizardState.draftsByStep[step]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MintSageContainer,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = EmeraldPrimary
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = draft?.goalName ?: step.shortTitle,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = CharcoalOnBackground,
+                                maxLines = 2
+                            )
+                            draft?.let { d ->
+                                Text(
+                                    text = "${termLabelRu(d.termMonths)} • ${OnboardingFormatters.formatRub(d.projectedCapital)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedSageOnSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Secondary skip & PDF links
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -642,7 +601,7 @@ private fun WizardIntroBody(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "Черновик PDF",
+                        text = "Скачать PDF",
                         maxLines = 1,
                         softWrap = false
                     )
@@ -658,12 +617,10 @@ private fun WizardFinalBody(
     dashboard: ClientDashboardData,
     calculation: CalculationResponse?,
     wizardState: ReviewWizardState,
-    offers: List<PartnerProductOffer>,
     reportState: ReportUiState,
     canSendEmail: Boolean,
     onDownloadPdf: () -> Unit,
-    onSendEmail: () -> Unit,
-    onOpenCheckout: (PartnerProductOffer) -> Unit
+    onSendEmail: () -> Unit
 ) {
     val context = LocalContext.current
     val goals = calculation?.goals.orEmpty()
@@ -676,13 +633,12 @@ private fun WizardFinalBody(
         ?: calculation?.summary?.taxBenefitsSummary?.totals?.totalStateBenefits
         ?: goals.sumOf(PortfolioAnalytics::effectiveTaxAndCofinancing)
     val loadPct = ReviewWizardCalculator.computeFreeCashflowLoadPercent(dashboard, wizardState.draftsByStep)
-    val basket = offers.filter { it.id in wizardState.selectedProductIds }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AthenaStepSpeechCard(
-            tag = "ИТОГ • ПЛАН УТВЕРЖДЁН",
-            title = "Ваш персональный план настроен",
-            message = "Все корректировки применены. Вы можете скачать обновлённый PDF-отчёт, отправить его себе или перейти к пошаговому оформлению выбранных продуктов."
+            tag = "ИТОГ ПРЕЗЕНТАЦИИ",
+            title = "Теперь у вас есть полная картина вашего плана",
+            message = "Мы прошли все уровни финансовой пирамиды — от защитного резерва и страхового щита до долгосрочного капитала и главной цели. Теперь вы можете перейти в полный дашборд для детального просмотра портфелей, вычетов и продуктов, или сразу сохранить PDF-отчёт."
         )
 
         // Final Summary Card
@@ -696,37 +652,50 @@ private fun WizardFinalBody(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val primaryCapital = if (shortTermReserve > 0.0 && longTermCapital > 0.0) {
+                    longTermCapital
+                } else {
+                    totalCapital
+                }
                 Text(
-                    text = "ИТОГОВЫЙ ПРОГНОЗНЫЙ КАПИТАЛ",
+                    text = if (shortTermReserve > 0.0 && longTermCapital > 0.0 && !longTermHorizon.isNullOrBlank()) {
+                        "ДОЛГОСРОЧНЫЙ КАПИТАЛ ($longTermHorizon)".uppercase()
+                    } else {
+                        "ИТОГОВЫЙ ПРОГНОЗНЫЙ КАПИТАЛ"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
                     color = Color(0xFFE6CA8B)
                 )
                 Text(
-                    text = OnboardingFormatters.formatRub(totalCapital),
+                    text = OnboardingFormatters.formatRub(primaryCapital),
                     style = MaterialTheme.typography.displaySmall.copy(
                         fontSize = 30.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = IvoryOnPrimary
+                    color = IvoryOnPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (shortTermReserve > 0.0 || longTermCapital > 0.0) {
-                    val parts = buildList {
-                        if (shortTermReserve > 0.0) add("Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}")
-                        if (longTermCapital > 0.0) {
-                            val h = longTermHorizon?.let { " ($it)" }.orEmpty()
-                            add("Инвестиции$h: ${OnboardingFormatters.formatRub(longTermCapital)}")
-                        }
-                    }
-                    Text(
-                        text = parts.joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFC8D7D0)
-                    )
-                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (shortTermReserve > 0.0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "Резерв (1 год): ${OnboardingFormatters.formatRub(shortTermReserve)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IvoryOnPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     if (totalBenefit > 0.0) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -761,80 +730,111 @@ private fun WizardFinalBody(
             }
         }
 
-        // Sync status badge if syncing/synced
-        if (wizardState.isSyncingBackend || !wizardState.syncNotice.isNullOrBlank()) {
+        // Clean summary of all reviewed pyramid steps
+        if (wizardState.activePyramidSteps.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MintSageContainer.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(20.dp),
+                color = PureCardSurface,
+                border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (wizardState.isSyncingBackend) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = EmeraldPrimary)
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                     Text(
-                        text = if (wizardState.isSyncingBackend) {
-                            "Синхронизируем обновлённые параметры с сервером для PDF..."
-                        } else {
-                            wizardState.syncNotice.orEmpty()
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CharcoalOnBackground
+                        text = "Сводка уровней вашего плана",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = EmeraldPrimary
                     )
+                    wizardState.activePyramidSteps.forEachIndexed { idx, step ->
+                        val draft = wizardState.draftsByStep[step] ?: return@forEachIndexed
+                        if (idx > 0) HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = draft.goalName,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = CharcoalOnBackground,
+                                        maxLines = 2
+                                    )
+                                    Text(
+                                        text = termLabelRu(draft.termMonths),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MutedSageOnSurfaceVariant
+                                    )
+                                }
+                            }
+                            Text(
+                                text = OnboardingFormatters.formatRub(draft.projectedCapital),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = EmeraldPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
         }
 
         // Document & Share Block
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             color = PureCardSurface,
             border = BorderStroke(1.dp, SubtleHairlineOutline),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Документ ПФП",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    text = "Отчёт по финансовому плану",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = CharcoalOnBackground
                 )
-                Button(
+                OutlinedButton(
                     onClick = onDownloadPdf,
-                    enabled = !reportState.isLoadingPdf && !wizardState.isSyncingBackend,
+                    enabled = !reportState.isLoadingPdf,
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(48.dp)
                         .testTag("wizard_final_pdf_btn")
                 ) {
                     if (reportState.isLoadingPdf) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = IvoryOnPrimary
+                            color = EmeraldPrimary
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.PictureAsPdf,
                             contentDescription = null,
+                            tint = BrassSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Скачать обновлённый PDF-отчёт")
+                        Text("Открыть PDF-отчёт")
                     }
                 }
 
@@ -847,11 +847,11 @@ private fun WizardFinalBody(
                             val shareText = buildString {
                                 appendLine("Персональный финансовый план • ${dashboard.displayName}")
                                 appendLine("Прогнозный капитал: ${OnboardingFormatters.formatRub(totalCapital)}")
+                                if (shortTermReserve > 0.0) {
+                                    appendLine("Финансовый резерв: ${OnboardingFormatters.formatRub(shortTermReserve)}")
+                                }
                                 if (totalBenefit > 0.0) {
                                     appendLine("Вычеты и господдержка: +${OnboardingFormatters.formatRub(totalBenefit)}")
-                                }
-                                if (basket.isNotEmpty()) {
-                                    appendLine("Выбранные продукты: ${basket.joinToString(", ") { it.title }}")
                                 }
                             }
                             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -860,7 +860,7 @@ private fun WizardFinalBody(
                                 putExtra(Intent.EXTRA_TEXT, shareText)
                             }
                             runCatching {
-                                context.startActivity(Intent.createChooser(intent, "Отправить план в Telegram или мессенджер"))
+                                context.startActivity(Intent.createChooser(intent, "Поделиться планом"))
                             }
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -875,7 +875,7 @@ private fun WizardFinalBody(
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("В Telegram", maxLines = 1, softWrap = false)
+                        Text("Поделиться", maxLines = 1, softWrap = false)
                     }
 
                     if (canSendEmail && !dashboard.email.isNullOrBlank()) {
@@ -895,101 +895,6 @@ private fun WizardFinalBody(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("На Email", maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Basket of Selected Products
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ShoppingBag,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "Ваша корзина продуктов (${basket.size})",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = CharcoalOnBackground
-                    )
-                }
-
-                if (basket.isEmpty()) {
-                    Text(
-                        text = "Вы не отметили продукты на шагах презентации — их всегда можно подключить во вкладке «Продукты» основного дашборда.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
-                    )
-                } else {
-                    basket.forEachIndexed { idx, offer ->
-                        if (idx > 0) HorizontalDivider(color = SubtleHairlineOutline)
-                        val isSubmitted = offer.id in wizardState.submittedCheckoutIds
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = offer.provider.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = BrassSecondary
-                                )
-                                Text(
-                                    text = offer.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = CharcoalOnBackground,
-                                    maxLines = 2
-                                )
-                                val sumText = if (offer.isMonthlyAmount) {
-                                    "${OnboardingFormatters.formatRub(offer.amount)}/мес"
-                                } else {
-                                    OnboardingFormatters.formatRub(offer.amount)
-                                }
-                                Text(
-                                    text = "$sumText • ${offer.highlightBadge}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSageOnSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Button(
-                                onClick = { onOpenCheckout(offer) },
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSubmitted) MintSageContainer else EmeraldPrimary,
-                                    contentColor = if (isSubmitted) EmeraldPrimary else IvoryOnPrimary
-                                ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("wizard_checkout_${offer.id}")
-                            ) {
-                                Text(
-                                    text = if (isSubmitted) "Заявка ✓" else "Оформить →",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
                         }
                     }
                 }
@@ -1026,11 +931,11 @@ private fun ReviewWizardBottomBar(
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(50.dp)
                             .testTag("wizard_start_btn")
                     ) {
                         Text(
-                            text = "Начать обзор и настройку ($stepsCount ${stepsWord(stepsCount)})",
+                            text = "Начать презентацию ($stepsCount ${stepsWord(stepsCount)})",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1080,7 +985,7 @@ private fun ReviewWizardBottomBar(
                             val mainName = wizardState.draftsByStep[ReviewWizardStep.MAIN_GOAL]?.goalName
                             if (!mainName.isNullOrBlank() && mainName.length <= 18) "Далее: $mainName" else "Далее: Главная цель"
                         }
-                        ReviewWizardStep.FINAL -> "Утвердить план"
+                        ReviewWizardStep.FINAL -> "К итогам плана"
                         else -> "Далее"
                     }
                     OutlinedButton(

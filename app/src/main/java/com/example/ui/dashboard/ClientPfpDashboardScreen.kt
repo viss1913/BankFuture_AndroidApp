@@ -881,13 +881,19 @@ private fun AthenaReviewWizardLaunchBanner(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Пошаговая настройка плана с Афиной",
+                    text = "Пошаговая презентация плана от Афины",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = EmeraldPrimary,
                     maxLines = 2
                 )
+                val stageWord = when {
+                    stepsCount % 100 in 11..14 -> "этапов"
+                    stepsCount % 10 == 1 -> "этап"
+                    stepsCount % 10 in 2..4 -> "этапа"
+                    else -> "этапов"
+                }
                 Text(
-                    text = "Пирамида из $stepsCount шагов • выбрано продуктов: $selectedProductsCount",
+                    text = "Афина простыми словами разберёт $stepsCount $stageWord пирамиды",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSageOnSurfaceVariant,
                     maxLines = 1,
