@@ -1,6 +1,7 @@
 package com.example.ui.dashboard
 
 import com.example.data.model.ClientDashboardData
+import com.example.ui.dashboard.components.PartnerCheckoutDispatchState
 import com.example.ui.dashboard.review.ReviewWizardState
 import java.io.File
 
@@ -40,6 +41,18 @@ data class DashboardUiState(
     val clientId: Int? = null,
     val dashboard: ClientDashboardData? = null,
     val errorMessage: String? = null,
+    val editingGoalIndex: Int? = null,
+    val isAddingGoal: Boolean = false,
+    val isRecalculatingGoal: Boolean = false,
+    val goalEditError: String? = null,
+    val goalEditSuccessMessage: String? = null,
+    val isRunningAutoRollover: Boolean = false,
+    val autoRolloverSummaryBanner: String? = null,
+    val rebalancePrompt: RebalancePromptState? = null,
+    val isRebalanceDialogOpen: Boolean = false,
+    val isApplyingRebalance: Boolean = false,
+    val rebalanceError: String? = null,
+    val checkoutDispatch: PartnerCheckoutDispatchState = PartnerCheckoutDispatchState(),
     val report: ReportUiState = ReportUiState(),
     val reviewWizard: ReviewWizardState = ReviewWizardState()
 )

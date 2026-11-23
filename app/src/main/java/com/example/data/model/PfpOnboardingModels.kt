@@ -289,6 +289,7 @@ data class CalculationGoalPayload(
     @Json(name = "goal_type_id") val goalTypeId: Int,
     val name: String,
     @Json(name = "target_amount") val targetAmount: Double? = null,
+    @Json(name = "desired_monthly_income") val desiredMonthlyIncome: Double? = null,
     @Json(name = "term_months") val termMonths: Int,
     @Json(name = "risk_profile") val riskProfile: String,
     @Json(name = "risk_profile_extended") val riskProfileExtended: String? = null,
@@ -338,7 +339,8 @@ data class FirstRunResponse(
 data class CalculationResponse(
     val summary: CalculationSummary? = null,
     val goals: List<CalculatedGoalResultDto> = emptyList(),
-    @Json(name = "generated_at") val generatedAt: String? = null
+    @Json(name = "generated_at") val generatedAt: String? = null,
+    @Transient val rawDebugExchange: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -633,4 +635,39 @@ data class SendReportEmailResponse(
     @Json(name = "message_id") val messageId: String? = null,
     @Json(name = "client_email") val clientEmail: String? = null,
     val filename: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SendBrokerAccountEmailRequest(
+    @Json(name = "open_url") val openUrl: String? = null,
+    @Json(name = "short_description") val shortDescription: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BrokerPromoUrls(
+    val bonus: String? = null,
+    val transfer: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SendBrokerAccountEmailResponse(
+    val ok: Boolean = false,
+    @Json(name = "message_id") val messageId: String? = null,
+    @Json(name = "client_email") val clientEmail: String? = null,
+    @Json(name = "open_url") val openUrl: String? = null,
+    @Json(name = "promo_urls") val promoUrls: BrokerPromoUrls? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SendLifeInsuranceEmailRequest(
+    @Json(name = "offer_url") val offerUrl: String? = null,
+    @Json(name = "short_description") val shortDescription: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SendLifeInsuranceEmailResponse(
+    val ok: Boolean = false,
+    @Json(name = "message_id") val messageId: String? = null,
+    @Json(name = "client_email") val clientEmail: String? = null,
+    @Json(name = "offer_url") val offerUrl: String? = null
 )

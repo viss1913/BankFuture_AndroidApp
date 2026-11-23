@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Code
@@ -67,10 +68,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AuthMeResponse
 import com.example.ui.auth.components.InlineFeedbackBanner
+import com.example.ui.dashboard.components.GoalEditModalDialog
 import com.example.ui.dashboard.components.RawJsonInspectorDialog
+import com.example.ui.dashboard.components.RebalanceCheckInDialog
+import com.example.ui.dashboard.components.ReferralPartnerCheckoutDialog
 import com.example.ui.dashboard.components.ReportViewerDialog
-import com.example.ui.dashboard.review.PartnerCheckoutDialog
+import com.example.ui.dashboard.review.PartnerProductOffer
 import com.example.ui.dashboard.review.ReviewWizardCallbacks
 import com.example.ui.dashboard.review.ReviewWizardScreen
 import com.example.ui.dashboard.sections.DashboardBenefitsSection
@@ -100,6 +105,7 @@ import com.example.util.OnboardingFormatters
 @Composable
 fun ClientPfpDashboardScreen(
     state: DashboardUiState,
+    agentProfile: AuthMeResponse?,
     isClientRole: Boolean,
     canNavigateBack: Boolean,
     onBack: () -> Unit,
@@ -114,6 +120,24 @@ fun ClientPfpDashboardScreen(
     onSendPdfEmail: () -> Unit,
     onDismissReportViewer: () -> Unit,
     onLaunchReviewWizard: () -> Unit,
+    onEditGoal: (Int) -> Unit,
+    onAddGoal: () -> Unit,
+    onDismissGoalEdit: () -> Unit,
+    onSubmitGoalEdit: (GoalEditSubmission) -> Unit,
+    onSubmitNewGoal: (GoalEditSubmission) -> Unit,
+    onDeleteEditingGoal: () -> Unit,
+    onDismissGoalEditSuccess: () -> Unit,
+    onDismissAutoRolloverBanner: () -> Unit,
+    onOpenRebalanceDialog: () -> Unit,
+    onDismissRebalanceDialog: () -> Unit,
+    onDismissRebalancePromptForNow: () -> Unit,
+    onKeepGoalsAsIsForRebalance: () -> Unit,
+    onApplySemiAnnualRebalance: () -> Unit,
+    onEditGoalFromRebalance: (Int) -> Unit,
+    onSendPartnerEmail: (PartnerProductOffer) -> Unit,
+    onSimulatePlusOneMonth: () -> Unit,
+    onSimulatePlusSixMonths: () -> Unit,
+    onResetLifecycleMarks: () -> Unit,
     reviewCallbacks: ReviewWizardCallbacks
 ) {
     val dashboard = state.dashboard
@@ -314,7 +338,7 @@ fun ClientPfpDashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    if (!dashboard?.rawDebugExchange.isNullOrBlank()) {
+                                    if (dashboard != null) {
                                         IconButton(
                                             onClick = { showRawJsonDialog = true },
                                             modifier = Modifier
@@ -323,7 +347,7 @@ fun ClientPfpDashboardScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Code,
-                                                contentDescription = "Показать сырой JSON сервера",
+                                                contentDescription = "Инспектор JSON и симуляция цикла",
                                                 tint = EmeraldPrimary
                                             )
                                         }
@@ -418,6 +442,111 @@ fun ClientPfpDashboardScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 InlineFeedbackBanner(message = state.errorMessage)
+                                if (state.isRunningAutoRollover) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MintSageContainer.copy(alpha = 0.72f),
+                                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("dashboard_auto_rollover_loading")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = EmeraldPrimary,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Актуализируем план за прошедший месяц...",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = EmeraldPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                                state.autoRolloverSummaryBanner?.let { rolloverMsg ->
+                                    Surface(
+                                        onClick = onDismissAutoRolloverBanner,
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MintSageContainer.copy(alpha = 0.85f),
+                                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.30f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("dashboard_auto_rollover_banner")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = EmeraldPrimary,
+                                                modifier = Modifier
+                                                    .padding(top = 1.dp)
+                                                    .size(18.dp)
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = rolloverMsg,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = EmeraldPrimary
+                                                )
+                                                Text(
+                                                    text = "Нажмите, чтобы скрыть • Тап по цели позволяет скорректировать её вручную",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MutedSageOnSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                state.rebalancePrompt?.let { prompt ->
+                                    SemiAnnualRebalanceBannerCard(
+                                        prompt = prompt,
+                                        onReviewClick = onOpenRebalanceDialog,
+                                        onSnoozeClick = onDismissRebalancePromptForNow
+                                    )
+                                }
+                                state.goalEditSuccessMessage?.let { successMsg ->
+                                    Surface(
+                                        onClick = onDismissGoalEditSuccess,
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MintSageContainer,
+                                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.30f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("dashboard_goal_recalc_success_banner")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                tint = EmeraldPrimary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = successMsg,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = EmeraldPrimary,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
 
                                 PrivateWealthHeroCard(
                                     totalCapital = totalCapital,
@@ -585,28 +714,63 @@ fun ClientPfpDashboardScreen(
                                                         style = MaterialTheme.typography.titleMedium.copy(
                                                             fontWeight = FontWeight.SemiBold
                                                         ),
-                                                        color = EmeraldPrimary
+                                                        color = EmeraldPrimary,
+                                                        modifier = Modifier.weight(1f)
                                                     )
-                                                    TextButton(onClick = { onSelectTab(DashboardTab.GOALS) }) {
-                                                        Text(
-                                                            text = "Все цели",
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            color = BrassSecondary
-                                                        )
-                                                        Spacer(modifier = Modifier.width(2.dp))
-                                                        Icon(
-                                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                            contentDescription = null,
-                                                            tint = BrassSecondary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Surface(
+                                                            onClick = onAddGoal,
+                                                            shape = RoundedCornerShape(999.dp),
+                                                            color = MintSageContainer,
+                                                            border = BorderStroke(0.8.dp, EmeraldPrimary.copy(alpha = 0.30f)),
+                                                            modifier = Modifier.testTag("dashboard_overview_add_goal_btn")
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Outlined.Add,
+                                                                    contentDescription = "Добавить цель",
+                                                                    tint = EmeraldPrimary,
+                                                                    modifier = Modifier.size(14.dp)
+                                                                )
+                                                                Text(
+                                                                    text = "Цель",
+                                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                                        fontWeight = FontWeight.SemiBold
+                                                                    ),
+                                                                    color = EmeraldPrimary,
+                                                                    maxLines = 1,
+                                                                    softWrap = false
+                                                                )
+                                                            }
+                                                        }
+                                                        TextButton(onClick = { onSelectTab(DashboardTab.GOALS) }) {
+                                                            Text(
+                                                                text = "Все",
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                color = BrassSecondary
+                                                            )
+                                                            Spacer(modifier = Modifier.width(2.dp))
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                                contentDescription = null,
+                                                                tint = BrassSecondary,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                                 goals.forEachIndexed { idx, goal ->
                                                     FamilyOfficeGoalCard(
                                                         index = idx,
                                                         goal = goal,
-                                                        initiallyExpanded = false
+                                                        onEditClick = { onEditGoal(idx) }
                                                     )
                                                 }
                                             }
@@ -619,12 +783,15 @@ fun ClientPfpDashboardScreen(
                                     }
 
                                     DashboardTab.GOALS -> DashboardGoalsSection(
-                                        goals = goals
+                                        goals = goals,
+                                        onEditGoal = onEditGoal,
+                                        onAddGoal = onAddGoal
                                     )
 
                                     DashboardTab.PRODUCTS -> DashboardProductsSection(
                                         dashboard = dashboard,
                                         wizardState = state.reviewWizard,
+                                        agentProfile = agentProfile,
                                         onToggleProduct = reviewCallbacks.onToggleProduct,
                                         onOpenCheckout = reviewCallbacks.onOpenCheckout,
                                         onOpenReviewWizard = onLaunchReviewWizard
@@ -663,19 +830,138 @@ fun ClientPfpDashboardScreen(
     }
 
     state.reviewWizard.checkoutOffer?.let { offer ->
-        PartnerCheckoutDialog(
+        ReferralPartnerCheckoutDialog(
             offer = offer,
+            agentProfile = agentProfile,
+            clientEmail = dashboard?.email,
+            canSendPartnerEmail = !isClientRole,
             isAlreadySubmitted = offer.id in state.reviewWizard.submittedCheckoutIds,
-            onConfirm = { reviewCallbacks.onConfirmCheckout(offer) },
+            dispatchState = state.checkoutDispatch,
+            onOpenReferralConfirmed = { reviewCallbacks.onConfirmCheckout(offer) },
+            onSendPartnerEmail = onSendPartnerEmail,
             onDismiss = reviewCallbacks.onDismissCheckout
         )
     }
 
-    if (showRawJsonDialog && !dashboard?.rawDebugExchange.isNullOrBlank()) {
+    if (showRawJsonDialog && dashboard != null) {
         RawJsonInspectorDialog(
-            rawPayload = dashboard?.rawDebugExchange.orEmpty(),
+            rawPayload = dashboard.rawDebugExchange.orEmpty(),
+            onSimulatePlusOneMonth = if (goals.isNotEmpty()) onSimulatePlusOneMonth else null,
+            onSimulatePlusSixMonths = if (goals.isNotEmpty()) onSimulatePlusSixMonths else null,
+            onResetLifecycleMarks = onResetLifecycleMarks,
             onDismiss = { showRawJsonDialog = false }
         )
+    }
+
+    val editIndex = state.editingGoalIndex
+    val goalBeingEdited = editIndex?.let { goals.getOrNull(it) }
+    if (dashboard != null && (state.isAddingGoal || (editIndex != null && goalBeingEdited != null))) {
+        val matchingRaw = if (!state.isAddingGoal && editIndex != null && goalBeingEdited != null) {
+            dashboard.rawGoals.firstOrNull { it.id != null && it.id == goalBeingEdited.goalId }
+                ?: dashboard.rawGoals.getOrNull(editIndex)
+        } else {
+            null
+        }
+        GoalEditModalDialog(
+            isAddMode = state.isAddingGoal,
+            goalIndex = if (state.isAddingGoal) goals.size else editIndex!!,
+            goal = if (state.isAddingGoal) null else goalBeingEdited,
+            rawGoal = matchingRaw,
+            canDelete = !state.isAddingGoal && goals.size > 1,
+            defaultRiskProfile = riskCode,
+            isSubmitting = state.isRecalculatingGoal,
+            errorMessage = state.goalEditError,
+            onDismiss = onDismissGoalEdit,
+            onSubmit = if (state.isAddingGoal) onSubmitNewGoal else onSubmitGoalEdit,
+            onDelete = if (!state.isAddingGoal && goals.size > 1) onDeleteEditingGoal else null
+        )
+    }
+
+    val activeRebalancePrompt = state.rebalancePrompt
+    if (state.isRebalanceDialogOpen && activeRebalancePrompt != null) {
+        RebalanceCheckInDialog(
+            prompt = activeRebalancePrompt,
+            isApplying = state.isApplyingRebalance,
+            errorMessage = state.rebalanceError,
+            onEditGoal = onEditGoalFromRebalance,
+            onApplyRebalance = onApplySemiAnnualRebalance,
+            onKeepAsIs = onKeepGoalsAsIsForRebalance,
+            onDismiss = onDismissRebalanceDialog
+        )
+    }
+}
+
+@Composable
+private fun SemiAnnualRebalanceBannerCard(
+    prompt: RebalancePromptState,
+    onReviewClick: () -> Unit,
+    onSnoozeClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = ParchmentGoldContainer.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_rebalance_banner")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "ПОЛУГОДОВАЯ СВЕРКА • ${prompt.monthsSinceLastRebalance} МЕС.",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 0.7.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = BrassSecondary
+                )
+                Text(
+                    text = "Пора проверить цели и ребалансировать портфель",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = CharcoalOnBackground
+                )
+                Text(
+                    text = if (prompt.glidePathSuggestionsCount > 0) {
+                        "Для ${prompt.glidePathSuggestionsCount} целей приближается срок — можно снизить риск. Это необязательно, вы можете оставить всё как есть."
+                    } else {
+                        "Прошло полгода с последней сверки. При желании можно скорректировать цели или оставить план без изменений."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedSageOnSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onReviewClick,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .testTag("dashboard_rebalance_review_btn")
+                ) {
+                    Text(
+                        text = "Проверить цели",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onSnoozeClick,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .height(44.dp)
+                        .testTag("dashboard_rebalance_snooze_btn")
+                ) {
+                    Text("Не сейчас")
+                }
+            }
+        }
     }
 }
 

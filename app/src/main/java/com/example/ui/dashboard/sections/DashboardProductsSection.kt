@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.TrendingUp
@@ -40,7 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AuthMeResponse
 import com.example.data.model.ClientDashboardData
+import com.example.ui.dashboard.PartnerReferralLinkBuilder
 import com.example.ui.dashboard.review.PartnerProductOffer
 import com.example.ui.dashboard.review.PartnerProvider
 import com.example.ui.dashboard.review.ReviewWizardCalculator
@@ -62,6 +65,7 @@ import com.example.util.OnboardingFormatters
 fun DashboardProductsSection(
     dashboard: ClientDashboardData,
     wizardState: ReviewWizardState,
+    agentProfile: AuthMeResponse? = null,
     onToggleProduct: (PartnerProductOffer) -> Unit,
     onOpenCheckout: (PartnerProductOffer) -> Unit,
     onOpenReviewWizard: () -> Unit,
@@ -71,6 +75,9 @@ fun DashboardProductsSection(
         ReviewWizardCalculator.buildPartnerOffers(dashboard, wizardState.draftsByStep)
     }
     val selectedCount = offers.count { it.id in wizardState.selectedProductIds }
+    val partnerAgentId = remember(agentProfile) {
+        PartnerReferralLinkBuilder.resolvePartnerAgentId(agentProfile)
+    }
 
     Column(
         modifier = modifier
@@ -127,10 +134,48 @@ fun DashboardProductsSection(
                     }
                 }
                 Text(
-                    text = "Реальные продукты партнёров, подобранные строго под инструменты вашего итогового портфеля.",
+                    text = "Реальные продукты партнёров, подобранные под инструменты итогового портфеля. Переходы и письма клиенту формируются с партнёрской реферальной ссылкой.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSageOnSurfaceVariant
                 )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (!partnerAgentId.isNullOrBlank()) {
+                        MintSageContainer.copy(alpha = 0.55f)
+                    } else {
+                        ParchmentGoldContainer.copy(alpha = 0.55f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (!partnerAgentId.isNullOrBlank()) EmeraldPrimary.copy(alpha = 0.25f)
+                        else BrassSecondary.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("products_referral_attribution_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Link,
+                            contentDescription = null,
+                            tint = if (!partnerAgentId.isNullOrBlank()) EmeraldPrimary else BrassSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (!partnerAgentId.isNullOrBlank()) {
+                                "Реферальная привязка активна • ID партнёра: $partnerAgentId"
+                            } else {
+                                "Партнёрские ссылки с UTM-метками (ID партнёра можно задать в профиле)"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = CharcoalOnBackground
+                        )
+                    }
+                }
                 if (wizardState.activePyramidSteps.isNotEmpty()) {
                     OutlinedButton(
                         onClick = onOpenReviewWizard,

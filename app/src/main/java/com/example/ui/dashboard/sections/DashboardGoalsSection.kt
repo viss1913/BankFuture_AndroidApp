@@ -1,6 +1,5 @@
 package com.example.ui.dashboard.sections
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,28 +8,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +64,8 @@ import kotlin.math.roundToInt
 @Composable
 fun DashboardGoalsSection(
     goals: List<CalculatedGoalResultDto>,
+    onEditGoal: (Int) -> Unit,
+    onAddGoal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -78,12 +79,36 @@ fun DashboardGoalsSection(
                 border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Цели по этому финансовому плану ещё не добавлены.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSageOnSurfaceVariant,
-                    modifier = Modifier.padding(20.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Цели по этому финансовому плану ещё не добавлены.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedSageOnSurfaceVariant
+                    )
+                    Button(
+                        onClick = onAddGoal,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = IvoryOnPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("dashboard_add_goal_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Добавить первую цель")
+                    }
+                }
             }
             return
         }
@@ -140,6 +165,28 @@ fun DashboardGoalsSection(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                OutlinedButton(
+                    onClick = onAddGoal,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("dashboard_add_goal_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = EmeraldPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Добавить новую цель в план",
+                        color = EmeraldPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 
@@ -147,7 +194,7 @@ fun DashboardGoalsSection(
             FamilyOfficeGoalCard(
                 index = idx,
                 goal = goal,
-                initiallyExpanded = false
+                onEditClick = { onEditGoal(idx) }
             )
         }
     }
@@ -157,15 +204,13 @@ fun DashboardGoalsSection(
 fun FamilyOfficeGoalCard(
     index: Int,
     goal: CalculatedGoalResultDto,
-    initiallyExpanded: Boolean = false,
+    onEditClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember(goal.goalId, index) { mutableStateOf(initiallyExpanded) }
     val categoryType = remember(goal.goalType, goal.goalTypeId, goal.goalName) {
         PortfolioAnalytics.resolveCategoryForGoal(goal)
     }
     val summary = goal.summary
-    val details = goal.details
     val isLife = PortfolioAnalytics.isLifeGoal(goal)
     val isRent = PortfolioAnalytics.isRentGoal(goal)
     val isReserve = PortfolioAnalytics.isReserveGoal(goal)
@@ -247,7 +292,7 @@ fun FamilyOfficeGoalCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { expanded = !expanded }
+                .clickable(onClick = onEditClick)
         ) {
             // Sleek atmospheric goal photo header
             Box(
@@ -353,13 +398,13 @@ fun FamilyOfficeGoalCard(
                     }
                 }
 
-                // Goal Title + Expand Indicator
+                // Goal Title + Edit Pill
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 12.dp, bottom = 22.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -374,12 +419,34 @@ fun FamilyOfficeGoalCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "Свернуть детали цели" else "Раскрыть детали цели",
-                        tint = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.18f),
+                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Редактировать цель",
+                                tint = IvoryOnPrimary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Изменить",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = IvoryOnPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
 
@@ -523,87 +590,6 @@ fun FamilyOfficeGoalCard(
                     if (!goal.error.isNullOrBlank()) {
                         InlineFeedbackBanner(message = goal.error)
                     }
-
-                    // Expanded goal-specific analytics drawer (NO per-goal portfolio clutter)
-                    AnimatedVisibility(visible = expanded) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            HorizontalDivider(color = SubtleHairlineOutline)
-
-                            if (!isLife && !isRent) {
-                                costInitial?.let {
-                                    GoalKeyMetric("Стоимость в сегодняшних ценах", OnboardingFormatters.formatRub(it))
-                                }
-                                (summary?.targetAmountFuture ?: goal.financials?.costWithInflation)
-                                    ?.takeIf { it > 0.0 }
-                                    ?.let {
-                                        GoalKeyMetric("Стоимость с учётом инфляции", OnboardingFormatters.formatRub(it))
-                                    }
-                                GoalKeyMetric("Прогноз капитала к $targetYear г.", OnboardingFormatters.formatRub(endCapital))
-                            }
-
-                            yieldVal?.takeIf { it > 0.0 }?.let { y ->
-                                GoalKeyMetric("Ожидаемая доходность", "${OnboardingFormatters.formatPercent(y)} год.")
-                            }
-
-                            goal.financials?.capitalGap?.takeIf { it > 0.0 && !isLife }?.let {
-                                GoalKeyMetric("Нехватка капитала (GAP)", OnboardingFormatters.formatRub(it))
-                            }
-
-                            if (isPassive) {
-                                (summary?.desiredMonthlyIncome ?: goal.passiveIncomeCalculation?.desiredMonthlyIncomeInitial)
-                                    ?.takeIf { it > 0.0 }
-                                    ?.let { GoalKeyMetric("Желаемый доход (сегодня)", "${OnboardingFormatters.formatRub(it)}/мес") }
-                                (goal.passiveIncomeCalculation?.desiredMonthlyIncomeWithInflation ?: summary?.projectedMonthlyIncome)
-                                    ?.takeIf { it > 0.0 }
-                                    ?.let { GoalKeyMetric("Доход к $targetYear г. (с инфляцией)", "${OnboardingFormatters.formatRub(it)}/мес") }
-                                summary?.payoutAgeAtGoal?.let {
-                                    GoalKeyMetric("Возраст выхода на доход", "$it лет")
-                                }
-                            }
-
-                            if (taxDeduction > 0.0) {
-                                GoalKeyMetric("Налоговые вычеты", "+${OnboardingFormatters.formatRub(taxDeduction)}")
-                            }
-                            if (pdsCofinancing > 0.0) {
-                                GoalKeyMetric("Софинансирование ПДС", "+${OnboardingFormatters.formatRub(pdsCofinancing)}")
-                            }
-
-                            details?.programName?.takeIf { isLife }?.let { prog ->
-                                GoalKeyMetric("Программа НСЖ", prog)
-                            }
-                            (details?.companyName ?: details?.insurerName)?.let { ins ->
-                                GoalKeyMetric("Страховая компания", ins)
-                            }
-                            (summary?.annualPremium ?: details?.annualPremium)?.takeIf { it > 0.0 }?.let { prem ->
-                                GoalKeyMetric("Годовой взнос", OnboardingFormatters.formatRub(prem))
-                            }
-
-                            val risks = details?.risks.orEmpty()
-                            if (risks.isNotEmpty()) {
-                                InsuranceCoverageBox(
-                                    title = "Покрытие рисков по полису",
-                                    rows = risks.map { (it.riskName ?: "Риск") to OnboardingFormatters.formatRub(it.limitAmount) }
-                                )
-                            }
-
-                            val matrixRisks = details?.insuranceRisks.orEmpty()
-                            if (matrixRisks.isNotEmpty()) {
-                                InsuranceCoverageBox(
-                                    title = "Страховая матрица программы",
-                                    rows = matrixRisks.map { mr ->
-                                        val desc = listOfNotNull(
-                                            mr.paymentRatio?.let { "коэф. ${OnboardingFormatters.formatPercent(it)}" },
-                                            mr.yieldPercent?.let { "дох. ${OnboardingFormatters.formatPercent(it)}" }
-                                        ).joinToString(" • ").ifBlank { "включено" }
-                                        (mr.riskName ?: mr.productName ?: "Покрытие") to desc
-                                    }
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -657,84 +643,6 @@ private fun GoalMetricCell(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoalKeyMetric(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MutedSageOnSurfaceVariant,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            color = CharcoalOnBackground,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
-}
-
-@Composable
-private fun InsuranceCoverageBox(
-    title: String,
-    rows: List<Pair<String, String>>
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = WarmStoneSurfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Shield,
-                    contentDescription = null,
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = CharcoalOnBackground
-                )
-            }
-            rows.forEach { (label, valText) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = valText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CharcoalOnBackground
-                    )
-                }
             }
         }
     }

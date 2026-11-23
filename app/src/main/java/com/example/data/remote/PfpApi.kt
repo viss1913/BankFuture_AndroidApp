@@ -10,11 +10,16 @@ import com.example.data.model.FullClientRequest
 import com.example.data.model.RiskQuestionnaireV2Envelope
 import com.example.data.model.SaveRiskProfileAnswersRequest
 import com.example.data.model.SaveRiskProfileAnswersResponse
+import com.example.data.model.SendBrokerAccountEmailRequest
+import com.example.data.model.SendBrokerAccountEmailResponse
+import com.example.data.model.SendLifeInsuranceEmailRequest
+import com.example.data.model.SendLifeInsuranceEmailResponse
 import com.example.data.model.SendReportEmailRequest
 import com.example.data.model.SendReportEmailResponse
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -106,6 +111,12 @@ interface PfpApi {
         @Body body: CalculationRequest
     ): Response<CalculationResponse>
 
+    @POST("client/calculate")
+    suspend fun calculateClientPlanRaw(
+        @Header("x-project-key") projectKey: String,
+        @Body body: CalculationRequest
+    ): Response<ResponseBody>
+
     @POST("my/plan/first-run")
     suspend fun submitMyPlanFirstRun(
         @Header("x-project-key") projectKey: String,
@@ -125,6 +136,25 @@ interface PfpApi {
         @Body body: CalculationGoalPayload
     ): Response<CalculationResponse>
 
+    @POST("my/plan/{goalId}/recalculate")
+    suspend fun recalculateMyGoalRaw(
+        @Header("x-project-key") projectKey: String,
+        @Path("goalId") goalId: Int,
+        @Body body: CalculationGoalPayload
+    ): Response<ResponseBody>
+
+    @POST("my/plan/goals")
+    suspend fun addMyPlanGoalRaw(
+        @Header("x-project-key") projectKey: String,
+        @Body body: CalculationGoalPayload
+    ): Response<ResponseBody>
+
+    @DELETE("my/plan/goals/{goalId}")
+    suspend fun deleteMyPlanGoal(
+        @Header("x-project-key") projectKey: String,
+        @Path("goalId") goalId: Int
+    ): Response<ResponseBody>
+
     @Streaming
     @GET
     suspend fun fetchRawEndpoint(
@@ -138,4 +168,18 @@ interface PfpApi {
         @Path("clientId") clientId: Int,
         @Body body: SendReportEmailRequest
     ): Response<SendReportEmailResponse>
+
+    @POST("pfp/clients/{clientId}/broker-account/send-email")
+    suspend fun sendBrokerAccountEmail(
+        @Header("x-project-key") projectKey: String,
+        @Path("clientId") clientId: Int,
+        @Body body: SendBrokerAccountEmailRequest
+    ): Response<SendBrokerAccountEmailResponse>
+
+    @POST("pfp/clients/{clientId}/life-insurance/send-email")
+    suspend fun sendLifeInsuranceEmail(
+        @Header("x-project-key") projectKey: String,
+        @Path("clientId") clientId: Int,
+        @Body body: SendLifeInsuranceEmailRequest
+    ): Response<SendLifeInsuranceEmailResponse>
 }

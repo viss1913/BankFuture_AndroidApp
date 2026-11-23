@@ -57,8 +57,12 @@ import kotlin.math.roundToInt
 data class TrajectoryPoint(
     val label: String,
     val totalCapital: Double,
-    val totalStateSupport: Double
-)
+    val totalInvested: Double = 0.0,
+    val totalStateSupport: Double = 0.0
+) {
+    val investmentGain: Double
+        get() = (totalCapital - totalInvested).coerceAtLeast(0.0)
+}
 
 data class AllocationSlice(
     val name: String,
@@ -84,32 +88,36 @@ fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<Trajectory
     if (goals.isEmpty()) return emptyList()
 
     // Try aggregating exact monthly_schedule points grouped by year
-    val schedulePointsByYear = TreeMap<Int, MutableMap<Int, Pair<Double, Double>>>()
+    val schedulePointsByYear = TreeMap<Int, MutableMap<Int, Triple<Double, Double, Double>>>()
     var hasSchedules = false
     for ((gIdx, goal) in goals.withIndex()) {
         val schedule = goal.details?.monthlySchedule.orEmpty()
         if (schedule.isNotEmpty()) {
             hasSchedules = true
             var cumBenefit = 0.0
+            var cumInvested = PortfolioAnalytics.effectiveInitialCapital(goal)
             for (pt in schedule) {
                 val year = pt.date?.take(4)?.toIntOrNull() ?: continue
                 cumBenefit += (pt.taxDeduction ?: 0.0) + (pt.cofinancing ?: 0.0)
+                cumInvested += (pt.replenishment ?: 0.0).coerceAtLeast(0.0)
                 val cap = pt.totalCapital ?: 0.0
                 val goalMap = schedulePointsByYear.getOrPut(year) { mutableMapOf() }
-                goalMap[gIdx] = cap to cumBenefit
+                goalMap[gIdx] = Triple(cap, cumInvested, cumBenefit)
             }
         }
     }
 
     if (hasSchedules && schedulePointsByYear.size >= 2) {
-        val lastKnownPerGoal = mutableMapOf<Int, Pair<Double, Double>>()
+        val lastKnownPerGoal = mutableMapOf<Int, Triple<Double, Double, Double>>()
         return schedulePointsByYear.entries.map { (year, updates) ->
-            updates.forEach { (gIdx, pair) -> lastKnownPerGoal[gIdx] = pair }
+            updates.forEach { (gIdx, triple) -> lastKnownPerGoal[gIdx] = triple }
             val sumCap = lastKnownPerGoal.values.sumOf { it.first }
-            val sumBen = lastKnownPerGoal.values.sumOf { it.second }
+            val sumInvested = lastKnownPerGoal.values.sumOf { it.second }
+            val sumBen = lastKnownPerGoal.values.sumOf { it.third }
             TrajectoryPoint(
                 label = year.toString(),
                 totalCapital = sumCap,
+                totalInvested = sumInvested.coerceAtMost(sumCap),
                 totalStateSupport = sumBen
             )
         }
@@ -122,6 +130,7 @@ fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<Trajectory
 
     return (0..maxYears).map { yr ->
         var totalCap = 0.0
+        var totalInv = 0.0
         var totalBen = 0.0
         for (goal in goals) {
             val sum = goal.summary
@@ -131,6 +140,12 @@ fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<Trajectory
             val monthly = PortfolioAnalytics.effectiveMonthlyReplenishment(goal)
             val annualYield = (PortfolioAnalytics.effectiveGoalYieldPercent(goal) ?: 12.0) / 100.0
             val effectiveYr = yr.coerceAtMost(gYears)
+
+            val investedAtYear = if (PortfolioAnalytics.isLifeGoal(goal)) {
+                monthly * effectiveYr * 12
+            } else {
+                init + monthly * effectiveYr * 12
+            }
 
             val valueAtYear = if (effectiveYr == 0) {
                 init
@@ -158,12 +173,14 @@ fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<Trajectory
                 }
             }
             totalCap += valueAtYear
+            totalInv += investedAtYear
             val goalSupport = PortfolioAnalytics.effectiveTaxAndCofinancing(goal)
             totalBen += goalSupport * (effectiveYr.toDouble() / gYears.toDouble())
         }
         TrajectoryPoint(
             label = (currentYear + yr).toString(),
             totalCapital = totalCap,
+            totalInvested = totalInv.coerceAtMost(totalCap),
             totalStateSupport = totalBen
         )
     }
@@ -229,32 +246,74 @@ fun CapitalTrajectoryChart(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column {
-                    Text(
-                        text = "Капитал к концу ${selectedPoint.label} года",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = OnboardingFormatters.formatRub(selectedPoint.totalCapital),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                if (selectedPoint.totalStateSupport > 0.0) {
-                    Column(horizontalAlignment = Alignment.End) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                         Text(
-                            text = "Накоп. льготы",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Капитал (${selectedPoint.label})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "+${OnboardingFormatters.formatRub(selectedPoint.totalStateSupport)}",
+                            text = OnboardingFormatters.formatRub(selectedPoint.totalCapital),
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color(0xFFB38223)
+                            color = EmeraldPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ParchmentGoldContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Text(
+                            text = "Ваши вложения",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = OnboardingFormatters.formatRub(selectedPoint.totalInvested),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = BrassSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (selectedPoint.investmentGain > 0.0 || selectedPoint.totalStateSupport > 0.0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selectedPoint.investmentGain > 0.0) {
+                        Text(
+                            text = "Доход от инвестиций: +${OnboardingFormatters.formatRub(selectedPoint.investmentGain)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldPrimary
+                        )
+                    }
+                    if (selectedPoint.totalStateSupport > 0.0) {
+                        Text(
+                            text = "Льготы: +${OnboardingFormatters.formatRub(selectedPoint.totalStateSupport)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BrassSecondary
                         )
                     }
                 }
@@ -337,6 +396,34 @@ fun CapitalTrajectoryChart(
                         )
                     )
 
+                    val investedCoords = points.mapIndexed { idx, pt ->
+                        val x = leftPad + chartW * (idx.toFloat() / points.lastIndex.toFloat())
+                        val yRatio = (pt.totalInvested / maxCap).toFloat().coerceIn(0f, 1f)
+                        val y = topPad + chartH * (1f - yRatio)
+                        Offset(x, y)
+                    }
+
+                    val investedPath = Path().apply {
+                        investedCoords.forEachIndexed { idx, offset ->
+                            if (idx == 0) moveTo(offset.x, offset.y)
+                            else {
+                                val prev = investedCoords[idx - 1]
+                                val midX = (prev.x + offset.x) / 2f
+                                cubicTo(midX, prev.y, midX, offset.y, offset.x, offset.y)
+                            }
+                        }
+                    }
+
+                    drawPath(
+                        path = investedPath,
+                        color = goldColor.copy(alpha = 0.85f),
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                        )
+                    )
+
                     drawPath(
                         path = linePath,
                         color = primaryColor,
@@ -349,6 +436,7 @@ fun CapitalTrajectoryChart(
 
                     // Selected point indicator
                     val selOffset = coords[clampedIndex]
+                    val selInvestedOffset = investedCoords[clampedIndex]
                     drawLine(
                         color = goldColor.copy(alpha = 0.7f),
                         start = Offset(selOffset.x, topPad),
@@ -358,11 +446,21 @@ fun CapitalTrajectoryChart(
                     )
                     drawCircle(
                         color = Color.White,
+                        radius = 5.dp.toPx(),
+                        center = selInvestedOffset
+                    )
+                    drawCircle(
+                        color = goldColor,
+                        radius = 3.5.dp.toPx(),
+                        center = selInvestedOffset
+                    )
+                    drawCircle(
+                        color = Color.White,
                         radius = 7.dp.toPx(),
                         center = selOffset
                     )
                     drawCircle(
-                        color = goldColor,
+                        color = primaryColor,
                         radius = 5.dp.toPx(),
                         center = selOffset
                     )
@@ -388,6 +486,46 @@ fun CapitalTrajectoryChart(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            // Legend
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(primaryColor)
+                    )
+                    Text(
+                        text = "Итоговый капитал",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedSageOnSurfaceVariant
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(goldColor)
+                    )
+                    Text(
+                        text = "Ваши вложения (пунктир)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedSageOnSurfaceVariant
+                    )
+                }
             }
         }
     }

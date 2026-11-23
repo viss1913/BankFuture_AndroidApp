@@ -18,6 +18,10 @@ import com.example.data.model.PortfolioClassDto
 import com.example.data.model.RiskQuestionnaireV2
 import com.example.data.model.SaveRiskProfileAnswersRequest
 import com.example.data.model.SaveRiskProfileAnswersResponse
+import com.example.data.model.SendBrokerAccountEmailRequest
+import com.example.data.model.SendBrokerAccountEmailResponse
+import com.example.data.model.SendLifeInsuranceEmailRequest
+import com.example.data.model.SendLifeInsuranceEmailResponse
 import com.example.data.model.SendReportEmailRequest
 import com.example.data.model.SendReportEmailResponse
 import com.example.data.remote.PfpApi
@@ -581,12 +585,87 @@ class PfpRepository(
         return executeApiCall { api -> api.getRiskProfileAnswers(projectKey = projectKey, clientId = clientId) }
     }
 
+    suspend fun sendBrokerAccountEmail(
+        clientId: Int,
+        openUrl: String? = null,
+        shortDescription: String? = null
+    ): ApiResult<SendBrokerAccountEmailResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api ->
+            api.sendBrokerAccountEmail(
+                projectKey = projectKey,
+                clientId = clientId,
+                body = SendBrokerAccountEmailRequest(
+                    openUrl = openUrl,
+                    shortDescription = shortDescription
+                )
+            )
+        }
+    }
+
+    suspend fun sendLifeInsuranceEmail(
+        clientId: Int,
+        offerUrl: String? = null,
+        shortDescription: String? = null
+    ): ApiResult<SendLifeInsuranceEmailResponse> {
+        val config = preferences.sessionFlow.first()
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        return executeApiCall { api ->
+            api.sendLifeInsuranceEmail(
+                projectKey = projectKey,
+                clientId = clientId,
+                body = SendLifeInsuranceEmailRequest(
+                    offerUrl = offerUrl,
+                    shortDescription = shortDescription
+                )
+            )
+        }
+    }
+
     suspend fun calculateClientPlan(
         request: CalculationRequest
     ): ApiResult<CalculationResponse> {
         val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
         val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
-        return executeApiCall { api -> api.calculateClientPlan(projectKey = projectKey, body = request) }
+        val api = clientFactory.getPfpApi(baseUrl)
+        return try {
+            val response = api.calculateClientPlanRaw(projectKey = projectKey, body = request)
+            if (response.isSuccessful) {
+                val raw = response.body()?.string().orEmpty()
+                val parsed = parseCalculationEnvelope(raw)
+                if (parsed != null) {
+                    val reqJson = runCatching {
+                        clientFactory.moshi.adapter(CalculationRequest::class.java).toJson(request)
+                    }.getOrNull()
+                    ApiResult.Success(
+                        parsed.copy(
+                            rawDebugExchange = formatDebugExchange(
+                                endpoint = "POST ${baseUrl}client/calculate",
+                                projectKey = projectKey,
+                                requestJson = reqJson,
+                                responseJson = raw
+                            )
+                        )
+                    )
+                } else {
+                    ApiResult.Error("Не удалось разобрать ответ пересчёта плана", response.code())
+                }
+            } else {
+                val errorText = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorText, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка пересчёта")
+        }
     }
 
     suspend fun recalculateGoal(
@@ -594,10 +673,129 @@ class PfpRepository(
         goal: CalculationGoalPayload
     ): ApiResult<CalculationResponse> {
         val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
         val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
-        return executeApiCall { api ->
-            api.recalculateMyGoal(projectKey = projectKey, goalId = goalId, body = goal)
+        val api = clientFactory.getPfpApi(baseUrl)
+        return try {
+            val response = api.recalculateMyGoalRaw(
+                projectKey = projectKey,
+                goalId = goalId,
+                body = goal
+            )
+            if (response.isSuccessful) {
+                val raw = response.body()?.string().orEmpty()
+                val parsed = parseCalculationEnvelope(raw)
+                if (parsed != null) {
+                    val reqJson = runCatching {
+                        clientFactory.moshi.adapter(CalculationGoalPayload::class.java).toJson(goal)
+                    }.getOrNull()
+                    ApiResult.Success(
+                        parsed.copy(
+                            rawDebugExchange = formatDebugExchange(
+                                endpoint = "POST ${baseUrl}my/plan/$goalId/recalculate",
+                                projectKey = projectKey,
+                                requestJson = reqJson,
+                                responseJson = raw
+                            )
+                        )
+                    )
+                } else {
+                    ApiResult.Error("Не удалось разобрать ответ пересчёта цели", response.code())
+                }
+            } else {
+                val errorText = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorText, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка пересчёта")
         }
+    }
+
+    suspend fun addMyPlanGoal(
+        goal: CalculationGoalPayload
+    ): ApiResult<CalculationResponse> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
+        return try {
+            val response = api.addMyPlanGoalRaw(projectKey = projectKey, body = goal)
+            if (response.isSuccessful) {
+                val raw = response.body()?.string().orEmpty()
+                val parsed = parseCalculationEnvelope(raw)
+                if (parsed != null) {
+                    val reqJson = runCatching {
+                        clientFactory.moshi.adapter(CalculationGoalPayload::class.java).toJson(goal)
+                    }.getOrNull()
+                    ApiResult.Success(
+                        parsed.copy(
+                            rawDebugExchange = formatDebugExchange(
+                                endpoint = "POST ${baseUrl}my/plan/goals",
+                                projectKey = projectKey,
+                                requestJson = reqJson,
+                                responseJson = raw
+                            )
+                        )
+                    )
+                } else {
+                    ApiResult.Error("Не удалось разобрать ответ добавления цели", response.code())
+                }
+            } else {
+                val errorText = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorText, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка добавления цели")
+        }
+    }
+
+    suspend fun deleteMyPlanGoal(
+        goalId: Int
+    ): ApiResult<Unit> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
+        return try {
+            val response = api.deleteMyPlanGoal(projectKey = projectKey, goalId = goalId)
+            if (response.isSuccessful) {
+                ApiResult.Success(Unit)
+            } else {
+                val errorText = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorText, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка удаления цели")
+        }
+    }
+
+    private fun parseCalculationEnvelope(raw: String): CalculationResponse? {
+        return PfpDashboardParser.parseFirstRunResponseJson(raw)?.calculation
+            ?: PfpDashboardParser.parseCalculationResponseJson(raw)
+            ?: runCatching {
+                clientFactory.moshi.adapter(CalculationResponse::class.java).fromJson(raw)
+            }.getOrNull()
     }
 
     suspend fun submitFirstRun(
@@ -624,6 +822,7 @@ class PfpRepository(
                     goalTypeId = g.goalTypeId,
                     name = g.name,
                     targetAmount = g.targetAmount,
+                    desiredMonthlyIncome = g.desiredMonthlyIncome,
                     termMonths = g.termMonths,
                     riskProfile = g.riskProfile,
                     riskProfileExtended = g.riskProfileExtended,

@@ -40,10 +40,20 @@ import com.example.data.repository.PfpDashboardParser
 import com.example.data.repository.PfpRepository
 import com.example.ui.dashboard.DashboardTab
 import com.example.ui.dashboard.DashboardUiState
+import com.example.ui.dashboard.GoalEditHelper
+import com.example.ui.dashboard.GoalEditSubmission
+import com.example.ui.dashboard.MonthlyRolloverPlan
+import com.example.ui.dashboard.PartnerReferralLinkBuilder
+import com.example.ui.dashboard.PlanLifecycleEngine
+import com.example.ui.dashboard.PortfolioAnalytics
+import com.example.ui.dashboard.RebalancePromptState
 import com.example.ui.dashboard.ReportUiState
 import com.example.ui.dashboard.ReportViewerMode
+import com.example.ui.dashboard.YearMonthValue
+import com.example.ui.dashboard.components.PartnerCheckoutDispatchState
 import com.example.ui.dashboard.review.GoalTuningDraft
 import com.example.ui.dashboard.review.PartnerProductOffer
+import com.example.ui.dashboard.review.PartnerProvider
 import com.example.ui.dashboard.review.ReserveInstrumentChoice
 import com.example.ui.dashboard.review.ReviewWizardCalculator
 import com.example.ui.dashboard.review.ReviewWizardState
@@ -68,7 +78,8 @@ import kotlinx.coroutines.launch
 
 class OnboardingViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = PfpRepository(SessionPreferences(application.applicationContext))
+    private val sessionPreferences = SessionPreferences(application.applicationContext)
+    private val repository = PfpRepository(sessionPreferences)
 
     private val _workspaceState = MutableStateFlow<WorkspaceLoadState>(WorkspaceLoadState.Idle)
     val workspaceState: StateFlow<WorkspaceLoadState> = _workspaceState.asStateFlow()
@@ -2045,6 +2056,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         dashboard = builtDashboard,
                         reviewWizard = initialWizard
                     )
+                    evaluateAndRunPlanLifecycleIfNeeded(
+                        dashboard = builtDashboard,
+                        openedFromFirstRun = true
+                    )
                     _formState.update { current ->
                         val updatedProfile = if (createdClientId != null &&
                             current.currentAgentProfile != null &&
@@ -2105,6 +2120,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 } ?: ReviewWizardState()
             )
+            if (localDash != null) {
+                evaluateAndRunPlanLifecycleIfNeeded(
+                    dashboard = localDash,
+                    openedFromFirstRun = false
+                )
+            }
             return
         }
 
@@ -2169,6 +2190,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                                 errorMessage = null
                             )
                         } else current
+                    }
+                    if (_dashboardState.value.clientId == clientRow.id && _dashboardState.value.isOpen) {
+                        evaluateAndRunPlanLifecycleIfNeeded(
+                            dashboard = res.data,
+                            openedFromFirstRun = false
+                        )
                     }
                 }
                 is ApiResult.Error -> {
@@ -2418,6 +2445,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         )
         _dashboardState.update { state ->
             state.copy(
+                checkoutDispatch = PartnerCheckoutDispatchState(),
                 reviewWizard = state.reviewWizard.copy(checkoutOffer = offer)
             )
         }
@@ -2427,7 +2455,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _dashboardState.update { state ->
             state.copy(
                 reviewWizard = state.reviewWizard.copy(
-                    checkoutOffer = null,
                     selectedProductIds = state.reviewWizard.selectedProductIds + offer.id,
                     submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds + offer.id
                 )
@@ -2438,8 +2465,140 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     fun dismissPartnerCheckout() {
         _dashboardState.update { state ->
             state.copy(
+                checkoutDispatch = PartnerCheckoutDispatchState(),
                 reviewWizard = state.reviewWizard.copy(checkoutOffer = null)
             )
+        }
+    }
+
+    fun sendPartnerOfferEmail(offer: PartnerProductOffer) {
+        val current = _dashboardState.value
+        val dash = current.dashboard ?: return
+        val clientId = current.clientId ?: dash.clientId
+        val clientEmail = dash.email?.trim()
+        val profile = _formState.value.currentAgentProfile
+
+        if (clientEmail.isNullOrBlank()) {
+            _dashboardState.update {
+                it.copy(
+                    checkoutDispatch = it.checkoutDispatch.copy(
+                        isSendingEmail = false,
+                        errorMessage = "У клиента не указан email для отправки реферальной ссылки"
+                    )
+                )
+            }
+            return
+        }
+
+        if (isLocalPreviewMode || clientId <= 0) {
+            val resolved = PartnerReferralLinkBuilder.buildOfferReferralLink(offer, profile)
+            _dashboardState.update { state ->
+                state.copy(
+                    checkoutDispatch = PartnerCheckoutDispatchState(
+                        isSendingEmail = false,
+                        sentEmailMessage = "Реферальная ссылка подготовлена для $clientEmail (демо-режим)",
+                        serverTrackedUrl = resolved.url
+                    ),
+                    reviewWizard = state.reviewWizard.copy(
+                        selectedProductIds = state.reviewWizard.selectedProductIds + offer.id,
+                        submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds + offer.id
+                    )
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _dashboardState.update {
+                it.copy(
+                    checkoutDispatch = PartnerCheckoutDispatchState(isSendingEmail = true)
+                )
+            }
+
+            when (offer.provider) {
+                PartnerProvider.FINAM -> {
+                    when (
+                        val res = repository.sendBrokerAccountEmail(
+                            clientId = clientId,
+                            shortDescription = offer.subtitle
+                        )
+                    ) {
+                        is ApiResult.Success -> {
+                            val sentTo = res.data.clientEmail ?: clientEmail
+                            _dashboardState.update { state ->
+                                state.copy(
+                                    checkoutDispatch = PartnerCheckoutDispatchState(
+                                        isSendingEmail = false,
+                                        sentEmailMessage = "Письмо с реферальной ссылкой Финам отправлено на $sentTo",
+                                        serverTrackedUrl = res.data.openUrl,
+                                        promoBonusUrl = res.data.promoUrls?.bonus,
+                                        promoTransferUrl = res.data.promoUrls?.transfer
+                                    ),
+                                    reviewWizard = state.reviewWizard.copy(
+                                        selectedProductIds = state.reviewWizard.selectedProductIds + offer.id,
+                                        submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds + offer.id
+                                    )
+                                )
+                            }
+                        }
+                        is ApiResult.Error -> {
+                            _dashboardState.update {
+                                it.copy(
+                                    checkoutDispatch = it.checkoutDispatch.copy(
+                                        isSendingEmail = false,
+                                        errorMessage = res.message
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                PartnerProvider.SBER_LIFE -> {
+                    when (
+                        val res = repository.sendLifeInsuranceEmail(
+                            clientId = clientId,
+                            shortDescription = offer.subtitle
+                        )
+                    ) {
+                        is ApiResult.Success -> {
+                            val sentTo = res.data.clientEmail ?: clientEmail
+                            _dashboardState.update { state ->
+                                state.copy(
+                                    checkoutDispatch = PartnerCheckoutDispatchState(
+                                        isSendingEmail = false,
+                                        sentEmailMessage = "Письмо «Оформить НСЖ» со ссылкой отправлено на $sentTo",
+                                        serverTrackedUrl = res.data.offerUrl
+                                    ),
+                                    reviewWizard = state.reviewWizard.copy(
+                                        selectedProductIds = state.reviewWizard.selectedProductIds + offer.id,
+                                        submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds + offer.id
+                                    )
+                                )
+                            }
+                        }
+                        is ApiResult.Error -> {
+                            _dashboardState.update {
+                                it.copy(
+                                    checkoutDispatch = it.checkoutDispatch.copy(
+                                        isSendingEmail = false,
+                                        errorMessage = res.message
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    _dashboardState.update {
+                        it.copy(
+                            checkoutDispatch = PartnerCheckoutDispatchState(
+                                isSendingEmail = false,
+                                errorMessage = "Для этого партнёра используйте кнопки «Открыть» или «Копировать» выше"
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -2557,6 +2716,743 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 )
             }
+        }
+    }
+
+    fun openGoalEditModal(goalIndex: Int) {
+        val goals = _dashboardState.value.dashboard?.calculation?.goals.orEmpty()
+        if (goalIndex !in goals.indices) return
+        _dashboardState.update { state ->
+            state.copy(
+                editingGoalIndex = goalIndex,
+                isAddingGoal = false,
+                isRecalculatingGoal = false,
+                goalEditError = null,
+                goalEditSuccessMessage = null
+            )
+        }
+    }
+
+    fun openAddGoalModal() {
+        if (_dashboardState.value.dashboard == null) return
+        _dashboardState.update { state ->
+            state.copy(
+                editingGoalIndex = null,
+                isAddingGoal = true,
+                isRecalculatingGoal = false,
+                goalEditError = null,
+                goalEditSuccessMessage = null
+            )
+        }
+    }
+
+    fun dismissGoalEditModal() {
+        if (_dashboardState.value.isRecalculatingGoal) return
+        _dashboardState.update { state ->
+            state.copy(
+                editingGoalIndex = null,
+                isAddingGoal = false,
+                goalEditError = null
+            )
+        }
+    }
+
+    fun dismissGoalEditSuccess() {
+        _dashboardState.update { it.copy(goalEditSuccessMessage = null) }
+    }
+
+    fun submitNewGoalAndRecalculate(submission: GoalEditSubmission) {
+        val currentState = _dashboardState.value
+        val currentDashboard = currentState.dashboard ?: return
+        val currentCalc = currentDashboard.calculation ?: CalculationResponse()
+
+        if (isLocalPreviewMode) {
+            val updatedCalc = GoalEditHelper.applyLocalPreviewAddGoal(currentCalc, submission)
+            applyFullPlanUpdate(
+                newCalculation = updatedCalc,
+                successBanner = "Цель «${submission.name}» добавлена — план пересчитан (${updatedCalc.goals.size})",
+                closeGoalModal = true
+            )
+            return
+        }
+
+        val isClientRole = isCurrentUserClientRole(_formState.value.currentAgentProfile)
+        val singlePayload = GoalEditHelper.buildSingleGoalPayload(submission, null, currentDashboard)
+        val request = GoalEditHelper.buildAddGoalCalculationRequest(currentDashboard, submission)
+        viewModelScope.launch {
+            _dashboardState.update {
+                it.copy(isRecalculatingGoal = true, goalEditError = null)
+            }
+            val finalRes: ApiResult<CalculationResponse> = if (isClientRole) {
+                when (val addRes = repository.addMyPlanGoal(singlePayload)) {
+                    is ApiResult.Success -> addRes
+                    is ApiResult.Error -> {
+                        if (addRes.code == 404 || addRes.code == 405) {
+                            repository.calculateClientPlan(request)
+                        } else {
+                            addRes
+                        }
+                    }
+                }
+            } else {
+                repository.calculateClientPlan(request)
+            }
+
+            when (finalRes) {
+                is ApiResult.Success -> {
+                    val serverCalc = finalRes.data
+                    if (serverCalc.goals.isEmpty()) {
+                        _dashboardState.update {
+                            it.copy(
+                                isRecalculatingGoal = false,
+                                goalEditError = "Сервер вернул пустой список целей"
+                            )
+                        }
+                        return@launch
+                    }
+                    applyFullPlanUpdate(
+                        newCalculation = serverCalc,
+                        successBanner = "Цель «${submission.name}» добавлена — план пересчитан (${serverCalc.goals.size})",
+                        closeGoalModal = true
+                    )
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update {
+                        it.copy(
+                            isRecalculatingGoal = false,
+                            goalEditError = finalRes.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun deleteEditingGoal() {
+        val currentState = _dashboardState.value
+        val deleteIndex = currentState.editingGoalIndex ?: return
+        val currentDashboard = currentState.dashboard ?: return
+        val currentCalc = currentDashboard.calculation ?: return
+        if (currentCalc.goals.size <= 1) {
+            _dashboardState.update {
+                it.copy(goalEditError = "В финансовом плане должна оставаться хотя бы одна цель")
+            }
+            return
+        }
+
+        val targetGoal = currentCalc.goals.getOrNull(deleteIndex)
+        val deletedName = targetGoal?.goalName ?: "Цель"
+
+        if (isLocalPreviewMode) {
+            val updatedCalc = GoalEditHelper.applyLocalPreviewDeleteGoal(currentCalc, deleteIndex)
+            applyFullPlanUpdate(
+                newCalculation = updatedCalc,
+                successBanner = "Цель «$deletedName» удалена — план пересчитан (${updatedCalc.goals.size})",
+                closeGoalModal = true
+            )
+            return
+        }
+
+        val request = GoalEditHelper.buildDeleteGoalCalculationRequest(currentDashboard, deleteIndex)
+        if (request == null) {
+            _dashboardState.update {
+                it.copy(goalEditError = "Невозможно удалить единственную цель в плане")
+            }
+            return
+        }
+
+        val isClientRole = isCurrentUserClientRole(_formState.value.currentAgentProfile)
+        val goalId = targetGoal?.goalId
+
+        viewModelScope.launch {
+            _dashboardState.update {
+                it.copy(isRecalculatingGoal = true, goalEditError = null)
+            }
+            if (isClientRole && goalId != null) {
+                val delRes = repository.deleteMyPlanGoal(goalId)
+                if (delRes is ApiResult.Error && delRes.code != 404 && delRes.code != 405) {
+                    _dashboardState.update {
+                        it.copy(
+                            isRecalculatingGoal = false,
+                            goalEditError = delRes.message
+                        )
+                    }
+                    return@launch
+                }
+            }
+            when (val res = repository.calculateClientPlan(request)) {
+                is ApiResult.Success -> {
+                    val serverCalc = res.data
+                    applyFullPlanUpdate(
+                        newCalculation = serverCalc,
+                        successBanner = "Цель «$deletedName» удалена — план пересчитан (${serverCalc.goals.size})",
+                        closeGoalModal = true
+                    )
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update {
+                        it.copy(
+                            isRecalculatingGoal = false,
+                            goalEditError = res.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun submitGoalEditAndRecalculate(submission: GoalEditSubmission) {
+        val currentState = _dashboardState.value
+        val currentDashboard = currentState.dashboard ?: return
+        val currentCalc = currentDashboard.calculation ?: return
+        val existingGoals = currentCalc.goals
+        val originalGoal = existingGoals.getOrNull(submission.goalIndex) ?: return
+
+        if (isLocalPreviewMode) {
+            val localRecalc = GoalEditHelper.applyLocalPreviewRecalculation(currentCalc, submission)
+            applyRecalculatedPlanToDashboard(
+                newCalculation = localRecalc,
+                submission = submission,
+                noticePrefix = "План пересчитан по всем целям"
+            )
+            return
+        }
+
+        val profile = _formState.value.currentAgentProfile
+        val isClientRole = isCurrentUserClientRole(profile)
+
+        viewModelScope.launch {
+            _dashboardState.update {
+                it.copy(
+                    isRecalculatingGoal = true,
+                    goalEditError = null
+                )
+            }
+
+            val singlePayload = GoalEditHelper.buildSingleGoalPayload(
+                submission = submission,
+                originalGoal = originalGoal,
+                dashboard = currentDashboard
+            )
+            val fullPlanRequest = GoalEditHelper.buildFullPlanCalculationRequest(
+                dashboard = currentDashboard,
+                submission = submission
+            )
+
+            var result: ApiResult<CalculationResponse>? = null
+
+            if (isClientRole && submission.goalId != null) {
+                val goalRecalcResult = repository.recalculateGoal(
+                    goalId = submission.goalId,
+                    goal = singlePayload
+                )
+                result = when {
+                    goalRecalcResult is ApiResult.Success -> goalRecalcResult
+                    goalRecalcResult is ApiResult.Error &&
+                        (goalRecalcResult.code == 404 || goalRecalcResult.code == 405) -> {
+                        repository.calculateClientPlan(fullPlanRequest)
+                    }
+                    else -> goalRecalcResult
+                }
+            } else {
+                result = repository.calculateClientPlan(fullPlanRequest)
+            }
+
+            when (val finalRes = result) {
+                is ApiResult.Success -> {
+                    val serverCalc = finalRes.data
+                    if (serverCalc.goals.isEmpty() && existingGoals.isNotEmpty()) {
+                        _dashboardState.update {
+                            it.copy(
+                                isRecalculatingGoal = false,
+                                goalEditError = "Сервер вернул пустой список целей при пересчёте"
+                            )
+                        }
+                        return@launch
+                    }
+
+                    // Keep lastSubmittedFirstRunRequest in sync if it exists in memory
+                    lastSubmittedFirstRunRequest = lastSubmittedFirstRunRequest?.let { prev ->
+                        val prevGoals = prev.goals.orEmpty()
+                        if (submission.goalIndex in prevGoals.indices) {
+                            val updatedGoals = prevGoals.mapIndexed { idx, item ->
+                                if (idx != submission.goalIndex) {
+                                    item
+                                } else {
+                                    item.copy(
+                                        name = singlePayload.name,
+                                        targetAmount = singlePayload.targetAmount,
+                                        desiredMonthlyIncome = singlePayload.desiredMonthlyIncome,
+                                        termMonths = singlePayload.termMonths,
+                                        riskProfile = singlePayload.riskProfile,
+                                        riskProfileExtended = singlePayload.riskProfileExtended,
+                                        initialCapital = singlePayload.initialCapital,
+                                        monthlyReplenishment = singlePayload.monthlyReplenishment
+                                    )
+                                }
+                            }
+                            prev.copy(goals = updatedGoals)
+                        } else {
+                            prev
+                        }
+                    }
+
+                    applyRecalculatedPlanToDashboard(
+                        newCalculation = serverCalc,
+                        submission = submission,
+                        noticePrefix = "План пересчитан по всем целям"
+                    )
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update {
+                        it.copy(
+                            isRecalculatingGoal = false,
+                            goalEditError = finalRes.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyRecalculatedPlanToDashboard(
+        newCalculation: CalculationResponse,
+        submission: GoalEditSubmission,
+        noticePrefix: String
+    ) {
+        _dashboardState.update { state ->
+            val dash = state.dashboard ?: return@update state
+            val updatedRawGoals = dash.rawGoals.mapIndexed { idx, raw ->
+                val matchesById = submission.goalId != null && raw.id == submission.goalId
+                val matchesByIdx = submission.goalId == null && idx == submission.goalIndex
+                if (!matchesById && !matchesByIdx) {
+                    raw
+                } else {
+                    raw.copy(
+                        name = submission.name,
+                        targetAmount = submission.desiredMonthlyIncome ?: submission.targetAmount ?: raw.targetAmount,
+                        initialCapital = submission.initialCapital,
+                        monthlyReplenishment = submission.monthlyReplenishment ?: raw.monthlyReplenishment,
+                        termMonths = submission.termMonths,
+                        riskProfile = submission.riskProfile
+                    )
+                }
+            }
+
+            val updatedDashboard = dash.copy(
+                calculation = newCalculation,
+                rawGoals = updatedRawGoals,
+                rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
+            )
+
+            if (isLocalPreviewMode) {
+                localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
+            }
+
+            val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
+                dashboard = updatedDashboard,
+                calculation = newCalculation,
+                autoOpen = false
+            )
+
+            val goalsCount = newCalculation.goals.size
+            state.copy(
+                dashboard = updatedDashboard,
+                editingGoalIndex = null,
+                isRecalculatingGoal = false,
+                goalEditError = null,
+                goalEditSuccessMessage = "$noticePrefix ($goalsCount)",
+                reviewWizard = rebuiltWizard.copy(
+                    selectedProductIds = state.reviewWizard.selectedProductIds
+                        .ifEmpty { rebuiltWizard.selectedProductIds },
+                    submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds
+                )
+            )
+        }
+    }
+
+    fun dismissAutoRolloverBanner() {
+        _dashboardState.update { it.copy(autoRolloverSummaryBanner = null) }
+    }
+
+    fun openRebalanceDialog() {
+        if (_dashboardState.value.rebalancePrompt == null) return
+        _dashboardState.update {
+            it.copy(
+                isRebalanceDialogOpen = true,
+                rebalanceError = null
+            )
+        }
+    }
+
+    fun dismissRebalanceDialog() {
+        if (_dashboardState.value.isApplyingRebalance) return
+        _dashboardState.update {
+            it.copy(
+                isRebalanceDialogOpen = false,
+                rebalanceError = null
+            )
+        }
+    }
+
+    fun dismissRebalancePromptForNow() {
+        val clientId = _dashboardState.value.dashboard?.clientId ?: _dashboardState.value.clientId
+        val currentMonthIso = YearMonthValue.current().toIsoString()
+        _dashboardState.update {
+            it.copy(
+                rebalancePrompt = null,
+                isRebalanceDialogOpen = false,
+                rebalanceError = null
+            )
+        }
+        if (clientId != null && clientId > 0) {
+            viewModelScope.launch {
+                sessionPreferences.saveRebalanceDismissedMonth(clientId, currentMonthIso)
+            }
+        }
+    }
+
+    fun keepGoalsAsIsForRebalance() {
+        val clientId = _dashboardState.value.dashboard?.clientId ?: _dashboardState.value.clientId
+        val currentMonthIso = YearMonthValue.current().toIsoString()
+        _dashboardState.update {
+            it.copy(
+                rebalancePrompt = null,
+                isRebalanceDialogOpen = false,
+                rebalanceError = null,
+                goalEditSuccessMessage = "Сверка завершена — параметры целей оставлены без изменений"
+            )
+        }
+        if (clientId != null && clientId > 0) {
+            viewModelScope.launch {
+                sessionPreferences.saveRebalanceCompletedMonth(clientId, currentMonthIso)
+            }
+        }
+    }
+
+    fun editGoalFromRebalance(goalIndex: Int) {
+        _dashboardState.update {
+            it.copy(
+                isRebalanceDialogOpen = false,
+                rebalanceError = null
+            )
+        }
+        openGoalEditModal(goalIndex)
+    }
+
+    fun applySemiAnnualRebalance() {
+        val currentState = _dashboardState.value
+        val dash = currentState.dashboard ?: return
+        val prompt = currentState.rebalancePrompt ?: return
+        val currentMonthIso = YearMonthValue.current().toIsoString()
+
+        if (isLocalPreviewMode) {
+            val calc = dash.calculation ?: return
+            var updatedCalc = calc
+            prompt.recommendations.forEach { rec ->
+                val newRisk = rec.recommendedRiskProfile ?: return@forEach
+                val goal = updatedCalc.goals.getOrNull(rec.goalIndex) ?: return@forEach
+                val sub = GoalEditSubmission(
+                    goalIndex = rec.goalIndex,
+                    goalId = goal.goalId,
+                    goalTypeId = GoalEditHelper.resolveGoalTypeId(goal, null),
+                    name = rec.goalName,
+                    initialCapital = PortfolioAnalytics.effectiveInitialCapital(goal),
+                    targetAmount = PortfolioAnalytics.effectiveGoalCostInitial(goal),
+                    desiredMonthlyIncome = goal.summary?.desiredMonthlyIncome,
+                    termMonths = rec.remainingTermMonths,
+                    monthlyReplenishment = null,
+                    monthlyReplenishmentManuallyEdited = false,
+                    riskProfile = newRisk,
+                    riskProfileExtended = newRisk
+                )
+                updatedCalc = GoalEditHelper.applyLocalPreviewRecalculation(updatedCalc, sub)
+            }
+            viewModelScope.launch {
+                sessionPreferences.saveRebalanceCompletedMonth(dash.clientId, currentMonthIso)
+            }
+            applyFullPlanUpdate(
+                newCalculation = updatedCalc,
+                successBanner = "Полугодовая ребалансировка выполнена",
+                clearRebalancePrompt = true
+            )
+            return
+        }
+
+        val profile = _formState.value.currentAgentProfile
+        val isClientRole = isCurrentUserClientRole(profile)
+        val request = PlanLifecycleEngine.buildRebalanceCalculationRequest(
+            dashboard = dash,
+            prompt = prompt,
+            applyGlidePath = true
+        )
+
+        viewModelScope.launch {
+            _dashboardState.update {
+                it.copy(isApplyingRebalance = true, rebalanceError = null)
+            }
+
+            val result: ApiResult<CalculationResponse> = if (isClientRole) {
+                var latestSuccess: ApiResult.Success<CalculationResponse>? = null
+                var fallbackNeeded = false
+                val goals = dash.calculation?.goals.orEmpty()
+                for ((idx, payload) in request.goals.withIndex()) {
+                    val goalId = goals.getOrNull(idx)?.goalId
+                    if (goalId == null) {
+                        fallbackNeeded = true
+                        break
+                    }
+                    when (val r = repository.recalculateGoal(goalId, payload)) {
+                        is ApiResult.Success -> latestSuccess = r
+                        is ApiResult.Error -> {
+                            if (r.code == 404 || r.code == 405) {
+                                fallbackNeeded = true
+                                break
+                            }
+                            _dashboardState.update {
+                                it.copy(isApplyingRebalance = false, rebalanceError = r.message)
+                            }
+                            return@launch
+                        }
+                    }
+                }
+                if (fallbackNeeded || latestSuccess == null) {
+                    repository.calculateClientPlan(request)
+                } else {
+                    latestSuccess
+                }
+            } else {
+                repository.calculateClientPlan(request)
+            }
+
+            when (result) {
+                is ApiResult.Success -> {
+                    sessionPreferences.saveRebalanceCompletedMonth(dash.clientId, currentMonthIso)
+                    sessionPreferences.saveLastRolloverMonth(dash.clientId, currentMonthIso)
+                    applyFullPlanUpdate(
+                        newCalculation = result.data,
+                        successBanner = "Полугодовая ребалансировка выполнена по всем целям",
+                        clearRebalancePrompt = true
+                    )
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update {
+                        it.copy(
+                            isApplyingRebalance = false,
+                            rebalanceError = result.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun evaluateAndRunPlanLifecycleIfNeeded(
+        dashboard: ClientDashboardData,
+        openedFromFirstRun: Boolean
+    ) {
+        if (dashboard.clientId <= 0 || dashboard.calculation?.goals.isNullOrEmpty()) return
+        viewModelScope.launch {
+            val currentMonth = YearMonthValue.current()
+            if (openedFromFirstRun) {
+                sessionPreferences.saveLastRolloverMonth(dashboard.clientId, currentMonth.toIsoString())
+                sessionPreferences.saveRebalanceCompletedMonth(dashboard.clientId, currentMonth.toIsoString())
+                return@launch
+            }
+
+            val lastRollover = sessionPreferences.getLastRolloverMonth(dashboard.clientId)
+            val dismissedRebalance = sessionPreferences.getRebalanceDismissedMonth(dashboard.clientId)
+            val completedRebalance = sessionPreferences.getRebalanceCompletedMonth(dashboard.clientId)
+
+            val evaluation = PlanLifecycleEngine.evaluate(
+                dashboard = dashboard,
+                currentMonth = currentMonth,
+                lastStoredRolloverMonth = lastRollover,
+                lastRebalanceDismissedMonth = dismissedRebalance,
+                lastRebalanceCompletedMonth = completedRebalance,
+                openedFromFirstRun = false
+            )
+
+            if (evaluation.rebalancePrompt != null) {
+                _dashboardState.update { state ->
+                    if (state.clientId == dashboard.clientId && state.isOpen) {
+                        state.copy(rebalancePrompt = evaluation.rebalancePrompt)
+                    } else {
+                        state
+                    }
+                }
+            }
+
+            val rolloverPlan = evaluation.rolloverPlan
+            if (evaluation.shouldRunMonthlyRollover && rolloverPlan != null) {
+                executeAutomaticMonthlyRollover(dashboard = dashboard, plan = rolloverPlan)
+            }
+        }
+    }
+
+    private suspend fun executeAutomaticMonthlyRollover(
+        dashboard: ClientDashboardData,
+        plan: MonthlyRolloverPlan
+    ) {
+        val currentCalc = dashboard.calculation ?: return
+        _dashboardState.update { state ->
+            if (state.clientId == dashboard.clientId && state.isOpen) {
+                state.copy(isRunningAutoRollover = true)
+            } else {
+                state
+            }
+        }
+
+        val updatedCalc: CalculationResponse? = if (isLocalPreviewMode) {
+            PlanLifecycleEngine.applyLocalPreviewRollover(currentCalc, plan)
+        } else {
+            val profile = _formState.value.currentAgentProfile
+            val isClientRole = isCurrentUserClientRole(profile)
+
+            val apiRes: ApiResult<CalculationResponse> = if (isClientRole && plan.perGoalRecalcPayloads.isNotEmpty()) {
+                var lastSuccess: ApiResult.Success<CalculationResponse>? = null
+                var needsFallback = false
+                for ((goalId, payload) in plan.perGoalRecalcPayloads) {
+                    when (val r = repository.recalculateGoal(goalId, payload)) {
+                        is ApiResult.Success -> lastSuccess = r
+                        is ApiResult.Error -> {
+                            needsFallback = true
+                            break
+                        }
+                    }
+                }
+                if (needsFallback || lastSuccess == null) {
+                    repository.calculateClientPlan(plan.fullCalculationRequest)
+                } else {
+                    lastSuccess
+                }
+            } else {
+                repository.calculateClientPlan(plan.fullCalculationRequest)
+            }
+
+            (apiRes as? ApiResult.Success)?.data
+        }
+
+        if (updatedCalc == null || updatedCalc.goals.isEmpty()) {
+            _dashboardState.update { state ->
+                if (state.clientId == dashboard.clientId) {
+                    state.copy(isRunningAutoRollover = false)
+                } else {
+                    state
+                }
+            }
+            return
+        }
+
+        sessionPreferences.saveLastRolloverMonth(
+            clientId = dashboard.clientId,
+            yearMonth = plan.targetYearMonth.toIsoString()
+        )
+
+        val monthsLabel = if (plan.monthsElapsed == 1) "прошедший месяц" else "${plan.monthsElapsed} мес."
+        val deltaText = if (plan.capitalDeltaTotal > 0.0) {
+            " (+${OnboardingFormatters.formatRub(plan.capitalDeltaTotal)} с учётом доходности и пополнений)"
+        } else {
+            ""
+        }
+        val bannerText = "План автоматически актуализирован за $monthsLabel$deltaText"
+
+        applyFullPlanUpdate(
+            newCalculation = updatedCalc,
+            rolloverBanner = bannerText,
+            clearRebalancePrompt = false
+        )
+    }
+
+    fun simulateMonthlyRolloverOneMonth() {
+        val dash = _dashboardState.value.dashboard ?: return
+        if (dash.calculation?.goals.isNullOrEmpty()) return
+        val plan = PlanLifecycleEngine.buildMonthlyRolloverPlan(
+            dashboard = dash,
+            monthsElapsed = 1,
+            targetYearMonth = YearMonthValue.current()
+        )
+        viewModelScope.launch {
+            executeAutomaticMonthlyRollover(dashboard = dash, plan = plan)
+        }
+    }
+
+    fun simulateSixMonthRebalance() {
+        val dash = _dashboardState.value.dashboard ?: return
+        val goals = dash.calculation?.goals.orEmpty()
+        if (goals.isEmpty()) return
+        val prompt = PlanLifecycleEngine.buildRebalancePrompt(
+            goals = goals,
+            monthsSinceLastRebalance = PlanLifecycleEngine.REBALANCE_INTERVAL_MONTHS,
+            defaultRiskProfile = dash.riskProfileResult?.riskProfile
+        )
+        _dashboardState.update {
+            it.copy(
+                rebalancePrompt = prompt,
+                isRebalanceDialogOpen = true,
+                rebalanceError = null
+            )
+        }
+    }
+
+    fun resetLifecycleMarksForActiveClient() {
+        val clientId = _dashboardState.value.dashboard?.clientId ?: _dashboardState.value.clientId
+        _dashboardState.update {
+            it.copy(
+                autoRolloverSummaryBanner = null,
+                rebalancePrompt = null,
+                isRebalanceDialogOpen = false,
+                rebalanceError = null,
+                goalEditSuccessMessage = "Отметки жизненного цикла (автосдвиг и сверка) сброшены"
+            )
+        }
+        if (clientId != null && clientId > 0) {
+            viewModelScope.launch {
+                sessionPreferences.clearLifecycleMarks(clientId)
+            }
+        }
+    }
+
+    private fun applyFullPlanUpdate(
+        newCalculation: CalculationResponse,
+        successBanner: String? = null,
+        rolloverBanner: String? = null,
+        clearRebalancePrompt: Boolean = false,
+        closeGoalModal: Boolean = false
+    ) {
+        _dashboardState.update { state ->
+            val dash = state.dashboard ?: return@update state
+            val updatedDashboard = dash.copy(
+                calculation = newCalculation,
+                rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
+            )
+            if (isLocalPreviewMode) {
+                localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
+            }
+            val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
+                dashboard = updatedDashboard,
+                calculation = newCalculation,
+                autoOpen = false
+            )
+            state.copy(
+                dashboard = updatedDashboard,
+                editingGoalIndex = if (closeGoalModal) null else state.editingGoalIndex,
+                isAddingGoal = if (closeGoalModal) false else state.isAddingGoal,
+                isRecalculatingGoal = if (closeGoalModal) false else state.isRecalculatingGoal,
+                goalEditError = if (closeGoalModal) null else state.goalEditError,
+                isRunningAutoRollover = false,
+                isApplyingRebalance = false,
+                isRebalanceDialogOpen = if (clearRebalancePrompt) false else state.isRebalanceDialogOpen,
+                rebalancePrompt = if (clearRebalancePrompt) null else state.rebalancePrompt,
+                rebalanceError = null,
+                autoRolloverSummaryBanner = rolloverBanner ?: state.autoRolloverSummaryBanner,
+                goalEditSuccessMessage = successBanner ?: state.goalEditSuccessMessage,
+                reviewWizard = rebuiltWizard.copy(
+                    selectedProductIds = state.reviewWizard.selectedProductIds
+                        .ifEmpty { rebuiltWizard.selectedProductIds },
+                    submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds
+                )
+            )
         }
     }
 

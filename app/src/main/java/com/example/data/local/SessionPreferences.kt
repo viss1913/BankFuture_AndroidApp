@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.authDataStore: DataStore<Preferences> by preferencesDataStore(name = "pfp_agent_session")
@@ -71,4 +72,49 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.JWT_TOKEN)
         }
     }
+
+    suspend fun getLastRolloverMonth(clientId: Int): String? {
+        val key = stringPreferencesKey("pfp_last_rollover_month_$clientId")
+        return context.authDataStore.data.map { it[key] }.first()
+    }
+
+    suspend fun saveLastRolloverMonth(clientId: Int, yearMonth: String) {
+        val key = stringPreferencesKey("pfp_last_rollover_month_$clientId")
+        context.authDataStore.edit { prefs ->
+            prefs[key] = yearMonth
+        }
+    }
+
+    suspend fun getRebalanceDismissedMonth(clientId: Int): String? {
+        val key = stringPreferencesKey("pfp_rebalance_dismissed_month_$clientId")
+        return context.authDataStore.data.map { it[key] }.first()
+    }
+
+    suspend fun saveRebalanceDismissedMonth(clientId: Int, yearMonth: String) {
+        val key = stringPreferencesKey("pfp_rebalance_dismissed_month_$clientId")
+        context.authDataStore.edit { prefs ->
+            prefs[key] = yearMonth
+        }
+    }
+
+    suspend fun getRebalanceCompletedMonth(clientId: Int): String? {
+        val key = stringPreferencesKey("pfp_rebalance_completed_month_$clientId")
+        return context.authDataStore.data.map { it[key] }.first()
+    }
+
+    suspend fun saveRebalanceCompletedMonth(clientId: Int, yearMonth: String) {
+        val key = stringPreferencesKey("pfp_rebalance_completed_month_$clientId")
+        context.authDataStore.edit { prefs ->
+            prefs[key] = yearMonth
+        }
+    }
+
+    suspend fun clearLifecycleMarks(clientId: Int) {
+        context.authDataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey("pfp_last_rollover_month_$clientId"))
+            prefs.remove(stringPreferencesKey("pfp_rebalance_dismissed_month_$clientId"))
+            prefs.remove(stringPreferencesKey("pfp_rebalance_completed_month_$clientId"))
+        }
+    }
 }
+
