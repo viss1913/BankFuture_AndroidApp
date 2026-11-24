@@ -285,30 +285,40 @@ fun ClientPfpDashboardScreen(
                 ) {
                     // Top Header adapted cleanly per tab
                     item {
-                        if (state.selectedTab == DashboardBottomTab.HOME) {
-                            HomeDesignerTopHeader(
-                                clientDisplayName = dashboard?.displayName,
-                                hasNotificationDot = showBudgetAttentionDot,
-                                showBackToClients = state.openedFromFirstRun && !isClientRole && canNavigateBack,
-                                onOpenNotifications = {
-                                    checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
-                                },
-                                onOpenProfile = onOpenProfile,
-                                onBackToClients = onBack
-                            )
-                        } else {
-                            SecondaryTabTopHeader(
-                                title = if (state.isProductsViewOpen) {
-                                    "Продукты и счета"
-                                } else {
-                                    state.selectedTab.title
-                                },
-                                subtitle = dashboard?.displayName,
-                                showBackButton = state.isProductsViewOpen,
-                                onBack = { onSetProductsViewOpen(false) },
-                                onRefresh = onRefreshDashboard,
-                                onOpenProfile = onOpenProfile
-                            )
+                        when (state.selectedTab) {
+                            DashboardBottomTab.HOME -> {
+                                HomeDesignerTopHeader(
+                                    clientDisplayName = dashboard?.displayName,
+                                    hasNotificationDot = showBudgetAttentionDot,
+                                    showBackToClients = state.openedFromFirstRun && !isClientRole && canNavigateBack,
+                                    onOpenNotifications = {
+                                        checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
+                                    },
+                                    onOpenProfile = onOpenProfile,
+                                    onBackToClients = onBack
+                                )
+                            }
+
+                            DashboardBottomTab.PFP -> {
+                                PfpGoalsTopHeader(
+                                    onAddGoal = onAddGoal
+                                )
+                            }
+
+                            else -> {
+                                SecondaryTabTopHeader(
+                                    title = if (state.isProductsViewOpen) {
+                                        "Продукты и счета"
+                                    } else {
+                                        state.selectedTab.title
+                                    },
+                                    subtitle = dashboard?.displayName,
+                                    showBackButton = state.isProductsViewOpen,
+                                    onBack = { onSetProductsViewOpen(false) },
+                                    onRefresh = onRefreshDashboard,
+                                    onOpenProfile = onOpenProfile
+                                )
+                            }
                         }
                     }
 
@@ -408,21 +418,6 @@ fun ClientPfpDashboardScreen(
                                         }
 
                                         DashboardBottomTab.PFP -> {
-                                            PfpQuickActionsRow(
-                                                isLoadingReport = state.report.isLoadingHtml || state.report.isLoadingPdf,
-                                                onAddGoal = onAddGoal,
-                                                onOpenHtmlReport = onOpenHtmlReport,
-                                                onOpenPdfReport = onOpenPdfReport
-                                            )
-
-                                            val wizardStepCount = state.reviewWizard.totalGoalSteps
-                                            if (wizardStepCount > 0) {
-                                                AthenaReviewWizardLaunchBanner(
-                                                    stepsCount = wizardStepCount,
-                                                    onClick = onLaunchReviewWizard
-                                                )
-                                            }
-
                                             TwoWaySegmentedBar(
                                                 leftLabel = PfpSubTab.GOALS.title,
                                                 rightLabel = PfpSubTab.BENEFITS.title,
@@ -437,20 +432,34 @@ fun ClientPfpDashboardScreen(
                                                 PfpSubTab.GOALS -> DashboardGoalsSection(
                                                     goals = goals,
                                                     onEditGoal = onEditGoal,
-                                                    onAddGoal = onAddGoal
+                                                    onAddGoal = onAddGoal,
+                                                    onAskAthena = chatCallbacks.onOpenChat,
+                                                    onCreateNewPlan = onRecalculateOrEdit
                                                 )
 
-                                                PfpSubTab.BENEFITS -> DashboardBenefitsSection(
-                                                    dashboard = dashboard,
-                                                    calculation = calculation,
-                                                    reportState = state.report,
-                                                    canSendEmailToClient = !isClientRole,
-                                                    onToggleIncludeCover = onToggleIncludeCover,
-                                                    onToggleIncludeSummary = onToggleIncludeSummary,
-                                                    onOpenHtmlReport = onOpenHtmlReport,
-                                                    onOpenPdfReport = onOpenPdfReport,
-                                                    onSendPdfEmail = onSendPdfEmail
-                                                )
+                                                PfpSubTab.BENEFITS -> Column(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                                ) {
+                                                    val wizardStepCount = state.reviewWizard.totalGoalSteps
+                                                    if (wizardStepCount > 0) {
+                                                        AthenaReviewWizardLaunchBanner(
+                                                            stepsCount = wizardStepCount,
+                                                            onClick = onLaunchReviewWizard
+                                                        )
+                                                    }
+                                                    DashboardBenefitsSection(
+                                                        dashboard = dashboard,
+                                                        calculation = calculation,
+                                                        reportState = state.report,
+                                                        canSendEmailToClient = !isClientRole,
+                                                        onToggleIncludeCover = onToggleIncludeCover,
+                                                        onToggleIncludeSummary = onToggleIncludeSummary,
+                                                        onOpenHtmlReport = onOpenHtmlReport,
+                                                        onOpenPdfReport = onOpenPdfReport,
+                                                        onSendPdfEmail = onSendPdfEmail
+                                                    )
+                                                }
                                             }
                                         }
 
@@ -772,6 +781,85 @@ private fun HomeDesignerTopHeader(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedSageOnSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PfpGoalsTopHeader(
+    onAddGoal: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 580.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Ваши цели",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 26.sp,
+                        lineHeight = 31.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = CharcoalOnBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Финансовые планы и накопления",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedSageOnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Surface(
+                onClick = onAddGoal,
+                shape = RoundedCornerShape(999.dp),
+                color = EmeraldPrimary,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("pfp_quick_add_goal_btn")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = IvoryOnPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Цель",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        ),
+                        color = IvoryOnPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
     }

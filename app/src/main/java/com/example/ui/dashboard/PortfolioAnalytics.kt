@@ -106,6 +106,24 @@ object PortfolioAnalytics {
             ?.takeIf { it > 0.0 }
     }
 
+    fun effectiveDesiredMonthlyIncomeToday(goal: CalculatedGoalResultDto): Double? {
+        return (goal.passiveIncomeCalculation?.desiredMonthlyIncomeInitial
+            ?: goal.summary?.desiredMonthlyIncome
+            ?: goal.summary?.projectedMonthlyIncome)
+            ?.takeIf { it > 0.0 }
+    }
+
+    fun isReserveAchieved(goal: CalculatedGoalResultDto): Boolean {
+        return isReserveGoal(goal) && effectiveMonthlyReplenishment(goal) <= 0.0
+    }
+
+    fun effectiveReserveCurrentAmount(goal: CalculatedGoalResultDto): Double {
+        return effectiveInitialCapital(goal)
+            .takeIf { it > 0.0 }
+            ?: effectiveGoalCostInitial(goal)
+            ?: effectiveTargetOrProjectedCapital(goal)
+    }
+
     fun effectiveTargetOrProjectedCapital(goal: CalculatedGoalResultDto): Double {
         val raw = goal.summary?.projectedCapitalAtEnd
             ?: goal.summary?.totalCapitalAtEnd

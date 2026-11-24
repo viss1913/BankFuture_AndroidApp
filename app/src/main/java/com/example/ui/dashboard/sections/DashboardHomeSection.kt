@@ -410,63 +410,45 @@ private fun HomeCompactGoalRowCard(
 ) {
     val isLife = PortfolioAnalytics.isLifeGoal(goal)
     val isReserve = PortfolioAnalytics.isReserveGoal(goal)
-    val isPension = PortfolioAnalytics.isPensionGoal(goal) || PortfolioAnalytics.isPassiveIncomeGoal(goal)
+    val isReserveDone = PortfolioAnalytics.isReserveAchieved(goal)
+    val isPassive = PortfolioAnalytics.isPassiveIncomeGoal(goal) || PortfolioAnalytics.isPensionGoal(goal)
+    val isRent = PortfolioAnalytics.isRentGoal(goal)
 
-    val initial = PortfolioAnalytics.effectiveInitialCapital(goal)
     val monthly = PortfolioAnalytics.effectiveMonthlyReplenishment(goal)
-    val target = PortfolioAnalytics.effectiveTargetOrProjectedCapital(goal)
-    val progressRatio = when {
-        isLife -> null
-        target > 0.0 -> (initial / target).toFloat().coerceIn(0.04f, 1f)
-        else -> null
-    }
-    val progressPercent = progressRatio?.let { (it * 100f).roundToInt().coerceIn(0, 100) }
+    val costInitial = PortfolioAnalytics.effectiveGoalCostInitial(goal)
+    val endCapital = PortfolioAnalytics.effectiveTargetOrProjectedCapital(goal)
+    val desiredIncomeToday = PortfolioAnalytics.effectiveDesiredMonthlyIncomeToday(goal)
+    val reserveAmount = PortfolioAnalytics.effectiveReserveCurrentAmount(goal)
 
     val (icon, iconTint, iconBg) = resolveGoalBadgeStyle(goal)
 
-    val subtitle = when {
+    // Primary right-side figure: for formed reserve -> current amount; otherwise next-month replenishment
+    val rightActionText: String? = when {
+        isReserveDone -> OnboardingFormatters.formatRub(reserveAmount)
+        monthly > 0.0 -> "+${OnboardingFormatters.formatRub(monthly)}/мес"
+        isLife -> "Активна"
+        else -> null
+    }
+
+    // Clean subtitle: What the client wants (cost in today's rubles) or reserve status
+    val subtitleText = when {
+        isReserveDone -> "Резерв сформирован"
+        isReserve -> "В резерве: ${OnboardingFormatters.formatRub(reserveAmount)}"
         isLife -> {
-            val coverage = goal.summary?.targetCoverage ?: goal.nsjCalculation?.totalLimit ?: target
-            val termMonths = goal.summary?.targetMonths
-            buildString {
-                if (coverage > 0.0) append("Покрытие ${OnboardingFormatters.formatRub(coverage)}")
-                if (termMonths != null && termMonths >= 12) {
-                    if (isNotEmpty()) append(" • ")
-                    append("${termMonths / 12} лет")
-                }
-            }.ifBlank { "Защита капитала и семьи" }
+            val coverage = goal.summary?.targetCoverage ?: goal.nsjCalculation?.totalLimit ?: endCapital
+            if (coverage > 0.0) "Покрытие: ${OnboardingFormatters.formatRub(coverage)}" else "Защита жизни"
         }
-        isReserve -> {
-            buildString {
-                append(OnboardingFormatters.formatRub(initial))
-                if (target > 0.0) {
-                    append(" из ")
-                    append(OnboardingFormatters.formatRub(target))
-                }
+        isPassive || isRent -> {
+            when {
+                desiredIncomeToday != null -> "Цель: ${OnboardingFormatters.formatRub(desiredIncomeToday)}/мес"
+                costInitial != null -> "Цель: ${OnboardingFormatters.formatRub(costInitial)}"
+                else -> "Цель: ${OnboardingFormatters.formatRub(endCapital)}"
             }
         }
         else -> {
-            buildString {
-                if (initial > 0.0) {
-                    append(OnboardingFormatters.formatRub(initial))
-                } else if (target > 0.0) {
-                    append("Цель ${OnboardingFormatters.formatRub(target)}")
-                }
-                if (monthly > 0.0) {
-                    if (isNotEmpty()) append(" • ")
-                    append("${OnboardingFormatters.formatRub(monthly)}/мес")
-                }
-            }.ifBlank { "В плане" }
+            val todayCost = costInitial ?: endCapital
+            "Цель: ${OnboardingFormatters.formatRub(todayCost)}"
         }
-    }
-
-    val statusPillText: String? = when {
-        isLife -> "Активна"
-        isReserve && progressPercent != null -> null
-        isPension -> "В плане"
-        progressPercent != null && progressPercent >= 100 -> "Готово"
-        progressPercent != null && progressPercent >= 15 -> null
-        else -> "В плане"
     }
 
     Surface(
@@ -502,7 +484,7 @@ private fun HomeCompactGoalRowCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -521,62 +503,28 @@ private fun HomeCompactGoalRowCard(
                         modifier = Modifier.weight(1f)
                     )
 
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    if (statusPillText != null) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = SuccessGreenContainerLight
-                        ) {
-                            Text(
-                                text = statusPillText,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.sp
-                                ),
-                                color = SuccessGreenLight,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    } else if (progressPercent != null) {
+                    if (!rightActionText.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "$progressPercent%",
+                            text = rightActionText,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp
+                                fontSize = 13.sp
                             ),
-                            color = EmeraldPrimary
+                            color = if (isReserveDone) CharcoalOnBackground else EmeraldPrimary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
 
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                     color = MutedSageOnSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-
-                if (progressRatio != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(WarmStoneSurfaceVariant)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progressRatio)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(EmeraldPrimary)
-                        )
-                    }
-                }
             }
         }
     }
@@ -877,18 +825,12 @@ private fun buildSmartAthenaHomeTip(
     stateBenefits: PlanStateBenefits,
     checkInState: MonthlyCheckInUiState
 ): Pair<String, String> {
-    val reserveGoal = goals.firstOrNull { PortfolioAnalytics.isReserveGoal(it) }
-    if (reserveGoal != null) {
-        val current = PortfolioAnalytics.effectiveInitialCapital(reserveGoal)
-        val target = PortfolioAnalytics.effectiveTargetOrProjectedCapital(reserveGoal)
-        val gap = (target - current).coerceAtLeast(0.0)
-        if (target > 0.0 && gap > 1_000.0 && (current / target) in 0.25..0.98) {
-            val formattedGap = OnboardingFormatters.formatRub(gap)
-            return Pair(
-                "добавьте $formattedGap в финрезерв, чтобы закрыть подушку на 100%.",
-                "Подскажи, как быстрее и выгоднее закрыть оставшиеся $formattedGap до 100% финансового резерва и где лучше держать эти деньги?"
-            )
-        }
+    if (stateBenefits.total > 0.0) {
+        val benefitStr = OnboardingFormatters.formatRub(stateBenefits.total)
+        return Pair(
+            "по вашему плану доступно +$benefitStr налоговых вычетов и софинансирования — проверьте сроки взносов.",
+            "Объясни пошагово, как мне получить все доступные +$benefitStr по налоговым вычетам и софинансированию в моём плане."
+        )
     }
 
     if (!checkInState.hasLoggedExpenses) {
@@ -898,11 +840,12 @@ private fun buildSmartAthenaHomeTip(
         )
     }
 
-    if (stateBenefits.total > 0.0) {
-        val benefitStr = OnboardingFormatters.formatRub(stateBenefits.total)
+    val totalMonthly = goals.sumOf(PortfolioAnalytics::effectiveMonthlyReplenishment)
+    if (totalMonthly > 0.0) {
+        val monthlyStr = OnboardingFormatters.formatRub(totalMonthly)
         return Pair(
-            "по вашему плану доступно +$benefitStr налоговых вычетов и софинансирования — проверьте сроки взносов.",
-            "Объясни пошагово, как мне получить все доступные +$benefitStr по налоговым вычетам и софинансированию в моём плане."
+            "в следующем месяце запланировано пополнение $monthlyStr — разберём, куда выгоднее направить взнос.",
+            "Подскажи, как оптимально распределить мой ежемесячный взнос $monthlyStr по целям и счетам?"
         )
     }
 

@@ -216,19 +216,17 @@ fun DashboardMoreSection(
                     onClick = onOpenProfile
                 )
 
-                if (isClientRole) {
-                    HorizontalDivider(
-                        color = SubtleHairlineOutline.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    MoreMenuRow(
-                        icon = Icons.Outlined.Refresh,
-                        title = "Пересчитать финансовый план",
-                        subtitle = "Обновить анкету, доходы и риск-профиль",
-                        testTag = "more_recalculate_pfp_btn",
-                        onClick = onRecalculatePfp
-                    )
-                }
+                HorizontalDivider(
+                    color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                MoreMenuRow(
+                    icon = Icons.Outlined.Refresh,
+                    title = "Создать новый финансовый план",
+                    subtitle = "Пройти анкету и рассчитать новый ПФП",
+                    testTag = "more_recalculate_pfp_btn",
+                    onClick = onRecalculatePfp
+                )
 
                 if (!isClientRole && canNavigateBackToClients) {
                     HorizontalDivider(
