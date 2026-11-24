@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +17,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +75,7 @@ import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -277,7 +283,8 @@ private fun CapitalMiniSparkline(
 }
 
 /**
- * Signature Deep Forest Emerald «Финансовый план» container holding up to 3 crisp white goal cards.
+ * Signature Deep Forest Emerald «Финансовый план» container holding all client goal cards
+ * prioritized with Reserve, Pension/Passive Income, and Life Protection first.
  */
 @Composable
 fun HomeFinancialPlanCard(
@@ -288,15 +295,14 @@ fun HomeFinancialPlanCard(
 ) {
     val prioritizedGoals = remember(goals) {
         val indexed = goals.mapIndexed { idx, goal -> idx to goal }
-        val ordered = buildList {
+        buildList {
             indexed.firstOrNull { PortfolioAnalytics.isReserveGoal(it.second) }?.let(::add)
             indexed.firstOrNull {
                 PortfolioAnalytics.isPensionGoal(it.second) || PortfolioAnalytics.isPassiveIncomeGoal(it.second)
             }?.let { if (it !in this) add(it) }
             indexed.firstOrNull { PortfolioAnalytics.isLifeGoal(it.second) }?.let { if (it !in this) add(it) }
-            indexed.forEach { if (size < 3 && it !in this) add(it) }
+            indexed.forEach { if (it !in this) add(it) }
         }
-        ordered.take(3)
     }
 
     val containerGradient = Brush.verticalGradient(
@@ -350,7 +356,7 @@ fun HomeFinancialPlanCard(
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = if (goals.size > 3) "Все (${goals.size})" else "Все цели",
+                            text = if (goals.isNotEmpty()) "ПФП (${goals.size})" else "ПФП",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Medium
                             ),
@@ -508,6 +514,600 @@ private fun HomeCompactGoalRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Monthly Cashflow Summary Card on Home:
+ * «Доходы − Расходы − На цели = Свободно» with proportional stacked bar,
+ * real expense check-in integration, and quick screenshot import entry.
+ */
+@Composable
+fun HomeCashflowBalanceCard(
+    dashboard: ClientDashboardData,
+    totalMonthlyReplenishment: Double,
+    checkInState: MonthlyCheckInUiState,
+    onOpenBudgetImport: () -> Unit,
+    onOpenBudgetReview: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val income = remember(dashboard, checkInState.householdIncome) {
+        val fromDashboard = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
+            .coerceAtLeast(0.0)
+        if (fromDashboard > 0.0) fromDashboard else checkInState.householdIncome.coerceAtLeast(0.0)
+    }
+    val hasLoggedActuals = checkInState.hasLoggedExpenses
+    val expenses = remember(dashboard, checkInState.totalSpent, hasLoggedActuals) {
+        if (hasLoggedActuals) {
+            checkInState.totalSpent.coerceAtLeast(0.0)
+        } else {
+            (dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
+                dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0))
+                .coerceAtLeast(0.0)
+        }
+    }
+
+    val planGoalsAmount = totalMonthlyReplenishment.coerceAtLeast(0.0)
+    val totalOutflow = expenses + planGoalsAmount
+    val remainder = income - totalOutflow
+    val isDeficit = income > 0.0 && remainder < -1.0
+    val isTight = income > 0.0 && !isDeficit && (totalOutflow / income) >= 0.90
+
+    val statusText = when {
+        income <= 0.0 -> "Указать бюджет"
+        isDeficit -> "Дефицит"
+        isTight -> "Впритык"
+        else -> "Комфортно"
+    }
+    val statusBg = when {
+        income <= 0.0 -> WarmStoneSurfaceVariant
+        isDeficit -> TerracottaError.copy(alpha = 0.14f)
+        isTight -> ParchmentGoldContainer
+        else -> SuccessGreenContainerLight
+    }
+    val statusFg = when {
+        income <= 0.0 -> MutedSageOnSurfaceVariant
+        isDeficit -> TerracottaError
+        isTight -> BrassSecondary
+        else -> SuccessGreenLight
+    }
+
+    val sourceCaption = when {
+        hasLoggedActuals && checkInState.previousMonthLabel.isNotBlank() ->
+            "По факту за ${checkInState.previousMonthLabel}"
+        hasLoggedActuals -> "По загруженным расходам"
+        expenses > 0.0 -> "По данным профиля • сверьте по выписке"
+        else -> "Расходы ещё не добавлены"
+    }
+
+    val barExpensesColor = Color(0xFFC2B299)
+    val barGoalsColor = EmeraldPrimary
+    val barRemainderColor = Color(0xFF4CAF7D)
+
+    Surface(
+        onClick = { if (hasLoggedActuals) onOpenBudgetReview() else onOpenBudgetImport() },
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isDeficit) TerracottaError.copy(alpha = 0.35f) else SubtleHairlineOutline
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_cashflow_balance_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MintSageContainer.copy(alpha = 0.72f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = if (isDeficit) TerracottaError else EmeraldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "Баланс месяца",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp
+                            ),
+                            color = CharcoalOnBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = sourceCaption,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = statusBg
+                ) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.5.sp
+                        ),
+                        color = statusFg,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Proportional stacked allocation bar
+            if (income > 0.0) {
+                val barDenominator = maxOf(income, totalOutflow, 1.0)
+                val expFraction = (expenses / barDenominator).toFloat().coerceIn(0f, 1f)
+                val goalsFraction = (planGoalsAmount / barDenominator).toFloat().coerceIn(0f, 1f)
+                val freeFraction = (remainder.coerceAtLeast(0.0) / barDenominator).toFloat().coerceIn(0f, 1f)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(WarmStoneSurfaceVariant),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (expFraction > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(expFraction)
+                                .fillMaxHeight()
+                                .background(barExpensesColor)
+                        )
+                    }
+                    if (goalsFraction > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(goalsFraction)
+                                .fillMaxHeight()
+                                .background(barGoalsColor)
+                        )
+                    }
+                    if (freeFraction > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(freeFraction)
+                                .fillMaxHeight()
+                                .background(barRemainderColor)
+                        )
+                    }
+                }
+            }
+
+            // 3-column formula breakdown: Доходы | Расходы | На цели
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CashflowFormulaColumn(
+                    label = "Доходы",
+                    value = if (income > 0.0) OnboardingFormatters.formatRub(income) else "—",
+                    dotColor = null,
+                    valueColor = CharcoalOnBackground,
+                    modifier = Modifier.weight(1f)
+                )
+                CashflowFormulaColumn(
+                    label = "Расходы",
+                    value = if (expenses > 0.0) "−${OnboardingFormatters.formatRub(expenses)}" else "Не указаны",
+                    dotColor = barExpensesColor,
+                    valueColor = if (expenses > 0.0) CharcoalOnBackground else MutedSageOnSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                CashflowFormulaColumn(
+                    label = "На цели",
+                    value = if (planGoalsAmount > 0.0) "−${OnboardingFormatters.formatRub(planGoalsAmount)}" else "0 ₽",
+                    dotColor = barGoalsColor,
+                    valueColor = EmeraldPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Net monthly balance footer strip
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = when {
+                    isDeficit -> TerracottaError.copy(alpha = 0.09f)
+                    income > 0.0 -> MintSageContainer.copy(alpha = 0.55f)
+                    else -> WarmStoneSurfaceVariant.copy(alpha = 0.7f)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (income > 0.0 && !isDeficit) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(barRemainderColor)
+                            )
+                        }
+                        Text(
+                            text = when {
+                                income <= 0.0 -> "Добавьте доходы и траты"
+                                isDeficit -> "Не хватает на план"
+                                else -> "Свободно после целей"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.5.sp
+                            ),
+                            color = if (isDeficit) TerracottaError else CharcoalOnBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (income > 0.0) {
+                        Text(
+                            text = if (isDeficit) {
+                                "−${OnboardingFormatters.formatRub(abs(remainder))}"
+                            } else {
+                                "+${OnboardingFormatters.formatRub(remainder)}"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            ),
+                            color = if (isDeficit) TerracottaError else SuccessGreenLight,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Quick action strip to upload banking screenshot if expenses aren't synced yet
+            if (!hasLoggedActuals) {
+                Surface(
+                    onClick = onOpenBudgetImport,
+                    shape = RoundedCornerShape(12.dp),
+                    color = WarmStoneSurfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(0.8.dp, SubtleHairlineOutline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_cashflow_upload_screenshot_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.UploadFile,
+                                contentDescription = null,
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Загрузить скриншот расходов из банка",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp
+                                ),
+                                color = EmeraldPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CashflowFormulaColumn(
+    label: String,
+    value: String,
+    dotColor: Color?,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = MutedSageOnSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.5.sp
+            ),
+            color = valueColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Dedicated «Налоговые вычеты и льготы» highlight card on the Home dashboard.
+ * Surfaces total state benefits, current-year return potential, and component breakdown
+ * (ПДС / ИИС / НСЖ / Дети), tapping directly into «Налоги и вычеты».
+ */
+@Composable
+fun HomeTaxBenefitsCard(
+    stateBenefits: PlanStateBenefits,
+    onOpenTaxes: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasBenefits = stateBenefits.total > 0.0
+    val breakdownChips = remember(stateBenefits) {
+        buildList {
+            if (stateBenefits.pdsCofinancing > 0.0) {
+                add("ПДС +${OnboardingFormatters.formatRub(stateBenefits.pdsCofinancing)}")
+            }
+            val totalPdsIis = stateBenefits.pdsDeduction + stateBenefits.iisDeduction
+            if (totalPdsIis > 0.0) {
+                val label = when {
+                    stateBenefits.pdsDeduction > 0.0 && stateBenefits.iisDeduction > 0.0 -> "ИИС/ПДС"
+                    stateBenefits.iisDeduction > 0.0 -> "ИИС"
+                    else -> "Вычет ПДС"
+                }
+                add("$label +${OnboardingFormatters.formatRub(totalPdsIis)}")
+            }
+            if (stateBenefits.nsjDeduction > 0.0) {
+                add("НСЖ +${OnboardingFormatters.formatRub(stateBenefits.nsjDeduction)}")
+            }
+            if (stateBenefits.childrenDeduction > 0.0) {
+                add("Дети +${OnboardingFormatters.formatRub(stateBenefits.childrenDeduction)}")
+            }
+        }.take(3)
+    }
+
+    val cardBrush = if (hasBenefits) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFFF6FAF5),
+                Color(0xFFEBF4EC)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(PureCardSurface, PureCardSurface)
+        )
+    }
+
+    Surface(
+        onClick = onOpenTaxes,
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (hasBenefits) EmeraldPrimary.copy(alpha = 0.22f) else SubtleHairlineOutline
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .testTag("home_tax_benefits_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cardBrush)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (hasBenefits) EmeraldPrimary else MintSageContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Savings,
+                            contentDescription = null,
+                            tint = if (hasBenefits) IvoryOnPrimary else EmeraldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = if (hasBenefits) stateBenefits.summaryBadgeTitle() else "Налоги и вычеты",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp
+                            ),
+                            color = CharcoalOnBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (hasBenefits) {
+                                "Доступно к возврату по вашему плану"
+                            } else {
+                                "Проверьте потенциал возврата НДФЛ (ИИС, ПДС, НСЖ)"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Открыть налоги и вычеты",
+                    tint = EmeraldPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            if (hasBenefits) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        text = "+${OnboardingFormatters.formatRub(stateBenefits.total)}",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp,
+                            lineHeight = 26.sp
+                        ),
+                        color = SuccessGreenLight,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+
+                    if (stateBenefits.year2026Total > 0.0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = PureCardSurface.copy(alpha = 0.88f),
+                            border = BorderStroke(0.8.dp, SuccessGreenLight.copy(alpha = 0.28f))
+                        ) {
+                            Text(
+                                text = "В этом году: +${OnboardingFormatters.formatRub(stateBenefits.year2026Total)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.5.sp
+                                ),
+                                color = EmeraldPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (breakdownChips.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        breakdownChips.forEach { chipLabel ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = PureCardSurface.copy(alpha = 0.85f),
+                                border = BorderStroke(0.6.dp, SubtleHairlineOutline)
+                            ) {
+                                Text(
+                                    text = chipLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = CharcoalOnBackground,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

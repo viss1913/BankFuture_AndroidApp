@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +68,7 @@ import com.example.ui.dashboard.GoalEditSubmission
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.review.PresentationInsightsEngine
 import com.example.ui.dashboard.review.termLabelRu
+import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
@@ -234,6 +236,7 @@ fun GoalEditModalDialog(
 
     val endCapitalNow = remember(goal) { goal?.let(PortfolioAnalytics::effectiveTargetOrProjectedCapital) ?: 0.0 }
     val yieldNow = remember(goal) { goal?.let(PortfolioAnalytics::effectiveGoalYieldPercent) }
+    val thousandMask = remember { ThousandSeparatorVisualTransformation() }
 
     Dialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -445,6 +448,7 @@ fun GoalEditModalDialog(
                             label = "Текущий (стартовый) капитал, ₽",
                             supportingText = formatRubHint(initialCapitalText),
                             keyboardType = KeyboardType.Number,
+                            visualTransformation = thousandMask,
                             enabled = !isSubmitting,
                             testTag = "goal_edit_initial_capital_input"
                         )
@@ -461,6 +465,7 @@ fun GoalEditModalDialog(
                             label = "Желаемый доход в месяц (в текущих ценах), ₽",
                             supportingText = formatRubHint(desiredIncomeText, suffix = "/мес"),
                             keyboardType = KeyboardType.Number,
+                            visualTransformation = thousandMask,
                             enabled = !isSubmitting,
                             testTag = "goal_edit_desired_income_input"
                         )
@@ -479,6 +484,7 @@ fun GoalEditModalDialog(
                             label = targetFieldLabel,
                             supportingText = formatRubHint(targetAmountText),
                             keyboardType = KeyboardType.Number,
+                            visualTransformation = thousandMask,
                             enabled = !isSubmitting,
                             testTag = "goal_edit_target_amount_input"
                         )
@@ -558,6 +564,7 @@ fun GoalEditModalDialog(
                             supportingText = monthlySupportText,
                             placeholder = if (!isLife && !isInvestmentGrowth) "Авторасчёт по стоимости и сроку" else null,
                             keyboardType = KeyboardType.Number,
+                            visualTransformation = thousandMask,
                             enabled = !isSubmitting,
                             testTag = "goal_edit_monthly_input"
                         )
@@ -1024,6 +1031,7 @@ private fun GoalModalTextField(
     supportingText: String? = null,
     placeholder: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
     enabled: Boolean = true,
     testTag: String
 ) {
@@ -1043,6 +1051,7 @@ private fun GoalModalTextField(
         },
         singleLine = true,
         enabled = enabled,
+        visualTransformation = visualTransformation,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(

@@ -57,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.firebase.configureAppCheck
 import com.example.ui.auth.AuthViewModel
 import com.example.ui.auth.ServerConfigUiState
 import com.example.ui.auth.SessionState
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         if (intent?.getBooleanExtra(MonthlyCheckInNotifier.EXTRA_OPEN_MONTHLY_CHECKIN, false) == true) {
             openMonthlyCheckInRequest.value = true
         }
@@ -596,6 +598,7 @@ fun PfpAgentApp(
                                 onboardingViewModel.selectBottomTab(DashboardBottomTab.HOME)
                             },
                             onSelectStep = monthlyCheckInViewModel::selectStep,
+                            onImportScreenshotUri = monthlyCheckInViewModel::importScreenshotFromUri,
                             onImportCsvUri = monthlyCheckInViewModel::importCsvFromUri,
                             onPastedTextChanged = monthlyCheckInViewModel::onPastedTextChanged,
                             onImportPastedText = monthlyCheckInViewModel::importFromPastedText,

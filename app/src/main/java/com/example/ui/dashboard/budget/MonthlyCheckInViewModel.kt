@@ -2,6 +2,7 @@ package com.example.ui.dashboard.budget
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.SessionPreferences
@@ -51,6 +52,7 @@ data class MonthlyCheckInUiState(
     val importSuccessMessage: String? = null,
     val importErrorMessage: String? = null,
     val isImportingFile: Boolean = false,
+    val importingStatusLabel: String? = null,
     val pastedTextInput: String = "",
     val replenishmentItems: List<MonthlyReplenishmentItem> = emptyList(),
     val completedMonthsCount: Int = 0,
@@ -196,52 +198,194 @@ class MonthlyCheckInViewModel(application: Application) : AndroidViewModel(appli
         _uiState.update { it.copy(pastedTextInput = text, importErrorMessage = null) }
     }
 
-    fun importCsvFromUri(uri: Uri) {
+    fun importScreenshotFromUri(uri: Uri) {
         viewModelScope.launch {
+            val fileName = resolveDisplayName(uri)
             _uiState.update {
                 it.copy(
                     isImportingFile = true,
+                    importingStatusLabel = "Афина распознаёт скриншот...",
                     importErrorMessage = null,
                     importSuccessMessage = null
                 )
             }
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = getApplication<Application>()
-                        .contentResolver
+                    ExpenseScreenshotAiParser.parseImageUri(
+                        context = getApplication(),
+                        uri = uri,
+                        displayName = fileName
+                    )
+                }
+            }
+            handleImportResult(
+                result = result,
+                emptyMessage = "На скриншоте не удалось найти суммы расходов. Подойдёт экран «Расходы за месяц» или «Аналитика» в приложении банка.",
+                fallbackError = "Не удалось распознать скриншот."
+            )
+        }
+    }
+
+    fun importCsvFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val mimeType = app.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
+            val fileName = resolveDisplayName(uri)
+            val ext = fileName.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
+
+            val isLikelyImage = mimeType.startsWith("image/") ||
+                ext in setOf("png", "jpg", "jpeg", "webp", "heic", "heif", "bmp", "gif")
+
+            _uiState.update {
+                it.copy(
+                    isImportingFile = true,
+                    importingStatusLabel = if (isLikelyImage) {
+                        "Афина распознаёт скриншот..."
+                    } else {
+                        "Обрабатываем выбранный файл..."
+                    },
+                    importErrorMessage = null,
+                    importSuccessMessage = null
+                )
+            }
+
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (isLikelyImage) {
+                        return@runCatching ExpenseScreenshotAiParser.parseImageUri(
+                            context = app,
+                            uri = uri,
+                            displayName = fileName
+                        )
+                    }
+
+                    val bytes = app.contentResolver
                         .openInputStream(uri)
                         ?.use { it.readBytes() }
                         ?: error("Не удалось прочитать выбранный файл")
-                    BankExpenseImportParser.parseCsvBytes(bytes)
-                }
-            }
-            result.fold(
-                onSuccess = { imported ->
-                    if (imported.parsedItemsCount == 0 || imported.totalsByCategory.isEmpty()) {
-                        _uiState.update {
-                            it.copy(
-                                isImportingFile = false,
-                                importErrorMessage = "В файле не найдено расходных операций. Подойдёт CSV-выписка из Т-Банка, Сбера, Альфы или ВТБ — либо введите итоги ниже."
-                            )
-                        }
-                    } else {
-                        applyImportedTotals(
-                            totals = imported.totalsByCategory,
-                            sourceLabel = imported.sourceSummary,
-                            successMessage = "${imported.sourceSummary}. Проверьте категории и перейдите к разбору."
+
+                    // Check magic bytes in case MIME / extension was missing
+                    if (looksLikeImageBytes(bytes)) {
+                        return@runCatching ExpenseScreenshotAiParser.parseImageUri(
+                            context = app,
+                            uri = uri,
+                            displayName = fileName
                         )
                     }
-                },
-                onFailure = { err ->
+
+                    val isPdf = mimeType == "application/pdf" || ext == "pdf" || looksLikePdfBytes(bytes)
+                    if (isPdf) {
+                        return@runCatching ExpenseScreenshotAiParser.parseDocumentBytes(
+                            bytes = bytes,
+                            mimeType = "application/pdf",
+                            displayName = fileName
+                        )
+                    }
+
+                    // Fast local CSV/TSV parser first (instant, zero network)
+                    val csvParsed = BankExpenseImportParser.parseCsvBytes(bytes)
+                    if (csvParsed.parsedItemsCount > 0 && csvParsed.totalsByCategory.isNotEmpty()) {
+                        return@runCatching csvParsed
+                    }
+
+                    // Fallback to Gemini multimodal/text extraction for non-standard bank exports or any file
+                    val textSample = runCatching { bytes.decodeToString() }.getOrDefault("")
+                    val looksReadableText = textSample.isNotBlank() &&
+                        textSample.count { it == '\uFFFD' } < textSample.length / 10
+                    if (looksReadableText) {
+                        ExpenseScreenshotAiParser.parseTextFallback(textSample, fileName)
+                    } else {
+                        ExpenseScreenshotAiParser.parseDocumentBytes(
+                            bytes = bytes,
+                            mimeType = mimeType.ifBlank { "application/octet-stream" },
+                            displayName = fileName
+                        )
+                    }
+                }
+            }
+
+            handleImportResult(
+                result = result,
+                emptyMessage = "В файле не найдено расходных операций. Подойдёт скриншот расходов из мобильного банка, PDF или CSV-выписка — либо введите итоги ниже.",
+                fallbackError = "Не удалось обработать выбранный файл."
+            )
+        }
+    }
+
+    private fun handleImportResult(
+        result: Result<BankImportResult>,
+        emptyMessage: String,
+        fallbackError: String
+    ) {
+        result.fold(
+            onSuccess = { imported ->
+                if (imported.parsedItemsCount == 0 || imported.totalsByCategory.isEmpty()) {
                     _uiState.update {
                         it.copy(
                             isImportingFile = false,
-                            importErrorMessage = err.localizedMessage ?: "Не удалось прочитать CSV-файл"
+                            importingStatusLabel = null,
+                            importErrorMessage = emptyMessage
                         )
                     }
+                } else {
+                    applyImportedTotals(
+                        totals = imported.totalsByCategory,
+                        sourceLabel = imported.sourceSummary,
+                        successMessage = "${imported.sourceSummary}. Проверьте категории и перейдите к разбору."
+                    )
                 }
-            )
-        }
+            },
+            onFailure = { err ->
+                _uiState.update {
+                    it.copy(
+                        isImportingFile = false,
+                        importingStatusLabel = null,
+                        importErrorMessage = err.localizedMessage?.takeIf { msg -> msg.isNotBlank() } ?: fallbackError
+                    )
+                }
+            }
+        )
+    }
+
+    private fun resolveDisplayName(uri: Uri): String? {
+        return runCatching {
+            getApplication<Application>().contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        }.getOrNull()
+    }
+
+    private fun looksLikeImageBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+        val isPng = b0 == 0x89 && b1 == 0x50 && b2 == 0x4E && b3 == 0x47
+        val isJpg = b0 == 0xFF && b1 == 0xD8 && b2 == 0xFF
+        val isWebp = bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+        return isPng || isJpg || isWebp
+    }
+
+    private fun looksLikePdfBytes(bytes: ByteArray): Boolean {
+        return bytes.size >= 4 &&
+            bytes[0] == '%'.code.toByte() &&
+            bytes[1] == 'P'.code.toByte() &&
+            bytes[2] == 'D'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte()
     }
 
     fun importFromPastedText() {
@@ -283,6 +427,7 @@ class MonthlyCheckInViewModel(application: Application) : AndroidViewModel(appli
         _uiState.update {
             it.copy(
                 isImportingFile = false,
+                importingStatusLabel = null,
                 categories = updated,
                 importSourceLabel = sourceLabel,
                 importSuccessMessage = successMessage,

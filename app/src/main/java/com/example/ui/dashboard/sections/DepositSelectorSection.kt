@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EmeraldPrimary
@@ -88,6 +89,7 @@ fun DepositSelectorSection(
     var termMonths by remember { mutableIntStateOf(6) }
     var selectedOption by remember { mutableStateOf(DepositOption.MAX_RATE) }
     var withCapitalization by remember { mutableStateOf(true) }
+    val thousandMask = remember { ThousandSeparatorVisualTransformation() }
 
     val amount = amountInput.filter { it.isDigit() }.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
 
@@ -226,6 +228,7 @@ fun DepositSelectorSection(
                     },
                     label = { Text("Сумма размещения, ₽") },
                     singleLine = true,
+                    visualTransformation = thousandMask,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = EmeraldPrimary,

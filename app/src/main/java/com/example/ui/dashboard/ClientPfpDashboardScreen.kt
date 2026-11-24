@@ -70,7 +70,7 @@ import com.example.ui.dashboard.budget.MonthlyCheckInStep
 import com.example.ui.dashboard.budget.MonthlyCheckInUiState
 import com.example.ui.dashboard.chat.AthenaChatUiState
 import com.example.ui.dashboard.chat.AthenaLiveChatScreen
-import com.example.ui.dashboard.components.AthenaHeaderAvatarButton
+import com.example.ui.dashboard.components.AthenaFloatingChatFab
 import com.example.ui.dashboard.components.FamilyOfficeBottomBar
 import com.example.ui.dashboard.components.GoalEditModalDialog
 import com.example.ui.dashboard.components.RawJsonInspectorDialog
@@ -90,7 +90,9 @@ import com.example.ui.dashboard.sections.DashboardProductsSection
 import com.example.ui.dashboard.sections.DepositSelectorSection
 import com.example.ui.dashboard.sections.HomeAthenaTipBanner
 import com.example.ui.dashboard.sections.HomeCapitalSparklineCard
+import com.example.ui.dashboard.sections.HomeCashflowBalanceCard
 import com.example.ui.dashboard.sections.HomeFinancialPlanCard
+import com.example.ui.dashboard.sections.HomeTaxBenefitsCard
 import com.example.ui.dashboard.sections.HomeUpcomingEventsCard
 import com.example.ui.dashboard.sections.PortfolioAuditPreviewSection
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
@@ -256,6 +258,13 @@ fun ClientPfpDashboardScreen(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            floatingActionButton = {
+                if (dashboard != null) {
+                    AthenaFloatingChatFab(
+                        onClick = chatCallbacks.onOpenChat
+                    )
+                }
+            },
             bottomBar = {
                 FamilyOfficeBottomBar(
                     selectedTab = state.selectedTab,
@@ -284,7 +293,7 @@ fun ClientPfpDashboardScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    contentPadding = PaddingValues(bottom = 92.dp)
                 ) {
                     // Top Header adapted cleanly per tab
                     item {
@@ -294,7 +303,6 @@ fun ClientPfpDashboardScreen(
                                     clientDisplayName = dashboard?.displayName,
                                     hasNotificationDot = showBudgetAttentionDot,
                                     showBackToClients = state.openedFromFirstRun && !isClientRole && canNavigateBack,
-                                    onOpenAthenaChat = chatCallbacks.onOpenChat,
                                     onOpenNotifications = {
                                         checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
                                     },
@@ -305,8 +313,7 @@ fun ClientPfpDashboardScreen(
 
                             DashboardBottomTab.PFP -> {
                                 PfpGoalsTopHeader(
-                                    onAddGoal = onAddGoal,
-                                    onOpenAthenaChat = chatCallbacks.onOpenChat
+                                    onAddGoal = onAddGoal
                                 )
                             }
 
@@ -318,7 +325,7 @@ fun ClientPfpDashboardScreen(
                                     showBackButton = subScreen != null,
                                     onBack = { onOpenMoreSubScreen(null) },
                                     onRefresh = onRefreshDashboard,
-                                    onOpenAthenaChat = chatCallbacks.onOpenChat
+                                    onOpenProfile = onOpenProfile
                                 )
                             }
                         }
@@ -383,6 +390,29 @@ fun ClientPfpDashboardScreen(
                                                         DashboardBottomTab.PFP,
                                                         null,
                                                         null
+                                                    )
+                                                }
+                                            )
+
+                                            HomeCashflowBalanceCard(
+                                                dashboard = dashboard,
+                                                totalMonthlyReplenishment = totalMonthly,
+                                                checkInState = checkInState,
+                                                onOpenBudgetImport = {
+                                                    checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.IMPORT_EXPENSES)
+                                                },
+                                                onOpenBudgetReview = {
+                                                    checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.BUDGET_REVIEW)
+                                                }
+                                            )
+
+                                            HomeTaxBenefitsCard(
+                                                stateBenefits = stateBenefits,
+                                                onOpenTaxes = {
+                                                    onSelectBottomTab(
+                                                        DashboardBottomTab.MORE,
+                                                        null,
+                                                        MoreSubScreen.TAXES
                                                     )
                                                 }
                                             )
@@ -637,7 +667,6 @@ private fun HomeDesignerTopHeader(
     clientDisplayName: String?,
     hasNotificationDot: Boolean,
     showBackToClients: Boolean,
-    onOpenAthenaChat: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfile: () -> Unit,
     onBackToClients: () -> Unit
@@ -769,11 +798,6 @@ private fun HomeDesignerTopHeader(
                             )
                         }
                     }
-
-                    AthenaHeaderAvatarButton(
-                        onClick = onOpenAthenaChat,
-                        testTag = "home_header_athena_btn"
-                    )
                 }
             }
 
@@ -801,8 +825,7 @@ private fun HomeDesignerTopHeader(
 
 @Composable
 private fun PfpGoalsTopHeader(
-    onAddGoal: () -> Unit,
-    onOpenAthenaChat: () -> Unit
+    onAddGoal: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -842,48 +865,38 @@ private fun PfpGoalsTopHeader(
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Surface(
+                onClick = onAddGoal,
+                shape = RoundedCornerShape(999.dp),
+                color = EmeraldPrimary,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("pfp_quick_add_goal_btn")
             ) {
-                Surface(
-                    onClick = onAddGoal,
-                    shape = RoundedCornerShape(999.dp),
-                    color = EmeraldPrimary,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("pfp_quick_add_goal_btn")
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            tint = IvoryOnPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Цель",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp
-                            ),
-                            color = IvoryOnPrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = IvoryOnPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Цель",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.5.sp
+                        ),
+                        color = IvoryOnPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
-
-                AthenaHeaderAvatarButton(
-                    onClick = onOpenAthenaChat,
-                    testTag = "pfp_header_athena_btn"
-                )
             }
         }
     }
@@ -896,7 +909,7 @@ private fun SecondaryTabTopHeader(
     showBackButton: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenAthenaChat: () -> Unit
+    onOpenProfile: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -979,10 +992,27 @@ private fun SecondaryTabTopHeader(
                         tint = EmeraldPrimary
                     )
                 }
-                AthenaHeaderAvatarButton(
-                    onClick = onOpenAthenaChat,
-                    testTag = "secondary_header_athena_btn"
-                )
+                Surface(
+                    onClick = onOpenProfile,
+                    shape = CircleShape,
+                    color = WarmStoneSurfaceVariant,
+                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("secondary_profile_btn")
+                ) {
+                    Box(
+                        modifier = Modifier.size(34.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountCircle,
+                            contentDescription = "Профиль кабинета",
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
             }
         }
     }

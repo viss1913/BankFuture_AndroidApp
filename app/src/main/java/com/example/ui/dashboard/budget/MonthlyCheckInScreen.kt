@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
@@ -77,7 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.notifications.MonthlyCheckInNotifier
 import com.example.ui.auth.components.InlineFeedbackBanner
-import com.example.ui.dashboard.components.AthenaHeaderAvatarButton
+import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -96,6 +98,7 @@ data class MonthlyCheckInCallbacks(
     val onOpenCheckIn: (MonthlyCheckInStep) -> Unit,
     val onCloseCheckIn: () -> Unit,
     val onSelectStep: (MonthlyCheckInStep) -> Unit,
+    val onImportScreenshotUri: (Uri) -> Unit,
     val onImportCsvUri: (Uri) -> Unit,
     val onPastedTextChanged: (String) -> Unit,
     val onImportPastedText: () -> Unit,
@@ -137,7 +140,15 @@ fun MonthlyCheckInScreen(
         }
     }
 
-    val csvPickerLauncher = rememberLauncherForActivityResult(
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            callbacks.onImportScreenshotUri(uri)
+        }
+    }
+
+    val anyFilePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
@@ -236,12 +247,6 @@ fun MonthlyCheckInScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (onOpenAthenaChat != null) {
-                                AthenaHeaderAvatarButton(
-                                    onClick = onOpenAthenaChat,
-                                    testTag = "budget_header_athena_btn"
-                                )
-                            }
                         }
 
                         MonthlyCheckInStepSwitcher(
@@ -258,7 +263,7 @@ fun MonthlyCheckInScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .then(if (isEmbeddedTab) Modifier else Modifier.navigationBarsPadding()),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -271,10 +276,13 @@ fun MonthlyCheckInScreen(
                         when (state.activeStep) {
                             MonthlyCheckInStep.IMPORT_EXPENSES -> ImportExpensesStepContent(
                                 state = state,
-                                onPickCsv = {
-                                    csvPickerLauncher.launch(
-                                        arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel", "*/*")
+                                onPickScreenshot = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
+                                },
+                                onPickAnyFile = {
+                                    anyFilePickerLauncher.launch(arrayOf("*/*"))
                                 },
                                 callbacks = callbacks
                             )
@@ -369,11 +377,13 @@ private fun MonthlyCheckInStepSwitcher(
 @Composable
 private fun ImportExpensesStepContent(
     state: MonthlyCheckInUiState,
-    onPickCsv: () -> Unit,
+    onPickScreenshot: () -> Unit,
+    onPickAnyFile: () -> Unit,
     callbacks: MonthlyCheckInCallbacks
 ) {
     val clipboard = LocalClipboardManager.current
     var showPastePanel by remember { mutableStateOf(false) }
+    val thousandMask = remember { ThousandSeparatorVisualTransformation() }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -408,7 +418,7 @@ private fun ImportExpensesStepContent(
             }
         }
 
-        // Bank Statement Import Card
+        // Bank Statement & Screenshot Import Card
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = PureCardSurface,
@@ -417,7 +427,7 @@ private fun ImportExpensesStepContent(
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "ЗАГРУЗКА ИЗ МОБИЛЬНОГО БАНКА",
@@ -433,19 +443,19 @@ private fun ImportExpensesStepContent(
                     color = EmeraldPrimary
                 )
                 Text(
-                    text = "Выписка обрабатывается прямо на вашем телефоне — номера карт и переводы не отправляются наружу.",
+                    text = "Загрузите скриншот категорий расходов из Т-Банка, Сбера, Альфы, ВТБ или любой файл (фото, PDF, CSV) — Афина разнесёт траты по категориям.",
                     style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
                     color = MutedSageOnSurfaceVariant
                 )
 
                 Button(
-                    onClick = onPickCsv,
+                    onClick = onPickScreenshot,
                     enabled = !state.isImportingFile,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
-                        .testTag("monthly_checkin_pick_csv_btn")
+                        .testTag("monthly_checkin_pick_screenshot_btn")
                 ) {
                     if (state.isImportingFile) {
                         CircularProgressIndicator(
@@ -453,15 +463,39 @@ private fun ImportExpensesStepContent(
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(state.importingStatusLabel ?: "Распознаём расходы...")
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.UploadFile,
+                            imageVector = Icons.Outlined.Image,
                             contentDescription = null,
                             modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Загрузить CSV-выписку (Т-Банк, Сбер, Альфа)")
+                        Text("Загрузить скриншот из банка")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onPickAnyFile,
+                    enabled = !state.isImportingFile,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("monthly_checkin_pick_csv_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.UploadFile,
+                        contentDescription = null,
+                        tint = EmeraldPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Выбрать любой файл (фото, PDF, CSV)",
+                        color = EmeraldPrimary
+                    )
                 }
 
                 OutlinedButton(
@@ -609,6 +643,7 @@ private fun ImportExpensesStepContent(
                             placeholder = { Text("0") },
                             suffix = { Text("₽", color = MutedSageOnSurfaceVariant) },
                             singleLine = true,
+                            visualTransformation = thousandMask,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
