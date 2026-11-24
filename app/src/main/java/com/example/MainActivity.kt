@@ -1,7 +1,9 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -66,8 +68,15 @@ import com.example.ui.auth.screens.FamilyOfficeRegisterScreen
 import com.example.ui.auth.screens.InviteActivationScreen
 import com.example.ui.auth.screens.LoginScreen
 import com.example.ui.auth.screens.PartnerWizardScreen
+import com.example.notifications.MonthlyCheckInNotifier
 import com.example.ui.dashboard.AthenaChatCallbacks
 import com.example.ui.dashboard.ClientPfpDashboardScreen
+import com.example.ui.dashboard.DashboardBottomTab
+import com.example.ui.dashboard.PfpSubTab
+import com.example.ui.dashboard.PortfolioSubTab
+import com.example.ui.dashboard.budget.MonthlyCheckInCallbacks
+import com.example.ui.dashboard.budget.MonthlyCheckInStep
+import com.example.ui.dashboard.budget.MonthlyCheckInViewModel
 import com.example.ui.dashboard.chat.AthenaChatViewModel
 import com.example.ui.dashboard.review.ReviewWizardCallbacks
 import com.example.ui.onboarding.OnboardingViewModel
@@ -93,8 +102,13 @@ object AuthRoutes {
 }
 
 class MainActivity : ComponentActivity() {
+    private val openMonthlyCheckInRequest = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(MonthlyCheckInNotifier.EXTRA_OPEN_MONTHLY_CHECKIN, false) == true) {
+            openMonthlyCheckInRequest.value = true
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -107,17 +121,30 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             PfpAgentTheme {
-                PfpAgentApp()
+                PfpAgentApp(
+                    pendingOpenMonthlyCheckIn = openMonthlyCheckInRequest.value,
+                    onConsumeOpenMonthlyCheckIn = { openMonthlyCheckInRequest.value = false }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(MonthlyCheckInNotifier.EXTRA_OPEN_MONTHLY_CHECKIN, false)) {
+            openMonthlyCheckInRequest.value = true
         }
     }
 }
 
 @Composable
 fun PfpAgentApp(
+    pendingOpenMonthlyCheckIn: Boolean = false,
+    onConsumeOpenMonthlyCheckIn: () -> Unit = {},
     authViewModel: AuthViewModel = viewModel(),
     onboardingViewModel: OnboardingViewModel = viewModel(),
-    athenaChatViewModel: AthenaChatViewModel = viewModel()
+    athenaChatViewModel: AthenaChatViewModel = viewModel(),
+    monthlyCheckInViewModel: MonthlyCheckInViewModel = viewModel()
 ) {
     val navController = rememberNavController()
     val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
@@ -134,6 +161,23 @@ fun PfpAgentApp(
     val workspaceSearchQuery by onboardingViewModel.searchQuery.collectAsStateWithLifecycle()
     val dashboardState by onboardingViewModel.dashboardState.collectAsStateWithLifecycle()
     val chatState by athenaChatViewModel.uiState.collectAsStateWithLifecycle()
+    val checkInState by monthlyCheckInViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(dashboardState.dashboard) {
+        dashboardState.dashboard?.let { dash ->
+            monthlyCheckInViewModel.syncDashboardContext(dash)
+        }
+    }
+
+    LaunchedEffect(pendingOpenMonthlyCheckIn, dashboardState.dashboard) {
+        val dash = dashboardState.dashboard
+        if (pendingOpenMonthlyCheckIn && dash != null) {
+            athenaChatViewModel.closeChat()
+            onboardingViewModel.selectBottomTab(DashboardBottomTab.BUDGET)
+            monthlyCheckInViewModel.openCheckIn(dash, MonthlyCheckInStep.IMPORT_EXPENSES)
+            onConsumeOpenMonthlyCheckIn()
+        }
+    }
 
     LaunchedEffect(sessionState) {
         val currentSession = sessionState
@@ -309,6 +353,7 @@ fun PfpAgentApp(
                             onSubmitSet = authViewModel::submitPartnerWizardSet,
                             onSubmitSkip = authViewModel::submitPartnerWizardSkip,
                             onLogout = {
+                                monthlyCheckInViewModel.reset()
                                 athenaChatViewModel.reset()
                                 onboardingViewModel.reset()
                                 authViewModel.logout()
@@ -437,10 +482,33 @@ fun PfpAgentApp(
                         isClientRole = isClientRole,
                         canNavigateBack = canGoBack,
                         onBack = {
+                            monthlyCheckInViewModel.closeCheckIn()
                             athenaChatViewModel.closeChat()
                             onboardingViewModel.closeDashboard()
                         },
-                        onSelectTab = onboardingViewModel::selectDashboardTab,
+                        onSelectBottomTab = { tab, pfpTab, portfolioTab, openProducts ->
+                            val dash = dashboardState.dashboard
+                            athenaChatViewModel.closeChat()
+                            if (tab == DashboardBottomTab.BUDGET && dash != null) {
+                                val preferredStep = if (checkInState.hasLoggedExpenses) {
+                                    MonthlyCheckInStep.BUDGET_REVIEW
+                                } else {
+                                    MonthlyCheckInStep.IMPORT_EXPENSES
+                                }
+                                monthlyCheckInViewModel.openCheckIn(dash, preferredStep)
+                            } else {
+                                monthlyCheckInViewModel.closeCheckIn()
+                            }
+                            onboardingViewModel.selectBottomTab(
+                                tab = tab,
+                                pfpTab = pfpTab,
+                                portfolioTab = portfolioTab,
+                                openProducts = openProducts
+                            )
+                        },
+                        onSelectPfpTab = onboardingViewModel::selectPfpSubTab,
+                        onSelectPortfolioTab = onboardingViewModel::selectPortfolioSubTab,
+                        onSetProductsViewOpen = onboardingViewModel::setProductsViewOpen,
                         onRefreshDashboard = onboardingViewModel::refreshActiveDashboard,
                         onOpenProfile = {
                             navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
@@ -515,6 +583,49 @@ fun PfpAgentApp(
                             onRetryLastMessage = athenaChatViewModel::retryLastMessage,
                             onRefreshHistory = athenaChatViewModel::refreshHistory,
                             onClearHistory = athenaChatViewModel::clearHistory
+                        ),
+                        checkInState = checkInState,
+                        checkInCallbacks = MonthlyCheckInCallbacks(
+                            onOpenCheckIn = { step ->
+                                athenaChatViewModel.closeChat()
+                                onboardingViewModel.selectBottomTab(DashboardBottomTab.BUDGET)
+                                dashboardState.dashboard?.let { dash ->
+                                    monthlyCheckInViewModel.openCheckIn(dash, step)
+                                }
+                            },
+                            onCloseCheckIn = {
+                                monthlyCheckInViewModel.closeCheckIn()
+                                onboardingViewModel.selectBottomTab(DashboardBottomTab.HOME)
+                            },
+                            onSelectStep = monthlyCheckInViewModel::selectStep,
+                            onImportCsvUri = monthlyCheckInViewModel::importCsvFromUri,
+                            onPastedTextChanged = monthlyCheckInViewModel::onPastedTextChanged,
+                            onImportPastedText = monthlyCheckInViewModel::importFromPastedText,
+                            onUpdateCategoryAmount = monthlyCheckInViewModel::updateCategoryAmountText,
+                            onPrefillFromProfile = monthlyCheckInViewModel::prefillFromClientProfile,
+                            onClearCategories = monthlyCheckInViewModel::clearAllCategories,
+                            onToggleReplenishment = monthlyCheckInViewModel::toggleReplenishmentItem,
+                            onMarkAllReplenishmentsDone = monthlyCheckInViewModel::markAllReplenishmentsDone,
+                            onUpdateReminder = monthlyCheckInViewModel::updateReminderSettings,
+                            onSendTestNotification = monthlyCheckInViewModel::sendTestNotificationNow,
+                            onDiscussBudgetWithAthena = {
+                                val prompt = monthlyCheckInViewModel.buildAthenaDiscussionPrompt()
+                                dashboardState.dashboard?.let { dash ->
+                                    athenaChatViewModel.openChat(
+                                        dashboard = dash,
+                                        isClientRole = isClientRole,
+                                        isLocalPreviewMode = isLocalPreview,
+                                        initialQuestion = prompt
+                                    )
+                                }
+                            },
+                            onOpenProductsTab = {
+                                monthlyCheckInViewModel.closeCheckIn()
+                                onboardingViewModel.selectBottomTab(
+                                    tab = DashboardBottomTab.MORE,
+                                    openProducts = true
+                                )
+                            }
                         )
                     )
                 }
@@ -533,6 +644,7 @@ fun PfpAgentApp(
                             },
                             onOpenServerConfig = authViewModel::openServerConfigSheet,
                             onLogout = {
+                                monthlyCheckInViewModel.reset()
                                 athenaChatViewModel.reset()
                                 onboardingViewModel.reset()
                                 authViewModel.logout()

@@ -38,8 +38,10 @@ import com.example.data.model.TaxChildPayload
 import com.example.data.repository.ApiResult
 import com.example.data.repository.PfpDashboardParser
 import com.example.data.repository.PfpRepository
-import com.example.ui.dashboard.DashboardTab
+import com.example.ui.dashboard.DashboardBottomTab
 import com.example.ui.dashboard.DashboardUiState
+import com.example.ui.dashboard.PfpSubTab
+import com.example.ui.dashboard.PortfolioSubTab
 import com.example.ui.dashboard.GoalEditHelper
 import com.example.ui.dashboard.GoalEditSubmission
 import com.example.ui.dashboard.MonthlyRolloverPlan
@@ -3493,8 +3495,49 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _workspaceState.value = WorkspaceLoadState.NeedsOnboarding
     }
 
-    fun selectDashboardTab(tab: DashboardTab) {
-        _dashboardState.update { it.copy(selectedTab = tab) }
+    fun selectBottomTab(
+        tab: DashboardBottomTab,
+        pfpTab: PfpSubTab? = null,
+        portfolioTab: PortfolioSubTab? = null,
+        openProducts: Boolean = false
+    ) {
+        _dashboardState.update { current ->
+            current.copy(
+                selectedTab = tab,
+                selectedPfpTab = pfpTab ?: current.selectedPfpTab,
+                selectedPortfolioTab = portfolioTab ?: current.selectedPortfolioTab,
+                isProductsViewOpen = openProducts && tab == DashboardBottomTab.MORE
+            )
+        }
+    }
+
+    fun selectPfpSubTab(tab: PfpSubTab) {
+        _dashboardState.update {
+            it.copy(
+                selectedTab = DashboardBottomTab.PFP,
+                selectedPfpTab = tab,
+                isProductsViewOpen = false
+            )
+        }
+    }
+
+    fun selectPortfolioSubTab(tab: PortfolioSubTab) {
+        _dashboardState.update {
+            it.copy(
+                selectedTab = DashboardBottomTab.PORTFOLIO,
+                selectedPortfolioTab = tab,
+                isProductsViewOpen = false
+            )
+        }
+    }
+
+    fun setProductsViewOpen(open: Boolean) {
+        _dashboardState.update {
+            it.copy(
+                selectedTab = DashboardBottomTab.MORE,
+                isProductsViewOpen = open
+            )
+        }
     }
 
     fun setReportIncludeCover(include: Boolean) {

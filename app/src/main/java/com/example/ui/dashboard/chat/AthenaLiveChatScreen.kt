@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -119,7 +120,8 @@ fun AthenaLiveChatScreen(
     onStopStreaming: () -> Unit,
     onRetryLastMessage: () -> Unit,
     onRefreshHistory: () -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    onOpenDrawer: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onClose)
 
@@ -145,6 +147,7 @@ fun AthenaLiveChatScreen(
             AthenaChatHeader(
                 state = state,
                 onClose = onClose,
+                onOpenDrawer = onOpenDrawer,
                 onRefresh = onRefreshHistory,
                 onRequestClear = { showClearConfirm = true }
             )
@@ -320,6 +323,7 @@ fun AthenaLiveChatScreen(
 private fun AthenaChatHeader(
     state: AthenaChatUiState,
     onClose: () -> Unit,
+    onOpenDrawer: (() -> Unit)?,
     onRefresh: () -> Unit,
     onRequestClear: () -> Unit
 ) {
@@ -345,23 +349,34 @@ private fun AthenaChatHeader(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        onClick = onClose,
+                        onClick = { onOpenDrawer?.invoke() ?: onClose() },
                         shape = CircleShape,
                         color = PureCardSurface,
                         border = BorderStroke(1.dp, SubtleHairlineOutline),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .testTag("athena_chat_back_btn")
+                            .testTag(
+                                if (onOpenDrawer != null) "athena_chat_menu_btn"
+                                else "athena_chat_back_btn"
+                            )
                     ) {
                         Box(
                             modifier = Modifier.size(38.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Вернуться на дашборд",
+                                imageVector = if (onOpenDrawer != null) {
+                                    Icons.Default.Menu
+                                } else {
+                                    Icons.AutoMirrored.Filled.ArrowBack
+                                },
+                                contentDescription = if (onOpenDrawer != null) {
+                                    "Открыть меню разделов"
+                                } else {
+                                    "Вернуться на дашборд"
+                                },
                                 tint = EmeraldPrimary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }

@@ -116,5 +116,62 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(stringPreferencesKey("pfp_rebalance_completed_month_$clientId"))
         }
     }
+
+    suspend fun getMonthlyCheckInJson(clientId: Int, yearMonth: String): String? {
+        val key = stringPreferencesKey("pfp_monthly_checkin_${clientId}_$yearMonth")
+        return context.authDataStore.data.map { it[key] }.first()
+    }
+
+    suspend fun saveMonthlyCheckInJson(clientId: Int, yearMonth: String, json: String) {
+        val key = stringPreferencesKey("pfp_monthly_checkin_${clientId}_$yearMonth")
+        context.authDataStore.edit { prefs ->
+            prefs[key] = json
+        }
+    }
+
+    suspend fun getCompletedCheckInMonths(clientId: Int): Set<String> {
+        val key = stringPreferencesKey("pfp_checkin_completed_months_$clientId")
+        val raw = context.authDataStore.data.map { it[key] }.first().orEmpty()
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    suspend fun saveCompletedCheckInMonths(clientId: Int, months: Set<String>) {
+        val key = stringPreferencesKey("pfp_checkin_completed_months_$clientId")
+        context.authDataStore.edit { prefs ->
+            prefs[key] = months.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun getMonthlyReminderSettings(): StoredMonthlyReminderSettings {
+        return context.authDataStore.data.map { prefs ->
+            val enabled = prefs[stringPreferencesKey("pfp_monthly_reminder_enabled")]?.toBooleanStrictOrNull() ?: true
+            val day = prefs[stringPreferencesKey("pfp_monthly_reminder_day")]?.toIntOrNull()?.coerceIn(1, 28) ?: 2
+            val hour = prefs[stringPreferencesKey("pfp_monthly_reminder_hour")]?.toIntOrNull()?.coerceIn(8, 21) ?: 11
+            StoredMonthlyReminderSettings(
+                enabled = enabled,
+                dayOfMonth = day,
+                hourOfDay = hour
+            )
+        }.first()
+    }
+
+    suspend fun saveMonthlyReminderSettings(
+        enabled: Boolean,
+        dayOfMonth: Int,
+        hourOfDay: Int = 11
+    ) {
+        context.authDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("pfp_monthly_reminder_enabled")] = enabled.toString()
+            prefs[stringPreferencesKey("pfp_monthly_reminder_day")] = dayOfMonth.coerceIn(1, 28).toString()
+            prefs[stringPreferencesKey("pfp_monthly_reminder_hour")] = hourOfDay.coerceIn(8, 21).toString()
+        }
+    }
 }
+
+data class StoredMonthlyReminderSettings(
+    val enabled: Boolean = true,
+    val dayOfMonth: Int = 2,
+    val hourOfDay: Int = 11
+)
+
 

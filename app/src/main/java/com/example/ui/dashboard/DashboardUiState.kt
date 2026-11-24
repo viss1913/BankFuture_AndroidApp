@@ -5,11 +5,25 @@ import com.example.ui.dashboard.components.PartnerCheckoutDispatchState
 import com.example.ui.dashboard.review.ReviewWizardState
 import java.io.File
 
-enum class DashboardTab(val title: String) {
-    OVERVIEW("Обзор"),
+enum class DashboardBottomTab(
+    val label: String,
+    val title: String
+) {
+    HOME(label = "Главная", title = "Главная"),
+    PFP(label = "ПФП", title = "Финансовый план"),
+    PORTFOLIO(label = "Портфель", title = "Портфель"),
+    BUDGET(label = "Бюджет", title = "Семейный бюджет"),
+    MORE(label = "Ещё", title = "Ещё")
+}
+
+enum class PfpSubTab(val title: String) {
     GOALS("Цели"),
-    PRODUCTS("Продукты"),
-    BENEFITS("Вычеты")
+    BENEFITS("Вычеты и отчёты")
+}
+
+enum class PortfolioSubTab(val title: String) {
+    STRUCTURE("Состав и рост"),
+    AUDIT("Аудит • Скоро")
 }
 
 enum class ReportViewerMode {
@@ -37,7 +51,10 @@ data class DashboardUiState(
     val openedFromFirstRun: Boolean = false,
     val openedAutoForClient: Boolean = false,
     val isLoading: Boolean = false,
-    val selectedTab: DashboardTab = DashboardTab.OVERVIEW,
+    val selectedTab: DashboardBottomTab = DashboardBottomTab.HOME,
+    val selectedPfpTab: PfpSubTab = PfpSubTab.GOALS,
+    val selectedPortfolioTab: PortfolioSubTab = PortfolioSubTab.STRUCTURE,
+    val isProductsViewOpen: Boolean = false,
     val clientId: Int? = null,
     val dashboard: ClientDashboardData? = null,
     val errorMessage: String? = null,
