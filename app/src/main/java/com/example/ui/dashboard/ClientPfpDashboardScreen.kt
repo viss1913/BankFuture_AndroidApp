@@ -70,6 +70,7 @@ import com.example.ui.dashboard.budget.MonthlyCheckInStep
 import com.example.ui.dashboard.budget.MonthlyCheckInUiState
 import com.example.ui.dashboard.chat.AthenaChatUiState
 import com.example.ui.dashboard.chat.AthenaLiveChatScreen
+import com.example.ui.dashboard.components.AthenaHeaderAvatarButton
 import com.example.ui.dashboard.components.FamilyOfficeBottomBar
 import com.example.ui.dashboard.components.GoalEditModalDialog
 import com.example.ui.dashboard.components.RawJsonInspectorDialog
@@ -79,12 +80,14 @@ import com.example.ui.dashboard.components.ReportViewerDialog
 import com.example.ui.dashboard.review.PartnerProductOffer
 import com.example.ui.dashboard.review.ReviewWizardCallbacks
 import com.example.ui.dashboard.review.ReviewWizardScreen
+import com.example.ui.dashboard.sections.CreditsSection
 import com.example.ui.dashboard.sections.DashboardBenefitsSection
 import com.example.ui.dashboard.sections.DashboardBudgetHealthCard
 import com.example.ui.dashboard.sections.DashboardGoalsSection
 import com.example.ui.dashboard.sections.DashboardMoreSection
 import com.example.ui.dashboard.sections.DashboardOverviewSection
 import com.example.ui.dashboard.sections.DashboardProductsSection
+import com.example.ui.dashboard.sections.DepositSelectorSection
 import com.example.ui.dashboard.sections.HomeAthenaTipBanner
 import com.example.ui.dashboard.sections.HomeCapitalSparklineCard
 import com.example.ui.dashboard.sections.HomeFinancialPlanCard
@@ -124,10 +127,9 @@ fun ClientPfpDashboardScreen(
     isClientRole: Boolean,
     canNavigateBack: Boolean,
     onBack: () -> Unit,
-    onSelectBottomTab: (DashboardBottomTab, PfpSubTab?, PortfolioSubTab?, Boolean) -> Unit,
-    onSelectPfpTab: (PfpSubTab) -> Unit,
+    onSelectBottomTab: (DashboardBottomTab, PortfolioSubTab?, MoreSubScreen?) -> Unit,
     onSelectPortfolioTab: (PortfolioSubTab) -> Unit,
-    onSetProductsViewOpen: (Boolean) -> Unit,
+    onOpenMoreSubScreen: (MoreSubScreen?) -> Unit,
     onRefreshDashboard: () -> Unit,
     onOpenProfile: () -> Unit,
     onRecalculateOrEdit: () -> Unit,
@@ -236,14 +238,14 @@ fun ClientPfpDashboardScreen(
             checkInState.replenishmentItems.any { !it.isCompleted }
     }
 
-    // Hardware back: Products sub-view -> MORE -> HOME -> Agent client list (if allowed)
+    // Hardware back: More sub-screen -> MORE -> HOME -> Agent client list (if allowed)
     BackHandler(
-        enabled = state.isProductsViewOpen || state.selectedTab != DashboardBottomTab.HOME || canNavigateBack
+        enabled = state.activeMoreSubScreen != null || state.selectedTab != DashboardBottomTab.HOME || canNavigateBack
     ) {
         when {
-            state.isProductsViewOpen -> onSetProductsViewOpen(false)
+            state.activeMoreSubScreen != null -> onOpenMoreSubScreen(null)
             state.selectedTab != DashboardBottomTab.HOME -> {
-                onSelectBottomTab(DashboardBottomTab.HOME, null, null, false)
+                onSelectBottomTab(DashboardBottomTab.HOME, null, null)
             }
             canNavigateBack -> onBack()
         }
@@ -259,7 +261,7 @@ fun ClientPfpDashboardScreen(
                     selectedTab = state.selectedTab,
                     showBudgetAttentionDot = showBudgetAttentionDot,
                     onSelectTab = { tab ->
-                        onSelectBottomTab(tab, null, null, false)
+                        onSelectBottomTab(tab, null, null)
                     }
                 )
             }
@@ -273,6 +275,7 @@ fun ClientPfpDashboardScreen(
                     MonthlyCheckInScreen(
                         state = checkInState,
                         callbacks = checkInCallbacks,
+                        onOpenAthenaChat = chatCallbacks.onOpenChat,
                         isEmbeddedTab = true
                     )
                 }
@@ -291,6 +294,7 @@ fun ClientPfpDashboardScreen(
                                     clientDisplayName = dashboard?.displayName,
                                     hasNotificationDot = showBudgetAttentionDot,
                                     showBackToClients = state.openedFromFirstRun && !isClientRole && canNavigateBack,
+                                    onOpenAthenaChat = chatCallbacks.onOpenChat,
                                     onOpenNotifications = {
                                         checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
                                     },
@@ -301,22 +305,20 @@ fun ClientPfpDashboardScreen(
 
                             DashboardBottomTab.PFP -> {
                                 PfpGoalsTopHeader(
-                                    onAddGoal = onAddGoal
+                                    onAddGoal = onAddGoal,
+                                    onOpenAthenaChat = chatCallbacks.onOpenChat
                                 )
                             }
 
                             else -> {
+                                val subScreen = state.activeMoreSubScreen
                                 SecondaryTabTopHeader(
-                                    title = if (state.isProductsViewOpen) {
-                                        "Продукты и счета"
-                                    } else {
-                                        state.selectedTab.title
-                                    },
+                                    title = subScreen?.title ?: state.selectedTab.title,
                                     subtitle = dashboard?.displayName,
-                                    showBackButton = state.isProductsViewOpen,
-                                    onBack = { onSetProductsViewOpen(false) },
+                                    showBackButton = subScreen != null,
+                                    onBack = { onOpenMoreSubScreen(null) },
                                     onRefresh = onRefreshDashboard,
-                                    onOpenProfile = onOpenProfile
+                                    onOpenAthenaChat = chatCallbacks.onOpenChat
                                 )
                             }
                         }
@@ -367,9 +369,8 @@ fun ClientPfpDashboardScreen(
                                                 onOpenPortfolio = {
                                                     onSelectBottomTab(
                                                         DashboardBottomTab.PORTFOLIO,
-                                                        null,
                                                         PortfolioSubTab.STRUCTURE,
-                                                        false
+                                                        null
                                                     )
                                                 }
                                             )
@@ -380,9 +381,8 @@ fun ClientPfpDashboardScreen(
                                                 onOpenAllGoals = {
                                                     onSelectBottomTab(
                                                         DashboardBottomTab.PFP,
-                                                        PfpSubTab.GOALS,
                                                         null,
-                                                        false
+                                                        null
                                                     )
                                                 }
                                             )
@@ -400,10 +400,9 @@ fun ClientPfpDashboardScreen(
                                                 onOpenRebalance = onOpenRebalanceDialog,
                                                 onOpenReports = {
                                                     onSelectBottomTab(
-                                                        DashboardBottomTab.PFP,
-                                                        PfpSubTab.BENEFITS,
+                                                        DashboardBottomTab.MORE,
                                                         null,
-                                                        false
+                                                        MoreSubScreen.TAXES
                                                     )
                                                 }
                                             )
@@ -418,60 +417,31 @@ fun ClientPfpDashboardScreen(
                                         }
 
                                         DashboardBottomTab.PFP -> {
-                                            TwoWaySegmentedBar(
-                                                leftLabel = PfpSubTab.GOALS.title,
-                                                rightLabel = PfpSubTab.BENEFITS.title,
-                                                isLeftSelected = state.selectedPfpTab == PfpSubTab.GOALS,
-                                                leftTestTag = "pfp_subtab_goals",
-                                                rightTestTag = "pfp_subtab_benefits",
-                                                onSelectLeft = { onSelectPfpTab(PfpSubTab.GOALS) },
-                                                onSelectRight = { onSelectPfpTab(PfpSubTab.BENEFITS) }
+                                            DashboardGoalsSection(
+                                                goals = goals,
+                                                onEditGoal = onEditGoal,
+                                                onAddGoal = onAddGoal,
+                                                onCreateNewPlan = onRecalculateOrEdit
                                             )
 
-                                            when (state.selectedPfpTab) {
-                                                PfpSubTab.GOALS -> DashboardGoalsSection(
-                                                    goals = goals,
-                                                    onEditGoal = onEditGoal,
-                                                    onAddGoal = onAddGoal,
-                                                    onAskAthena = chatCallbacks.onOpenChat,
-                                                    onCreateNewPlan = onRecalculateOrEdit
+                                            val wizardStepCount = state.reviewWizard.totalGoalSteps
+                                            if (wizardStepCount > 0) {
+                                                AthenaReviewWizardLaunchBanner(
+                                                    stepsCount = wizardStepCount,
+                                                    onClick = onLaunchReviewWizard
                                                 )
-
-                                                PfpSubTab.BENEFITS -> Column(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                                                ) {
-                                                    val wizardStepCount = state.reviewWizard.totalGoalSteps
-                                                    if (wizardStepCount > 0) {
-                                                        AthenaReviewWizardLaunchBanner(
-                                                            stepsCount = wizardStepCount,
-                                                            onClick = onLaunchReviewWizard
-                                                        )
-                                                    }
-                                                    DashboardBenefitsSection(
-                                                        dashboard = dashboard,
-                                                        calculation = calculation,
-                                                        reportState = state.report,
-                                                        canSendEmailToClient = !isClientRole,
-                                                        onToggleIncludeCover = onToggleIncludeCover,
-                                                        onToggleIncludeSummary = onToggleIncludeSummary,
-                                                        onOpenHtmlReport = onOpenHtmlReport,
-                                                        onOpenPdfReport = onOpenPdfReport,
-                                                        onSendPdfEmail = onSendPdfEmail
-                                                    )
-                                                }
                                             }
                                         }
 
                                         DashboardBottomTab.PORTFOLIO -> {
                                             TwoWaySegmentedBar(
                                                 leftLabel = PortfolioSubTab.STRUCTURE.title,
-                                                rightLabel = PortfolioSubTab.AUDIT.title,
+                                                rightLabel = PortfolioSubTab.PRODUCTS.title,
                                                 isLeftSelected = state.selectedPortfolioTab == PortfolioSubTab.STRUCTURE,
                                                 leftTestTag = "portfolio_subtab_structure",
-                                                rightTestTag = "portfolio_subtab_audit",
+                                                rightTestTag = "portfolio_subtab_products",
                                                 onSelectLeft = { onSelectPortfolioTab(PortfolioSubTab.STRUCTURE) },
-                                                onSelectRight = { onSelectPortfolioTab(PortfolioSubTab.AUDIT) }
+                                                onSelectRight = { onSelectPortfolioTab(PortfolioSubTab.PRODUCTS) }
                                             )
 
                                             when (state.selectedPortfolioTab) {
@@ -489,23 +459,7 @@ fun ClientPfpDashboardScreen(
                                                     )
                                                 }
 
-                                                PortfolioSubTab.AUDIT -> PortfolioAuditPreviewSection(
-                                                    dashboard = dashboard,
-                                                    totalInitialCapital = totalInitial,
-                                                    totalMonthlyReplenishment = totalMonthly,
-                                                    goalsCount = summary?.goalsCount ?: goals.size,
-                                                    riskLabel = riskLabel,
-                                                    onDiscussPortfolioWithAthena = chatCallbacks.onOpenChatWithPrompt,
-                                                    onOpenPfpPortfolio = {
-                                                        onSelectPortfolioTab(PortfolioSubTab.STRUCTURE)
-                                                    }
-                                                )
-                                            }
-                                        }
-
-                                        DashboardBottomTab.MORE -> {
-                                            if (state.isProductsViewOpen) {
-                                                DashboardProductsSection(
+                                                PortfolioSubTab.PRODUCTS -> DashboardProductsSection(
                                                     dashboard = dashboard,
                                                     wizardState = state.reviewWizard,
                                                     agentProfile = agentProfile,
@@ -513,16 +467,31 @@ fun ClientPfpDashboardScreen(
                                                     onOpenCheckout = reviewCallbacks.onOpenCheckout,
                                                     onOpenReviewWizard = onLaunchReviewWizard
                                                 )
-                                            } else {
-                                                DashboardMoreSection(
+                                            }
+                                        }
+
+                                        DashboardBottomTab.MORE -> {
+                                            val reserveCap = remember(goals) {
+                                                goals.filter(PortfolioAnalytics::isReserveGoal)
+                                                    .sumOf(PortfolioAnalytics::effectiveReserveCurrentAmount)
+                                            }
+                                            val totalDebt = remember(dashboard) {
+                                                dashboard.liabilities.sumOf { it.balance.coerceAtLeast(0.0) }
+                                                    .takeIf { it > 0.0 }
+                                                    ?: (dashboard.liabilitiesTotal ?: 0.0).coerceAtLeast(0.0)
+                                            }
+
+                                            when (state.activeMoreSubScreen) {
+                                                null -> DashboardMoreSection(
                                                     clientName = dashboard.displayName,
-                                                    selectedProductsCount = state.reviewWizard.selectedProductIds.size,
-                                                    hasActiveChatMessages = chatState.messages.isNotEmpty(),
+                                                    reserveCapital = reserveCap,
+                                                    creditsCount = dashboard.liabilities.size,
+                                                    totalDebt = totalDebt,
+                                                    totalStateBenefits = stateBenefits.total,
                                                     hasReviewWizard = state.reviewWizard.totalGoalSteps > 0,
                                                     isClientRole = isClientRole,
                                                     canNavigateBackToClients = canNavigateBack,
-                                                    onOpenAthenaChat = chatCallbacks.onOpenChat,
-                                                    onOpenProducts = { onSetProductsViewOpen(true) },
+                                                    onOpenSubScreen = onOpenMoreSubScreen,
                                                     onLaunchReviewWizard = onLaunchReviewWizard,
                                                     onOpenBudgetReminders = {
                                                         checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
@@ -531,6 +500,44 @@ fun ClientPfpDashboardScreen(
                                                     onRecalculatePfp = onRecalculateOrEdit,
                                                     onOpenClientsList = onBack,
                                                     onOpenRawJsonInspector = { showRawJsonDialog = true }
+                                                )
+
+                                                MoreSubScreen.PORTFOLIO_AUDIT -> PortfolioAuditPreviewSection(
+                                                    dashboard = dashboard,
+                                                    totalInitialCapital = totalInitial,
+                                                    totalMonthlyReplenishment = totalMonthly,
+                                                    goalsCount = summary?.goalsCount ?: goals.size,
+                                                    riskLabel = riskLabel,
+                                                    onDiscussPortfolioWithAthena = chatCallbacks.onOpenChatWithPrompt,
+                                                    onOpenPfpPortfolio = {
+                                                        onSelectBottomTab(
+                                                            DashboardBottomTab.PORTFOLIO,
+                                                            PortfolioSubTab.STRUCTURE,
+                                                            null
+                                                        )
+                                                    }
+                                                )
+
+                                                MoreSubScreen.DEPOSITS -> DepositSelectorSection(
+                                                    suggestedReserveAmount = reserveCap.takeIf { it > 0.0 } ?: totalInitial,
+                                                    onAskAthenaForDeposit = chatCallbacks.onOpenChatWithPrompt
+                                                )
+
+                                                MoreSubScreen.CREDITS -> CreditsSection(
+                                                    dashboard = dashboard,
+                                                    onAskAthenaForCredits = chatCallbacks.onOpenChatWithPrompt
+                                                )
+
+                                                MoreSubScreen.TAXES -> DashboardBenefitsSection(
+                                                    dashboard = dashboard,
+                                                    calculation = calculation,
+                                                    reportState = state.report,
+                                                    canSendEmailToClient = !isClientRole,
+                                                    onToggleIncludeCover = onToggleIncludeCover,
+                                                    onToggleIncludeSummary = onToggleIncludeSummary,
+                                                    onOpenHtmlReport = onOpenHtmlReport,
+                                                    onOpenPdfReport = onOpenPdfReport,
+                                                    onSendPdfEmail = onSendPdfEmail
                                                 )
                                             }
                                         }
@@ -630,6 +637,7 @@ private fun HomeDesignerTopHeader(
     clientDisplayName: String?,
     hasNotificationDot: Boolean,
     showBackToClients: Boolean,
+    onOpenAthenaChat: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfile: () -> Unit,
     onBackToClients: () -> Unit
@@ -712,7 +720,7 @@ private fun HomeDesignerTopHeader(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     IconButton(
                         onClick = onOpenNotifications,
@@ -761,6 +769,11 @@ private fun HomeDesignerTopHeader(
                             )
                         }
                     }
+
+                    AthenaHeaderAvatarButton(
+                        onClick = onOpenAthenaChat,
+                        testTag = "home_header_athena_btn"
+                    )
                 }
             }
 
@@ -788,7 +801,8 @@ private fun HomeDesignerTopHeader(
 
 @Composable
 private fun PfpGoalsTopHeader(
-    onAddGoal: () -> Unit
+    onAddGoal: () -> Unit,
+    onOpenAthenaChat: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -828,38 +842,48 @@ private fun PfpGoalsTopHeader(
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            Surface(
-                onClick = onAddGoal,
-                shape = RoundedCornerShape(999.dp),
-                color = EmeraldPrimary,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("pfp_quick_add_goal_btn")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    onClick = onAddGoal,
+                    shape = RoundedCornerShape(999.dp),
+                    color = EmeraldPrimary,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("pfp_quick_add_goal_btn")
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = null,
-                        tint = IvoryOnPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Цель",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        ),
-                        color = IvoryOnPrimary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            tint = IvoryOnPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Цель",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp
+                            ),
+                            color = IvoryOnPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
+
+                AthenaHeaderAvatarButton(
+                    onClick = onOpenAthenaChat,
+                    testTag = "pfp_header_athena_btn"
+                )
             }
         }
     }
@@ -872,7 +896,7 @@ private fun SecondaryTabTopHeader(
     showBackButton: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenAthenaChat: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -955,27 +979,10 @@ private fun SecondaryTabTopHeader(
                         tint = EmeraldPrimary
                     )
                 }
-                Surface(
-                    onClick = onOpenProfile,
-                    shape = CircleShape,
-                    color = PureCardSurface,
-                    border = BorderStroke(1.dp, SubtleHairlineOutline),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("dashboard_profile_btn")
-                ) {
-                    Box(
-                        modifier = Modifier.size(34.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = "Профиль кабинета",
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                AthenaHeaderAvatarButton(
+                    onClick = onOpenAthenaChat,
+                    testTag = "secondary_header_athena_btn"
+                )
             }
         }
     }
@@ -1098,111 +1105,6 @@ private fun DashboardStatusBanners(
                     style = MaterialTheme.typography.labelLarge,
                     color = EmeraldPrimary,
                     modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PfpQuickActionsRow(
-    isLoadingReport: Boolean,
-    onAddGoal: () -> Unit,
-    onOpenHtmlReport: () -> Unit,
-    onOpenPdfReport: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Surface(
-            onClick = onAddGoal,
-            shape = RoundedCornerShape(14.dp),
-            color = EmeraldPrimary,
-            modifier = Modifier
-                .weight(1.1f)
-                .height(48.dp)
-                .testTag("pfp_quick_add_goal_btn")
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = null,
-                    tint = IvoryOnPrimary,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Цель",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = IvoryOnPrimary,
-                    maxLines = 1
-                )
-            }
-        }
-
-        Surface(
-            onClick = { if (!isLoadingReport) onOpenHtmlReport() },
-            shape = RoundedCornerShape(14.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("dashboard_quick_html_btn")
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Article,
-                    contentDescription = null,
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "HTML",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = EmeraldPrimary,
-                    maxLines = 1
-                )
-            }
-        }
-
-        Surface(
-            onClick = { if (!isLoadingReport) onOpenPdfReport() },
-            shape = RoundedCornerShape(14.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("dashboard_quick_pdf_btn")
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.PictureAsPdf,
-                    contentDescription = null,
-                    tint = BrassSecondary,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "PDF",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = EmeraldPrimary,
-                    maxLines = 1
                 )
             }
         }

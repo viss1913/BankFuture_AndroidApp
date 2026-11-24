@@ -72,7 +72,7 @@ import com.example.notifications.MonthlyCheckInNotifier
 import com.example.ui.dashboard.AthenaChatCallbacks
 import com.example.ui.dashboard.ClientPfpDashboardScreen
 import com.example.ui.dashboard.DashboardBottomTab
-import com.example.ui.dashboard.PfpSubTab
+import com.example.ui.dashboard.MoreSubScreen
 import com.example.ui.dashboard.PortfolioSubTab
 import com.example.ui.dashboard.budget.MonthlyCheckInCallbacks
 import com.example.ui.dashboard.budget.MonthlyCheckInStep
@@ -486,7 +486,7 @@ fun PfpAgentApp(
                             athenaChatViewModel.closeChat()
                             onboardingViewModel.closeDashboard()
                         },
-                        onSelectBottomTab = { tab, pfpTab, portfolioTab, openProducts ->
+                        onSelectBottomTab = { tab, portfolioTab, moreSubScreen ->
                             val dash = dashboardState.dashboard
                             athenaChatViewModel.closeChat()
                             if (tab == DashboardBottomTab.BUDGET && dash != null) {
@@ -501,14 +501,12 @@ fun PfpAgentApp(
                             }
                             onboardingViewModel.selectBottomTab(
                                 tab = tab,
-                                pfpTab = pfpTab,
                                 portfolioTab = portfolioTab,
-                                openProducts = openProducts
+                                moreSubScreen = moreSubScreen
                             )
                         },
-                        onSelectPfpTab = onboardingViewModel::selectPfpSubTab,
                         onSelectPortfolioTab = onboardingViewModel::selectPortfolioSubTab,
-                        onSetProductsViewOpen = onboardingViewModel::setProductsViewOpen,
+                        onOpenMoreSubScreen = onboardingViewModel::openMoreSubScreen,
                         onRefreshDashboard = onboardingViewModel::refreshActiveDashboard,
                         onOpenProfile = {
                             navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
@@ -622,8 +620,8 @@ fun PfpAgentApp(
                             onOpenProductsTab = {
                                 monthlyCheckInViewModel.closeCheckIn()
                                 onboardingViewModel.selectBottomTab(
-                                    tab = DashboardBottomTab.MORE,
-                                    openProducts = true
+                                    tab = DashboardBottomTab.PORTFOLIO,
+                                    portfolioTab = PortfolioSubTab.PRODUCTS
                                 )
                             }
                         )

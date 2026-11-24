@@ -19,17 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BeachAccess
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +53,7 @@ import com.example.ui.dashboard.PlanStateBenefits
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.RebalancePromptState
 import com.example.ui.dashboard.budget.MonthlyCheckInUiState
+import com.example.ui.onboarding.components.GoalTypeVisualBadge
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EmeraldPrimary
@@ -419,8 +410,9 @@ private fun HomeCompactGoalRowCard(
     val endCapital = PortfolioAnalytics.effectiveTargetOrProjectedCapital(goal)
     val desiredIncomeToday = PortfolioAnalytics.effectiveDesiredMonthlyIncomeToday(goal)
     val reserveAmount = PortfolioAnalytics.effectiveReserveCurrentAmount(goal)
-
-    val (icon, iconTint, iconBg) = resolveGoalBadgeStyle(goal)
+    val visualCategory = remember(goal.goalType, goal.goalTypeId, goal.goalName) {
+        PortfolioAnalytics.resolveCategoryForGoal(goal)
+    }
 
     // Primary right-side figure: for formed reserve -> current amount; otherwise next-month replenishment
     val rightActionText: String? = when {
@@ -430,7 +422,7 @@ private fun HomeCompactGoalRowCard(
         else -> null
     }
 
-    // Clean subtitle: What the client wants (cost in today's rubles) or reserve status
+    // Clean subtitle: What the client wants (today's rubles — ALWAYS ₽/мес for Pension/Passive Income)
     val subtitleText = when {
         isReserveDone -> "Резерв сформирован"
         isReserve -> "В резерве: ${OnboardingFormatters.formatRub(reserveAmount)}"
@@ -439,10 +431,11 @@ private fun HomeCompactGoalRowCard(
             if (coverage > 0.0) "Покрытие: ${OnboardingFormatters.formatRub(coverage)}" else "Защита жизни"
         }
         isPassive || isRent -> {
-            when {
-                desiredIncomeToday != null -> "Цель: ${OnboardingFormatters.formatRub(desiredIncomeToday)}/мес"
-                costInitial != null -> "Цель: ${OnboardingFormatters.formatRub(costInitial)}"
-                else -> "Цель: ${OnboardingFormatters.formatRub(endCapital)}"
+            val monthlyTarget = desiredIncomeToday ?: costInitial
+            if (monthlyTarget != null && monthlyTarget > 0.0) {
+                "Цель: ${OnboardingFormatters.formatRub(monthlyTarget)}/мес"
+            } else {
+                "Капитал: ${OnboardingFormatters.formatRub(endCapital)}"
             }
         }
         else -> {
@@ -463,24 +456,14 @@ private fun HomeCompactGoalRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
+            GoalTypeVisualBadge(
+                type = visualCategory,
+                size = 44.dp
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -853,38 +836,6 @@ private fun buildSmartAthenaHomeTip(
         "спросите меня о любом инструменте в портфеле или как ускорить достижение ваших целей.",
         "Сделай короткий разбор моего финансового плана: что сейчас самое сильное и что можно улучшить?"
     )
-}
-
-private fun resolveGoalBadgeStyle(goal: CalculatedGoalResultDto): Triple<ImageVector, Color, Color> {
-    val type = goal.goalType.orEmpty().uppercase(Locale.ROOT)
-    val name = goal.goalName.orEmpty().lowercase(Locale.ROOT)
-    return when {
-        PortfolioAnalytics.isReserveGoal(goal) || name.contains("резерв") || name.contains("подуш") -> {
-            Triple(Icons.Filled.Shield, EmeraldPrimary, Color(0xFFE5EFE9))
-        }
-        PortfolioAnalytics.isLifeGoal(goal) || name.contains("жизн") || name.contains("защит") -> {
-            Triple(Icons.Filled.Favorite, TerracottaError, Color(0xFFFCE9E6))
-        }
-        PortfolioAnalytics.isPensionGoal(goal) || PortfolioAnalytics.isPassiveIncomeGoal(goal) ||
-            name.contains("пенс") || name.contains("пассив") -> {
-            Triple(Icons.Filled.BeachAccess, Color(0xFF2B6F4B), Color(0xFFE7F2EA))
-        }
-        type.contains("REAL_ESTATE") || name.contains("кварт") || name.contains("дом") || name.contains("ипотек") -> {
-            Triple(Icons.Filled.Home, BrassSecondary, ParchmentGoldContainer)
-        }
-        type.contains("EDUCATION") || name.contains("образ") || name.contains("ребен") || name.contains("дет") -> {
-            Triple(Icons.Filled.School, Color(0xFF2B5956), Color(0xFFDCEBE9))
-        }
-        type.contains("CAR") || name.contains("авто") || name.contains("машин") -> {
-            Triple(Icons.Filled.DirectionsCar, EmeraldPrimary, MintSageContainer)
-        }
-        type.contains("TRAVEL") || name.contains("путеш") || name.contains("отпуск") -> {
-            Triple(Icons.Filled.FlightTakeoff, Color(0xFF2B5956), Color(0xFFDCEBE9))
-        }
-        else -> {
-            Triple(Icons.Filled.TrendingUp, EmeraldPrimary, Color(0xFFE6EFE9))
-        }
-    }
 }
 
 private fun buildSparklineSeries(

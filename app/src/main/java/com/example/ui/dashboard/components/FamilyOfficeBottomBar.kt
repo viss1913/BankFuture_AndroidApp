@@ -16,16 +16,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -156,9 +156,9 @@ private fun BottomBarTabItem(
 }
 
 private fun tabIcons(tab: DashboardBottomTab): Pair<ImageVector, ImageVector> = when (tab) {
-    DashboardBottomTab.HOME -> Icons.Filled.Home to Icons.Outlined.Home
-    DashboardBottomTab.PFP -> Icons.Filled.CheckCircle to Icons.Outlined.CheckCircle
-    DashboardBottomTab.PORTFOLIO -> Icons.Filled.AccountBalanceWallet to Icons.Outlined.AccountBalanceWallet
-    DashboardBottomTab.BUDGET -> Icons.Filled.BarChart to Icons.Outlined.BarChart
-    DashboardBottomTab.MORE -> Icons.Filled.MoreHoriz to Icons.Outlined.MoreHoriz
+    DashboardBottomTab.HOME -> Icons.Rounded.Home to Icons.Outlined.Home
+    DashboardBottomTab.PFP -> Icons.Rounded.Flag to Icons.Outlined.Flag
+    DashboardBottomTab.PORTFOLIO -> Icons.Rounded.AccountBalanceWallet to Icons.Outlined.AccountBalanceWallet
+    DashboardBottomTab.BUDGET -> Icons.Rounded.PieChart to Icons.Outlined.PieChart
+    DashboardBottomTab.MORE -> Icons.Rounded.GridView to Icons.Outlined.GridView
 }

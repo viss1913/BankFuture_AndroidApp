@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.notifications.MonthlyCheckInNotifier
 import com.example.ui.auth.components.InlineFeedbackBanner
+import com.example.ui.dashboard.components.AthenaHeaderAvatarButton
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -114,6 +115,7 @@ fun MonthlyCheckInScreen(
     state: MonthlyCheckInUiState,
     callbacks: MonthlyCheckInCallbacks,
     onOpenDrawer: (() -> Unit)? = null,
+    onOpenAthenaChat: (() -> Unit)? = null,
     isEmbeddedTab: Boolean = false
 ) {
     if (!isEmbeddedTab) {
@@ -232,6 +234,12 @@ fun MonthlyCheckInScreen(
                                     color = EmeraldPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (onOpenAthenaChat != null) {
+                                AthenaHeaderAvatarButton(
+                                    onClick = onOpenAthenaChat,
+                                    testTag = "budget_header_athena_btn"
                                 )
                             }
                         }

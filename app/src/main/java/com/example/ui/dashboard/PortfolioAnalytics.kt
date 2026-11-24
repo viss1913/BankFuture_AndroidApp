@@ -107,10 +107,19 @@ object PortfolioAnalytics {
     }
 
     fun effectiveDesiredMonthlyIncomeToday(goal: CalculatedGoalResultDto): Double? {
-        return (goal.passiveIncomeCalculation?.desiredMonthlyIncomeInitial
+        val explicit = (goal.passiveIncomeCalculation?.desiredMonthlyIncomeInitial
             ?: goal.summary?.desiredMonthlyIncome
             ?: goal.summary?.projectedMonthlyIncome)
             ?.takeIf { it > 0.0 }
+        if (explicit != null) return explicit
+
+        if (isPensionGoal(goal) || isPassiveIncomeGoal(goal) || isRentGoal(goal)) {
+            val initialCost = effectiveGoalCostInitial(goal)
+            if (initialCost != null) {
+                return initialCost
+            }
+        }
+        return null
     }
 
     fun isReserveAchieved(goal: CalculatedGoalResultDto): Boolean {
@@ -127,6 +136,8 @@ object PortfolioAnalytics {
     fun effectiveTargetOrProjectedCapital(goal: CalculatedGoalResultDto): Double {
         val raw = goal.summary?.projectedCapitalAtEnd
             ?: goal.summary?.totalCapitalAtEnd
+            ?: goal.summary?.requiredCapitalAtEnd
+            ?: goal.summary?.targetAmountFuture
             ?: goal.financials?.costWithInflation
             ?: goal.passiveIncomeCalculation?.requiredCapital
             ?: goal.details?.targetCapitalRequired
@@ -134,6 +145,33 @@ object PortfolioAnalytics {
             ?: goal.nsjCalculation?.totalLimit
             ?: effectiveInitialCapital(goal)
         return raw.coerceAtLeast(0.0)
+    }
+
+    fun effectiveFutureCapital(goal: CalculatedGoalResultDto): Double {
+        val raw = goal.summary?.projectedCapitalAtEnd
+            ?: goal.summary?.totalCapitalAtEnd
+            ?: goal.summary?.requiredCapitalAtEnd
+            ?: goal.summary?.targetAmountFuture
+            ?: goal.passiveIncomeCalculation?.requiredCapital
+            ?: goal.details?.targetCapitalRequired
+            ?: goal.financials?.costWithInflation
+            ?: goal.summary?.targetCoverage
+            ?: goal.nsjCalculation?.totalLimit
+            ?: effectiveInitialCapital(goal)
+        return raw.coerceAtLeast(0.0)
+    }
+
+    fun formatTargetMonthYearRu(termMonths: Int?): String {
+        val months = (termMonths ?: 0).coerceAtLeast(0)
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.MONTH, months)
+        val monthNames = arrayOf(
+            "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+            "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+        )
+        val monthName = monthNames[cal.get(java.util.Calendar.MONTH).coerceIn(0, 11)]
+        val year = cal.get(java.util.Calendar.YEAR)
+        return "$monthName $year"
     }
 
     fun effectiveGoalYieldPercent(goal: CalculatedGoalResultDto): Double? {

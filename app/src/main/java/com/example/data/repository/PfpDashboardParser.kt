@@ -159,6 +159,7 @@ object PfpDashboardParser {
         var calculation = parseCalculationResponseJson(calcCandidate)
         if ((calculation == null || calculation.goals.isEmpty()) && rawGoals.isNotEmpty()) {
             val synthesizedGoals = rawGoals.map { g ->
+                val isMonthlyIncomeGoal = g.goalTypeId in setOf(1, 2, 8)
                 CalculatedGoalResultDto(
                     goalId = g.id,
                     goalName = g.name,
@@ -171,7 +172,8 @@ object PfpDashboardParser {
                         monthlyReplenishment = g.monthlyReplenishment,
                         targetMonths = g.termMonths,
                         targetAmountInitial = g.targetAmount,
-                        projectedCapitalAtEnd = g.targetAmount
+                        projectedCapitalAtEnd = g.targetAmount,
+                        desiredMonthlyIncome = if (isMonthlyIncomeGoal) g.targetAmount else null
                     )
                 )
             }
@@ -440,8 +442,10 @@ object PfpDashboardParser {
                         projectedCapitalAtEnd = optDouble(s, "projected_capital_at_end"),
                         requiredCapitalAtEnd = optDouble(s, "required_capital_at_end"),
                         totalCapitalAtEnd = optDouble(s, "total_capital_at_end"),
-                        desiredMonthlyIncome = optDouble(s, "desired_monthly_income"),
-                        projectedMonthlyIncome = optDouble(s, "projected_monthly_income"),
+                        desiredMonthlyIncome = optDouble(s, "desired_monthly_income")
+                            ?: optDouble(g, "desired_monthly_income"),
+                        projectedMonthlyIncome = optDouble(s, "projected_monthly_income")
+                            ?: optDouble(g, "projected_monthly_income"),
                         inflationRate = optDouble(s, "inflation_rate"),
                         totalTaxBenefit = optDouble(s, "total_tax_benefit"),
                         totalCofinancing = optDouble(s, "total_cofinancing"),

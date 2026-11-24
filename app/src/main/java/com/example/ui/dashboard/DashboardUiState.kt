@@ -16,14 +16,16 @@ enum class DashboardBottomTab(
     MORE(label = "Ещё", title = "Ещё")
 }
 
-enum class PfpSubTab(val title: String) {
-    GOALS("Цели"),
-    BENEFITS("Вычеты и отчёты")
-}
-
 enum class PortfolioSubTab(val title: String) {
     STRUCTURE("Состав и рост"),
-    AUDIT("Аудит • Скоро")
+    PRODUCTS("Продукты и счета")
+}
+
+enum class MoreSubScreen(val title: String) {
+    PORTFOLIO_AUDIT("Аудит портфеля"),
+    DEPOSITS("Подобрать депозит"),
+    CREDITS("Кредиты"),
+    TAXES("Налоги и вычеты")
 }
 
 enum class ReportViewerMode {
@@ -52,9 +54,8 @@ data class DashboardUiState(
     val openedAutoForClient: Boolean = false,
     val isLoading: Boolean = false,
     val selectedTab: DashboardBottomTab = DashboardBottomTab.HOME,
-    val selectedPfpTab: PfpSubTab = PfpSubTab.GOALS,
     val selectedPortfolioTab: PortfolioSubTab = PortfolioSubTab.STRUCTURE,
-    val isProductsViewOpen: Boolean = false,
+    val activeMoreSubScreen: MoreSubScreen? = null,
     val clientId: Int? = null,
     val dashboard: ClientDashboardData? = null,
     val errorMessage: String? = null,

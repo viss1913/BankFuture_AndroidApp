@@ -40,7 +40,7 @@ import com.example.data.repository.PfpDashboardParser
 import com.example.data.repository.PfpRepository
 import com.example.ui.dashboard.DashboardBottomTab
 import com.example.ui.dashboard.DashboardUiState
-import com.example.ui.dashboard.PfpSubTab
+import com.example.ui.dashboard.MoreSubScreen
 import com.example.ui.dashboard.PortfolioSubTab
 import com.example.ui.dashboard.GoalEditHelper
 import com.example.ui.dashboard.GoalEditSubmission
@@ -3497,26 +3497,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun selectBottomTab(
         tab: DashboardBottomTab,
-        pfpTab: PfpSubTab? = null,
         portfolioTab: PortfolioSubTab? = null,
-        openProducts: Boolean = false
+        moreSubScreen: MoreSubScreen? = null
     ) {
         _dashboardState.update { current ->
             current.copy(
                 selectedTab = tab,
-                selectedPfpTab = pfpTab ?: current.selectedPfpTab,
                 selectedPortfolioTab = portfolioTab ?: current.selectedPortfolioTab,
-                isProductsViewOpen = openProducts && tab == DashboardBottomTab.MORE
-            )
-        }
-    }
-
-    fun selectPfpSubTab(tab: PfpSubTab) {
-        _dashboardState.update {
-            it.copy(
-                selectedTab = DashboardBottomTab.PFP,
-                selectedPfpTab = tab,
-                isProductsViewOpen = false
+                activeMoreSubScreen = if (tab == DashboardBottomTab.MORE) moreSubScreen else null
             )
         }
     }
@@ -3526,16 +3514,16 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 selectedTab = DashboardBottomTab.PORTFOLIO,
                 selectedPortfolioTab = tab,
-                isProductsViewOpen = false
+                activeMoreSubScreen = null
             )
         }
     }
 
-    fun setProductsViewOpen(open: Boolean) {
+    fun openMoreSubScreen(subScreen: MoreSubScreen?) {
         _dashboardState.update {
             it.copy(
                 selectedTab = DashboardBottomTab.MORE,
-                isProductsViewOpen = open
+                activeMoreSubScreen = subScreen
             )
         }
     }
