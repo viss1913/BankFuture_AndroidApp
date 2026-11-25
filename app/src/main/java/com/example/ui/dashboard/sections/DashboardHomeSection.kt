@@ -44,10 +44,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -167,8 +169,7 @@ fun HomeCapitalSparklineCard(
                         fontWeight = FontWeight.Bold
                     ),
                     color = CharcoalOnBackground,
-                    maxLines = 1,
-                    softWrap = false,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
@@ -202,8 +203,8 @@ fun HomeCapitalSparklineCard(
                                     fontSize = 12.sp
                                 ),
                                 color = SuccessGreenLight,
-                                maxLines = 1,
-                                softWrap = false
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -639,7 +640,7 @@ fun HomeCashflowBalanceCard(
                                 fontSize = 16.sp
                             ),
                             color = CharcoalOnBackground,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -668,8 +669,7 @@ fun HomeCashflowBalanceCard(
                             fontSize = 11.5.sp
                         ),
                         color = statusFg,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -717,32 +717,56 @@ fun HomeCashflowBalanceCard(
                 }
             }
 
-            // 3-column formula breakdown: Доходы | Расходы | На цели
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CashflowFormulaColumn(
-                    label = "Доходы",
-                    value = if (income > 0.0) OnboardingFormatters.formatRub(income) else "—",
-                    dotColor = null,
-                    valueColor = CharcoalOnBackground,
-                    modifier = Modifier.weight(1f)
-                )
-                CashflowFormulaColumn(
-                    label = "Расходы",
-                    value = if (expenses > 0.0) "−${OnboardingFormatters.formatRub(expenses)}" else "Не указаны",
-                    dotColor = barExpensesColor,
-                    valueColor = if (expenses > 0.0) CharcoalOnBackground else MutedSageOnSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                CashflowFormulaColumn(
-                    label = "На цели",
-                    value = if (planGoalsAmount > 0.0) "−${OnboardingFormatters.formatRub(planGoalsAmount)}" else "0 ₽",
-                    dotColor = barGoalsColor,
-                    valueColor = EmeraldPrimary,
-                    modifier = Modifier.weight(1f)
-                )
+            // Formula breakdown: 3 columns on normal fonts, clean stacked rows on large fonts
+            val stackCashflowRows = LocalDensity.current.fontScale >= 1.25f
+            if (stackCashflowRows) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CashflowFormulaHorizontalRow(
+                        label = "Доходы",
+                        value = if (income > 0.0) OnboardingFormatters.formatRub(income) else "—",
+                        dotColor = null,
+                        valueColor = CharcoalOnBackground
+                    )
+                    CashflowFormulaHorizontalRow(
+                        label = "Расходы",
+                        value = if (expenses > 0.0) "−${OnboardingFormatters.formatRub(expenses)}" else "Не указаны",
+                        dotColor = barExpensesColor,
+                        valueColor = if (expenses > 0.0) CharcoalOnBackground else MutedSageOnSurfaceVariant
+                    )
+                    CashflowFormulaHorizontalRow(
+                        label = "На цели",
+                        value = if (planGoalsAmount > 0.0) "−${OnboardingFormatters.formatRub(planGoalsAmount)}" else "0 ₽",
+                        dotColor = barGoalsColor,
+                        valueColor = EmeraldPrimary
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CashflowFormulaColumn(
+                        label = "Доходы",
+                        value = if (income > 0.0) OnboardingFormatters.formatRub(income) else "—",
+                        dotColor = null,
+                        valueColor = CharcoalOnBackground,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CashflowFormulaColumn(
+                        label = "Расходы",
+                        value = if (expenses > 0.0) "−${OnboardingFormatters.formatRub(expenses)}" else "Не указаны",
+                        dotColor = barExpensesColor,
+                        valueColor = if (expenses > 0.0) CharcoalOnBackground else MutedSageOnSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CashflowFormulaColumn(
+                        label = "На цели",
+                        value = if (planGoalsAmount > 0.0) "−${OnboardingFormatters.formatRub(planGoalsAmount)}" else "0 ₽",
+                        dotColor = barGoalsColor,
+                        valueColor = EmeraldPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             // Net monthly balance footer strip
@@ -765,7 +789,9 @@ fun HomeCashflowBalanceCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     ) {
                         if (income > 0.0 && !isDeficit) {
                             Box(
@@ -786,7 +812,7 @@ fun HomeCashflowBalanceCard(
                                 fontSize = 12.5.sp
                             ),
                             color = if (isDeficit) TerracottaError else CharcoalOnBackground,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -803,8 +829,8 @@ fun HomeCashflowBalanceCard(
                                 fontSize = 15.sp
                             ),
                             color = if (isDeficit) TerracottaError else SuccessGreenLight,
-                            maxLines = 1,
-                            softWrap = false
+                            textAlign = TextAlign.End,
+                            maxLines = 2
                         )
                     } else {
                         Icon(
@@ -902,7 +928,7 @@ private fun CashflowFormulaColumn(
                     fontWeight = FontWeight.Medium
                 ),
                 color = MutedSageOnSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -916,6 +942,50 @@ private fun CashflowFormulaColumn(
             color = valueColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CashflowFormulaHorizontalRow(
+    label: String,
+    value: String,
+    dotColor: Color?,
+    valueColor: Color
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedSageOnSurfaceVariant,
+                maxLines = 2
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = valueColor,
+            textAlign = TextAlign.End,
+            maxLines = 2
         )
     }
 }
@@ -1017,7 +1087,7 @@ fun HomeUpcomingEventsCard(
                                 fontSize = 12.sp
                             ),
                             color = MutedSageOnSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1030,8 +1100,8 @@ fun HomeUpcomingEventsCard(
                                 fontSize = 13.5.sp
                             ),
                             color = if (event.isAlertAccent) BrassSecondary else SuccessGreenLight,
-                            maxLines = 1,
-                            softWrap = false
+                            textAlign = TextAlign.End,
+                            maxLines = 2
                         )
                     } else {
                         Icon(

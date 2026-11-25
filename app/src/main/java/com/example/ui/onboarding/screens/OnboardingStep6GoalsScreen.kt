@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -327,12 +328,14 @@ private fun GoalSuggestionsSubStep(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .heightIn(min = 52.dp)
                                 .testTag("goal_suggestion_accept_btn")
                         ) {
                             Text(
                                 text = "Добавить цель",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Icon(
@@ -348,13 +351,15 @@ private fun GoalSuggestionsSubStep(
                             border = BorderStroke(1.dp, SubtleHairlineOutline),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("goal_suggestion_decline_btn")
                         ) {
                             Text(
                                 text = "Отказаться",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MutedSageOnSurfaceVariant
+                                color = MutedSageOnSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2
                             )
                         }
                     }
@@ -472,8 +477,7 @@ private fun GoalCatalogSubStep(
                                                 fontWeight = FontWeight.SemiBold
                                             ),
                                             color = EmeraldPrimary,
-                                            maxLines = 1,
-                                            softWrap = false,
+                                            maxLines = 2,
                                             modifier = Modifier.align(Alignment.CenterVertically)
                                         )
                                         if (!secondaryMetric.isNullOrBlank()) {
@@ -486,8 +490,7 @@ private fun GoalCatalogSubStep(
                                                     text = secondaryMetric,
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MutedSageOnSurfaceVariant,
-                                                    maxLines = 1,
-                                                    softWrap = false,
+                                                    maxLines = 2,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
                                             }

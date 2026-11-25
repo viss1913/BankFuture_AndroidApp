@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -806,7 +807,7 @@ private fun HomeDesignerTopHeader(
                         fontWeight = FontWeight.Bold
                     ),
                     color = CharcoalOnBackground,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -849,14 +850,14 @@ private fun PfpGoalsTopHeader(
                         fontWeight = FontWeight.Bold
                     ),
                     color = CharcoalOnBackground,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Финансовые планы и накопления",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedSageOnSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -957,7 +958,7 @@ private fun SecondaryTabTopHeader(
                             fontSize = 23.sp
                         ),
                         color = EmeraldPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!subtitle.isNullOrBlank()) {
@@ -965,7 +966,7 @@ private fun SecondaryTabTopHeader(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MutedSageOnSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1204,12 +1205,12 @@ private fun SegmentedPillChoice(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
                 color = if (selected) EmeraldPrimary else MutedSageOnSurfaceVariant,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -1265,25 +1266,33 @@ private fun SemiAnnualRebalanceBannerCard(
                 Button(
                     onClick = onReviewClick,
                     shape = RoundedCornerShape(999.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("dashboard_rebalance_review_btn")
                 ) {
                     Text(
                         text = "Проверить цели",
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 OutlinedButton(
                     onClick = onSnoozeClick,
                     shape = RoundedCornerShape(999.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("dashboard_rebalance_snooze_btn")
                 ) {
-                    Text("Не сейчас")
+                    Text(
+                        text = "Не сейчас",
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1348,7 +1357,7 @@ private fun AthenaReviewWizardLaunchBanner(
                     text = "Афина простыми словами разберёт $stepsCount $stageWord пирамиды",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSageOnSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

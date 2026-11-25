@@ -31,8 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,7 +120,7 @@ fun AthenaStepSpeechCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -135,7 +137,7 @@ fun AthenaStepSpeechCard(
                             lineHeight = 14.sp
                         ),
                         color = BrassSecondary,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -144,8 +146,8 @@ fun AthenaStepSpeechCard(
                         text = "Показать всё",
                         style = MaterialTheme.typography.labelSmall,
                         color = MutedSageOnSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false
+                        textAlign = TextAlign.End,
+                        maxLines = 2
                     )
                 }
             }
@@ -484,8 +486,21 @@ fun PensionPresentationStepBody(
     val inflationFactor = (1.0 + inflationPct / 100.0).pow(horizonYears)
     val desiredFuture = rawDesiredFuture ?: desiredNow?.let { (it * inflationFactor).roundToLong().toDouble() }
 
-    val impliedPayoutYield = if (desiredFuture != null && draft.projectedCapital > 0.0) {
-        ((desiredFuture * 12.0 / draft.projectedCapital) * 100.0).takeIf { it in 4.0..25.0 }
+    val payoutIncomeBasis = if (isPension) {
+        goalStep.pensionGapFuture
+            ?: goalStep.pensionGapToday?.let { it * inflationFactor }
+            ?: run {
+                val spToday = goalStep.statePensionMonthlyToday
+                if (desiredNow != null && spToday != null && desiredNow > spToday) {
+                    (desiredNow - spToday) * inflationFactor
+                } else null
+            }
+            ?: desiredFuture
+    } else {
+        desiredFuture
+    }
+    val impliedPayoutYield = if (payoutIncomeBasis != null && draft.projectedCapital > 0.0) {
+        ((payoutIncomeBasis * 12.0 / draft.projectedCapital) * 100.0).takeIf { it in 4.0..25.0 }
     } else {
         null
     }
@@ -493,7 +508,7 @@ fun PensionPresentationStepBody(
         ?: goalDto?.summary?.payoutYieldPercent
         ?: goalDto?.passiveIncomeCalculation?.yieldPercent
         ?: impliedPayoutYield
-        ?: draft.effectiveYieldPercent
+        ?: 10.0
 
     val pensionModel = remember(
         isPension,
@@ -908,47 +923,66 @@ private fun PassiveIncomeTargetCard(
                 color = EmeraldPrimary
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "В сегодняшних деньгах",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant,
-                        maxLines = 2
+            val largeFont = LocalDensity.current.fontScale >= 1.25f
+            if (largeFont) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PensionBreakdownRow(
+                        label = "В сегодняшних деньгах",
+                        value = "${OnboardingFormatters.formatRub(desiredNow)}/мес",
+                        valueColor = CharcoalOnBackground
                     )
-                    Text(
-                        text = "${OnboardingFormatters.formatRub(desiredNow)}/мес",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = CharcoalOnBackground,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (desiredFuture != null && desiredFuture > desiredNow * 1.03) {
+                        PensionBreakdownRow(
+                            label = "С инфляцией ~${OnboardingFormatters.formatPercent(inflationPct)} в $targetYear г.",
+                            value = "${OnboardingFormatters.formatRub(desiredFuture)}/мес",
+                            valueColor = EmeraldPrimary,
+                            bold = true
+                        )
+                    }
                 }
-                if (desiredFuture != null && desiredFuture > desiredNow * 1.03) {
-                    Column(
-                        modifier = Modifier.weight(1.1f),
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "С инфляцией ~${OnboardingFormatters.formatPercent(inflationPct)} в $targetYear г.",
+                            text = "В сегодняшних деньгах",
                             style = MaterialTheme.typography.labelSmall,
                             color = MutedSageOnSurfaceVariant,
                             maxLines = 2
                         )
                         Text(
-                            text = "${OnboardingFormatters.formatRub(desiredFuture)}/мес",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = EmeraldPrimary,
-                            maxLines = 1,
-                            softWrap = false,
+                            text = "${OnboardingFormatters.formatRub(desiredNow)}/мес",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = CharcoalOnBackground,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (desiredFuture != null && desiredFuture > desiredNow * 1.03) {
+                        Column(
+                            modifier = Modifier.weight(1.1f),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "С инфляцией ~${OnboardingFormatters.formatPercent(inflationPct)} в $targetYear г.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedSageOnSurfaceVariant,
+                                textAlign = TextAlign.End,
+                                maxLines = 2
+                            )
+                            Text(
+                                text = "${OnboardingFormatters.formatRub(desiredFuture)}/мес",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = EmeraldPrimary,
+                                textAlign = TextAlign.End,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1096,7 +1130,7 @@ private fun PensionBreakdownRow(
                 fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal
             ),
             color = CharcoalOnBackground,
-            maxLines = 2,
+            maxLines = 3,
             modifier = Modifier.weight(1f)
         )
         Text(
@@ -1105,8 +1139,8 @@ private fun PensionBreakdownRow(
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold
             ),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false
+            textAlign = TextAlign.End,
+            maxLines = 2
         )
     }
 }
@@ -1147,8 +1181,7 @@ fun PresentationKpiBanner(
                         text = rightBadge,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = Color(0xFFF6D58E),
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
@@ -1160,8 +1193,7 @@ fun PresentationKpiBanner(
                     fontSize = 26.sp
                 ),
                 color = IvoryOnPrimary,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -1228,45 +1260,21 @@ private fun GoalInstrumentsExplainerCard(
                     ?: if (baseRubAmount > 0.0 && sharePct != null) baseRubAmount * (sharePct / 100.0) else null
                 val suffix = if (isMonthlyFlow) "/мес" else ""
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = CharcoalOnBackground,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val meta = buildList {
-                            sharePct?.let { pct ->
-                                if (instruments.size == 1 && pct >= 99.5) {
-                                    add(if (isMonthlyFlow) "весь взнос цели" else "вся сумма цели")
-                                } else {
-                                    add("доля ${pct.roundToInt()}%")
-                                }
-                            }
-                            item.yield?.takeIf { it > 0.0 }?.let {
-                                add("~${OnboardingFormatters.formatPercent(it)} год.")
-                            }
-                        }.joinToString(" • ")
-                        if (meta.isNotBlank()) {
-                            Text(
-                                text = meta,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSageOnSurfaceVariant
-                            )
+                val stackBadgeBelow = LocalDensity.current.fontScale >= 1.3f
+                val meta = buildList {
+                    sharePct?.let { pct ->
+                        if (instruments.size == 1 && pct >= 99.5) {
+                            add(if (isMonthlyFlow) "весь взнос цели" else "вся сумма цели")
+                        } else {
+                            add("доля ${pct.roundToInt()}%")
                         }
                     }
+                    item.yield?.takeIf { it > 0.0 }?.let {
+                        add("~${OnboardingFormatters.formatPercent(it)} год.")
+                    }
+                }.joinToString(" • ")
 
+                val badgeContent: @Composable () -> Unit = {
                     if (rubForLine != null && rubForLine >= 100.0) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -1276,8 +1284,7 @@ private fun GoalInstrumentsExplainerCard(
                                 text = "${OnboardingFormatters.formatRub(rubForLine)}$suffix",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = EmeraldPrimary,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
@@ -1295,6 +1302,58 @@ private fun GoalInstrumentsExplainerCard(
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
+                    }
+                }
+
+                if (stackBadgeBelow) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = CharcoalOnBackground,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (meta.isNotBlank()) {
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedSageOnSurfaceVariant
+                            )
+                        }
+                        badgeContent()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = CharcoalOnBackground,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (meta.isNotBlank()) {
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedSageOnSurfaceVariant
+                                )
+                            }
+                        }
+                        badgeContent()
                     }
                 }
             }

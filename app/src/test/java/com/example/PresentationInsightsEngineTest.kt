@@ -371,4 +371,76 @@ class PresentationInsightsEngineTest {
         val carBuild = PresentationInsightsEngine.computeGoalCapitalBuildBreakdown(carDraft)
         assertEquals(100, carBuild.startPct + carBuild.depositsPct + carBuild.statePct + carBuild.incomePct)
     }
+
+    @Test
+    fun pensionAndPassiveIncome_resolveTrueRequiredCapitalNotMonthlyTargetAmountFuture() {
+        val pensionWithoutExplicitCapital = CalculatedGoalResultDto(
+            goalId = 1,
+            goalName = "Достойная пенсия",
+            goalType = "PENSION",
+            goalTypeId = 1,
+            termMonths = 228,
+            summary = GoalCalculationSummary(
+                status = "OK",
+                targetAmountInitial = 120_000.0,
+                targetAmountFuture = 252_822.0, // monthly desired pension with inflation, NOT capital!
+                statePensionMonthlyToday = 54_797.0,
+                inflationRate = 4.0,
+                payoutYieldPercent = 10.0,
+                monthlyReplenishment = 11_357.0,
+                totalTaxBenefit = 995_758.0
+            )
+        )
+        val passiveWithTargetAmountFuture = CalculatedGoalResultDto(
+            goalId = 2,
+            goalName = "Пассивный доход в будущем",
+            goalType = "PASSIVE_INCOME",
+            goalTypeId = 2,
+            termMonths = 144,
+            summary = GoalCalculationSummary(
+                status = "OK",
+                targetAmountInitial = 80_000.0,
+                targetAmountFuture = 128_083.0, // monthly passive income with inflation, NOT capital!
+                monthlyReplenishment = 21_241.0,
+                inflationRate = 4.0,
+                payoutYieldPercent = 10.0
+            ),
+            passiveIncomeCalculation = PassiveIncomeDetails(
+                desiredMonthlyIncomeInitial = 80_000.0,
+                desiredMonthlyIncomeWithInflation = 128_083.0,
+                requiredCapital = 15_369_909.0,
+                yieldPercent = 10.0
+            ),
+            financials = GoalFinancialsDto(
+                costInitial = 15_369_909.0,
+                costWithInflation = 15_369_909.0
+            )
+        )
+        val dash = ClientDashboardData(
+            clientId = 695,
+            displayName = "Алексей Смирнов",
+            avgMonthlyIncome = 200_000.0
+        )
+        val calc = CalculationResponse(
+            summary = CalculationSummary(goalsCount = 2),
+            goals = listOf(pensionWithoutExplicitCapital, passiveWithTargetAmountFuture)
+        )
+
+        val wizard = ReviewWizardCalculator.buildInitialState(dash, calc, autoOpen = true)
+        assertEquals(2, wizard.presentationGoals.size)
+
+        val pensionStep = wizard.presentationGoals[0]
+        assertEquals(120_000.0, pensionStep.desiredMonthlyIncomeInitial ?: 0.0, 1.0)
+        assertEquals(252_822.0, pensionStep.desiredMonthlyIncomeWithInflation ?: 0.0, 1.0)
+        // Gap ~65,203 today -> ~137,373/mo in 2045 -> ~16.48M capital at 10% payout yield (never 252,822!)
+        assertTrue(
+            "Expected pension capital ~16.5M, got ${pensionStep.draft.projectedCapital}",
+            pensionStep.draft.projectedCapital in 16_400_000.0..16_600_000.0
+        )
+
+        val passiveStep = wizard.presentationGoals[1]
+        assertEquals(80_000.0, passiveStep.desiredMonthlyIncomeInitial ?: 0.0, 1.0)
+        assertEquals(128_083.0, passiveStep.desiredMonthlyIncomeWithInflation ?: 0.0, 1.0)
+        assertEquals(15_369_909.0, passiveStep.draft.projectedCapital, 1.0)
+    }
 }

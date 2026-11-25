@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,12 +95,13 @@ fun MonthlyPaymentHeroCard(
                 Text(
                     text = headerTag,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 0.9.sp,
-                        fontWeight = FontWeight.SemiBold
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 15.sp
                     ),
                     color = Color(0xFFE6CA8B),
-                    maxLines = 1,
-                    softWrap = false
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -109,8 +111,8 @@ fun MonthlyPaymentHeroCard(
                         text = "Целей: ${overview.goalsCount} • до ${termLabelRu(overview.maxHorizonMonths)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = IvoryOnPrimary,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
@@ -124,13 +126,12 @@ fun MonthlyPaymentHeroCard(
                         "Без ежемесячных взносов"
                     },
                     style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = 30.sp,
-                        lineHeight = 35.sp,
+                        fontSize = 28.sp,
+                        lineHeight = 33.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = IvoryOnPrimary,
-                    maxLines = 1,
-                    softWrap = false,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -164,8 +165,7 @@ fun MonthlyPaymentHeroCard(
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = IvoryOnPrimary,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -177,14 +177,15 @@ fun MonthlyPaymentHeroCard(
                     Text(
                         text = "Итог по всем целям",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFC8D7D0)
+                        color = Color(0xFFC8D7D0),
+                        textAlign = TextAlign.End
                     )
                     Text(
                         text = OnboardingFormatters.formatRub(overview.totalTargetCapital),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = Color(0xFFF6D58E),
-                        maxLines = 1,
-                        softWrap = false,
+                        textAlign = TextAlign.End,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -204,8 +205,8 @@ fun MonthlyPaymentHeroCard(
                                 text = "Ср. доходность: ~${OnboardingFormatters.formatPercent(y)} год.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = IvoryOnPrimary,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -219,8 +220,8 @@ fun MonthlyPaymentHeroCard(
                                 text = "Вычеты и льготы: +${OnboardingFormatters.formatRub(overview.totalStateBenefit)}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = Color(0xFFF6D58E),
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -264,6 +265,7 @@ fun MonthlyPaymentHeroCard(
  * Honest cashflow reality check card (inspired by Page 3 & Page 5 of the advisor PDF report):
  * Income vs Fixed Expenses vs Plan Contributions -> Surplus or Deficit in plain rubles.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BudgetRealityCheckCard(
     overview: PlanMonthlyOverview,
@@ -314,23 +316,27 @@ fun BudgetRealityCheckCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "ПОТЯНЕТЕ ЛИ ВЫ ЭТОТ ПЛАТЁЖ?",
                     style = MaterialTheme.typography.labelSmall.copy(
                         letterSpacing = 0.6.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 15.sp
                     ),
                     color = accentColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .padding(end = 8.dp)
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = accentColor.copy(alpha = 0.14f)
+                    color = accentColor.copy(alpha = 0.14f),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -351,8 +357,7 @@ fun BudgetRealityCheckCard(
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = accentColor,
-                            maxLines = 1,
-                            softWrap = false
+                            maxLines = 2
                         )
                     }
                 }
@@ -405,8 +410,8 @@ fun BudgetRealityCheckCard(
                     },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = accentColor,
-                    maxLines = 1,
-                    softWrap = false
+                    textAlign = TextAlign.End,
+                    maxLines = 2
                 )
             }
 
@@ -463,8 +468,8 @@ private fun BudgetFlowBarRow(
                 text = amountText,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = amountColor,
-                maxLines = 1,
-                softWrap = false
+                textAlign = TextAlign.End,
+                maxLines = 2
             )
         }
         Box(
@@ -587,8 +592,8 @@ fun GoalsMonthlyBreakdownCard(
                                 fontSize = 14.sp
                             ),
                             color = if (item.monthlyAmount > 0.0) barColor else MutedSageOnSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
+                            textAlign = TextAlign.End,
+                            maxLines = 2
                         )
                     }
 
@@ -637,8 +642,8 @@ fun GoalsMonthlyBreakdownCard(
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MutedSageOnSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
+                            textAlign = TextAlign.End,
+                            maxLines = 2
                         )
                     }
 
@@ -780,8 +785,8 @@ fun PaymentStepDownTimelineCard(
                                 text = "${OnboardingFormatters.formatRub(phase.monthlyAmount)}/мес",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = if (idx == 0) CharcoalOnBackground else EmeraldPrimary,
-                                maxLines = 1,
-                                softWrap = false
+                                textAlign = TextAlign.End,
+                                maxLines = 2
                             )
                             if (phase.dropPercentFromStart > 0) {
                                 Surface(
@@ -795,8 +800,7 @@ fun PaymentStepDownTimelineCard(
                                             fontWeight = FontWeight.SemiBold
                                         ),
                                         color = EmeraldPrimary,
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        maxLines = 2,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
@@ -1155,8 +1159,8 @@ private fun SimpleLegendRow(
             text = OnboardingFormatters.formatRub(amount),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = EmeraldPrimary,
-            maxLines = 1,
-            softWrap = false
+            textAlign = TextAlign.End,
+            maxLines = 2
         )
     }
 }
@@ -1165,6 +1169,7 @@ private fun SimpleLegendRow(
  * Numbered first-month roadmap card (inspired by Page 19 of the advisor PDF report):
  * turns abstract numbers into 3–4 concrete human steps.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdvisorActionChecklistCard(
     actions: List<AdvisorActionItem>,
@@ -1228,22 +1233,23 @@ fun AdvisorActionChecklistCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = action.title,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = CharcoalOnBackground,
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .align(Alignment.CenterVertically)
                                     .padding(end = 6.dp)
                             )
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = badgeBg
+                                color = badgeBg,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             ) {
                                 Text(
                                     text = action.badge,
@@ -1252,8 +1258,7 @@ fun AdvisorActionChecklistCard(
                                         fontWeight = FontWeight.SemiBold
                                     ),
                                     color = badgeFg,
-                                    maxLines = 1,
-                                    softWrap = false,
+                                    maxLines = 2,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }

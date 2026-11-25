@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -62,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.FirstRunResponse
 import com.example.ui.auth.ServerConfigUiState
 import com.example.ui.auth.components.InlineFeedbackBanner
+import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.onboarding.DraftAsset
 import com.example.ui.onboarding.DraftChild
 import com.example.ui.onboarding.DraftCredit
@@ -245,6 +248,7 @@ fun OnboardingWizardScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val compactBackBtn = LocalDensity.current.fontScale >= 1.3f
                         if (state.step > 1 || state.isVoluntaryLaunch) {
                             OutlinedButton(
                                 onClick = {
@@ -257,23 +261,28 @@ fun OnboardingWizardScreen(
                                     contentColor = EmeraldPrimary
                                 ),
                                 border = BorderStroke(1.2.dp, EmeraldPrimary.copy(alpha = 0.35f)),
-                                contentPadding = PaddingValues(horizontal = 18.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = if (compactBackBtn) 16.dp else 18.dp,
+                                    vertical = 10.dp
+                                ),
                                 modifier = Modifier
-                                    .height(54.dp)
+                                    .heightIn(min = 54.dp)
                                     .testTag("onboarding_prev_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Назад",
+                                    contentDescription = if (state.step > 1) "Назад" else "Отмена",
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (state.step > 1) "Назад" else "Отмена",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                if (!compactBackBtn) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (state.step > 1) "Назад" else "Отмена",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
 
@@ -292,10 +301,10 @@ fun OnboardingWizardScreen(
                                     defaultElevation = 4.dp,
                                     pressedElevation = 1.dp
                                 ),
-                                contentPadding = PaddingValues(horizontal = 18.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp)
+                                    .heightIn(min = 54.dp)
                                     .graphicsLayer {
                                         alpha = ctaRevealAlpha
                                         translationY = (1f - ctaRevealAlpha) * 18f
@@ -312,8 +321,7 @@ fun OnboardingWizardScreen(
                                     Text(
                                         text = "Далее",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -332,8 +340,7 @@ fun OnboardingWizardScreen(
                                     Text(
                                         text = "Рассчитать ПФП",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -738,15 +745,21 @@ fun FirstRunResultScreen(
                                         }
                                     }
 
-                                    val costWithInfl = goal.financials?.costWithInflation
-                                        ?: goal.summary?.targetAmountFuture
-                                    if (costWithInfl != null && costWithInfl > 0.0) {
-                                        ResultMetricRow("Стоимость с инфляцией", OnboardingFormatters.formatRub(costWithInfl))
+                                    val isIncomeGoal = PortfolioAnalytics.isIncomeStreamGoal(goal)
+                                    if (isIncomeGoal) {
+                                        val futureIncome = PortfolioAnalytics.effectiveDesiredMonthlyIncomeFuture(goal)
+                                        if (futureIncome != null && futureIncome > 0.0) {
+                                            ResultMetricRow("Доход с инфляцией", "${OnboardingFormatters.formatRub(futureIncome)}/мес")
+                                        }
+                                    } else {
+                                        val costWithInfl = goal.financials?.costWithInflation
+                                            ?: goal.summary?.targetAmountFuture
+                                        if (costWithInfl != null && costWithInfl > 0.0) {
+                                            ResultMetricRow("Стоимость с инфляцией", OnboardingFormatters.formatRub(costWithInfl))
+                                        }
                                     }
-                                    val endCap = goal.summary?.projectedCapitalAtEnd
-                                        ?: goal.summary?.totalCapitalAtEnd
-                                        ?: goal.passiveIncomeCalculation?.requiredCapital
-                                    if (endCap != null) {
+                                    val endCap = PortfolioAnalytics.effectiveTargetOrProjectedCapital(goal)
+                                    if (endCap > 0.0) {
                                         ResultMetricRow("Капитал к концу срока", OnboardingFormatters.formatRub(endCap))
                                     }
                                     val monthly = goal.financials?.recommendedReplenishment

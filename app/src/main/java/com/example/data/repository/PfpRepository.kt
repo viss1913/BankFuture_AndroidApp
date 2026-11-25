@@ -1063,7 +1063,14 @@ class PfpRepository(
         fun buildLocalPreviewReportHtml(dashboard: ClientDashboardData): String {
             val summary = dashboard.calculation?.summary
             val goalsRows = dashboard.calculation?.goals.orEmpty().joinToString("\n") { g ->
-                val cap = g.summary?.projectedCapitalAtEnd ?: g.summary?.totalCapitalAtEnd ?: g.summary?.initialCapital ?: 0.0
+                val cap = g.summary?.projectedCapitalAtEnd?.takeIf { it > 0.0 }
+                    ?: g.summary?.totalCapitalAtEnd?.takeIf { it > 0.0 }
+                    ?: g.summary?.requiredCapitalAtEnd?.takeIf { it > 0.0 }
+                    ?: g.passiveIncomeCalculation?.requiredCapital?.takeIf { it > 0.0 }
+                    ?: g.details?.targetCapitalRequired?.takeIf { it > 0.0 }
+                    ?: g.financials?.costWithInflation?.takeIf { it > 0.0 }
+                    ?: g.summary?.initialCapital
+                    ?: 0.0
                 val monthly = g.summary?.monthlyReplenishment ?: 0.0
                 """
                 <tr>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,10 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,7 +129,7 @@ fun OnboardingStep10LifeProtectionScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("onboarding_life_restore_btn")
                 ) {
                     Icon(
@@ -135,7 +138,11 @@ fun OnboardingStep10LifeProtectionScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Вернуть защиту жизни")
+                    Text(
+                        text = "Вернуть защиту жизни",
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
                 }
                 OutlinedButton(
                     onClick = callbacks.onDecline,
@@ -143,19 +150,23 @@ fun OnboardingStep10LifeProtectionScreen(
                     border = BorderStroke(1.dp, SubtleHairlineOutline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("onboarding_life_keep_declined_btn")
                 ) {
                     Text(
                         text = "Продолжить без защиты",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MutedSageOnSurfaceVariant
+                        color = MutedSageOnSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
                     )
                 }
             }
         }
         return
     }
+
+    val fontScaleExtraDp = ((LocalDensity.current.fontScale.coerceIn(1f, 1.5f) - 1f) * 90f).dp
 
     Box(
         modifier = Modifier
@@ -167,10 +178,10 @@ fun OnboardingStep10LifeProtectionScreen(
             drawableResOverride = R.drawable.img_goal_life_protection_1795590396784,
             headline = "Защита жизни",
             subtitle = adaptiveSubtitle,
-            height = 248.dp,
+            height = 248.dp + fontScaleExtraDp,
             contentBottomPadding = 42.dp,
             enhancedContrast = true,
-            subtitleMaxLines = 4,
+            subtitleMaxLines = 5,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
@@ -191,7 +202,7 @@ fun OnboardingStep10LifeProtectionScreen(
             shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 220.dp)
+                .padding(top = 220.dp + fontScaleExtraDp)
         ) {
             Column(
                 modifier = Modifier
@@ -320,12 +331,14 @@ fun OnboardingStep10LifeProtectionScreen(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .heightIn(min = 52.dp)
                             .testTag("onboarding_life_confirm_btn")
                     ) {
                         Text(
                             text = "Добавить защиту",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
@@ -341,13 +354,15 @@ fun OnboardingStep10LifeProtectionScreen(
                         border = BorderStroke(1.dp, SubtleHairlineOutline),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("onboarding_life_decline_btn")
                     ) {
                         Text(
                             text = "Отказаться",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                            color = MutedSageOnSurfaceVariant
+                            color = MutedSageOnSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
                         )
                     }
                 }

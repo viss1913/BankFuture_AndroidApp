@@ -5,6 +5,9 @@ import com.example.data.model.CalculationSummary
 import com.example.data.model.PortfolioInstrumentLine
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.util.OnboardingFormatters
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToLong
 
 data class GoalPortfolioSummary(
     val goalName: String,
@@ -122,17 +125,48 @@ object PortfolioAnalytics {
             ?.takeIf { it > 0.0 }
     }
 
+    fun isIncomeStreamGoal(goal: CalculatedGoalResultDto): Boolean =
+        isPensionGoal(goal) || isPassiveIncomeGoal(goal) || isRentGoal(goal)
+
     fun effectiveDesiredMonthlyIncomeToday(goal: CalculatedGoalResultDto): Double? {
         val explicit = (goal.passiveIncomeCalculation?.desiredMonthlyIncomeInitial
-            ?: goal.summary?.desiredMonthlyIncome
+            ?: goal.summary?.desiredMonthlyIncome)
+            ?.takeIf { it > 0.0 }
+        if (explicit != null) return explicit
+
+        if (isIncomeStreamGoal(goal)) {
+            val summaryInitial = (goal.summary?.targetAmountInitial ?: goal.details?.targetAmountInitial)
+                ?.takeIf { it > 0.0 }
+            if (summaryInitial != null) return summaryInitial
+        }
+
+        val projected = goal.summary?.projectedMonthlyIncome?.takeIf { it > 0.0 }
+        if (projected != null) return projected
+
+        if (isPensionGoal(goal) || isRentGoal(goal)) {
+            val initialCost = effectiveGoalCostInitial(goal)
+            if (initialCost != null) return initialCost
+        }
+        return null
+    }
+
+    /**
+     * Future inflation-adjusted monthly income for Pension / Passive Income goals (₽/month).
+     * On PENSION / PASSIVE_INCOME goals, backend `summary.target_amount_future` commonly carries
+     * the inflation-adjusted monthly income rather than the required capital.
+     */
+    fun effectiveDesiredMonthlyIncomeFuture(goal: CalculatedGoalResultDto): Double? {
+        val explicit = (goal.passiveIncomeCalculation?.desiredMonthlyIncomeWithInflation
             ?: goal.summary?.projectedMonthlyIncome)
             ?.takeIf { it > 0.0 }
         if (explicit != null) return explicit
 
-        if (isPensionGoal(goal) || isPassiveIncomeGoal(goal) || isRentGoal(goal)) {
-            val initialCost = effectiveGoalCostInitial(goal)
-            if (initialCost != null) {
-                return initialCost
+        if (isPensionGoal(goal) || isPassiveIncomeGoal(goal)) {
+            val targetFuture = goal.summary?.targetAmountFuture?.takeIf { it > 0.0 }
+            val desiredToday = effectiveDesiredMonthlyIncomeToday(goal)
+            if (targetFuture != null) {
+                val looksLikeMonthly = desiredToday == null || targetFuture <= desiredToday * 15.0
+                if (looksLikeMonthly) return targetFuture
             }
         }
         return null
@@ -149,32 +183,103 @@ object PortfolioAnalytics {
             ?: effectiveTargetOrProjectedCapital(goal)
     }
 
+    private fun resolveIncomeStreamCapital(goal: CalculatedGoalResultDto): Double {
+        val desiredToday = effectiveDesiredMonthlyIncomeToday(goal)
+        val desiredFuture = effectiveDesiredMonthlyIncomeFuture(goal)
+        val monthlyMarkers = listOfNotNull(
+            goal.summary?.targetAmountFuture?.takeIf { it > 0.0 && (desiredToday == null || it <= desiredToday * 15.0) },
+            goal.passiveIncomeCalculation?.desiredMonthlyIncomeWithInflation?.takeIf { it > 0.0 },
+            goal.summary?.projectedMonthlyIncome?.takeIf { it > 0.0 },
+            desiredToday
+        )
+        fun isPlausibleCapital(candidate: Double?): Boolean {
+            if (candidate == null || candidate <= 0.0) return false
+            if (isRentGoal(goal)) return true
+            // Guard against monthly income figures accidentally leaking into a capital field
+            if (monthlyMarkers.any { marker -> abs(candidate - marker) < 1.0 }) return false
+            return true
+        }
+
+        val explicitCapital = goal.summary?.projectedCapitalAtEnd?.takeIf(::isPlausibleCapital)
+            ?: goal.summary?.totalCapitalAtEnd?.takeIf(::isPlausibleCapital)
+            ?: goal.summary?.requiredCapitalAtEnd?.takeIf(::isPlausibleCapital)
+            ?: goal.passiveIncomeCalculation?.requiredCapital?.takeIf(::isPlausibleCapital)
+            ?: goal.details?.targetCapitalRequired?.takeIf(::isPlausibleCapital)
+            ?: goal.details?.monthlySchedule?.lastOrNull()?.totalCapital?.takeIf(::isPlausibleCapital)
+            ?: goal.financials?.costWithInflation?.takeIf(::isPlausibleCapital)
+        if (explicitCapital != null) return explicitCapital.coerceAtLeast(0.0)
+
+        if (isRentGoal(goal)) {
+            return effectiveInitialCapital(goal).coerceAtLeast(0.0)
+        }
+
+        // Exact payout-capital fallback when backend omitted explicit capital fields:
+        // required_capital = (target_monthly_income_future * 12) / (payout_yield / 100)
+        val termMonths = (goal.termMonths ?: goal.summary?.targetMonths ?: 120).coerceAtLeast(12)
+        val termYears = termMonths / 12.0
+        val impliedInflation = if (desiredToday != null && desiredFuture != null && desiredFuture > desiredToday * 1.02) {
+            ((desiredFuture / desiredToday).pow(1.0 / termYears) - 1.0) * 100.0
+        } else {
+            null
+        }
+        val inflationPct = (goal.summary?.inflationRate ?: goal.financials?.inflationAnnualPercent ?: impliedInflation)
+            ?.takeIf { it in 0.5..30.0 }
+            ?: 4.0
+        val inflFactor = (1.0 + inflationPct / 100.0).pow(termYears)
+        val payoutYieldPct = (goal.summary?.payoutYieldPercent ?: goal.passiveIncomeCalculation?.yieldPercent)
+            ?.takeIf { it in 2.0..30.0 }
+            ?: 10.0
+
+        val monthlyFutureToFund = if (isPensionGoal(goal)) {
+            goal.summary?.pensionGapFuture?.takeIf { it > 0.0 }
+                ?: goal.summary?.pensionGapToday?.takeIf { it > 0.0 }?.let { it * inflFactor }
+                ?: run {
+                    val spToday = goal.summary?.statePensionMonthlyToday?.takeIf { it > 0.0 }
+                    if (desiredToday != null && spToday != null && desiredToday > spToday) {
+                        (desiredToday - spToday) * inflFactor
+                    } else null
+                }
+                ?: run {
+                    val spFuture = goal.summary?.statePensionMonthlyFuture?.takeIf { it > 0.0 }
+                    if (desiredFuture != null && spFuture != null && desiredFuture > spFuture) {
+                        desiredFuture - spFuture
+                    } else null
+                }
+                ?: desiredFuture
+                ?: desiredToday?.let { it * inflFactor }
+        } else {
+            desiredFuture ?: desiredToday?.let { it * inflFactor }
+        }
+
+        if (monthlyFutureToFund != null && monthlyFutureToFund > 0.0) {
+            return ((monthlyFutureToFund * 12.0) / (payoutYieldPct / 100.0))
+                .roundToLong()
+                .toDouble()
+                .coerceAtLeast(0.0)
+        }
+
+        return effectiveInitialCapital(goal).coerceAtLeast(0.0)
+    }
+
     fun effectiveTargetOrProjectedCapital(goal: CalculatedGoalResultDto): Double {
-        val raw = goal.summary?.projectedCapitalAtEnd
-            ?: goal.summary?.totalCapitalAtEnd
-            ?: goal.summary?.requiredCapitalAtEnd
-            ?: goal.summary?.targetAmountFuture
-            ?: goal.financials?.costWithInflation
-            ?: goal.passiveIncomeCalculation?.requiredCapital
-            ?: goal.details?.targetCapitalRequired
-            ?: goal.summary?.targetCoverage
-            ?: goal.nsjCalculation?.totalLimit
+        if (isIncomeStreamGoal(goal)) {
+            return resolveIncomeStreamCapital(goal)
+        }
+        val raw = goal.summary?.projectedCapitalAtEnd?.takeIf { it > 0.0 }
+            ?: goal.summary?.totalCapitalAtEnd?.takeIf { it > 0.0 }
+            ?: goal.summary?.requiredCapitalAtEnd?.takeIf { it > 0.0 }
+            ?: goal.financials?.costWithInflation?.takeIf { it > 0.0 }
+            ?: goal.summary?.targetAmountFuture?.takeIf { it > 0.0 }
+            ?: goal.details?.targetCapitalRequired?.takeIf { it > 0.0 }
+            ?: goal.details?.monthlySchedule?.lastOrNull()?.totalCapital?.takeIf { it > 0.0 }
+            ?: goal.summary?.targetCoverage?.takeIf { it > 0.0 }
+            ?: goal.nsjCalculation?.totalLimit?.takeIf { it > 0.0 }
             ?: effectiveInitialCapital(goal)
         return raw.coerceAtLeast(0.0)
     }
 
     fun effectiveFutureCapital(goal: CalculatedGoalResultDto): Double {
-        val raw = goal.summary?.projectedCapitalAtEnd
-            ?: goal.summary?.totalCapitalAtEnd
-            ?: goal.summary?.requiredCapitalAtEnd
-            ?: goal.summary?.targetAmountFuture
-            ?: goal.passiveIncomeCalculation?.requiredCapital
-            ?: goal.details?.targetCapitalRequired
-            ?: goal.financials?.costWithInflation
-            ?: goal.summary?.targetCoverage
-            ?: goal.nsjCalculation?.totalLimit
-            ?: effectiveInitialCapital(goal)
-        return raw.coerceAtLeast(0.0)
+        return effectiveTargetOrProjectedCapital(goal)
     }
 
     fun formatTargetMonthYearRu(termMonths: Int?): String {

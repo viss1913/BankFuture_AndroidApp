@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -346,7 +347,7 @@ private fun PresentationProgressStrip(wizardState: ReviewWizardState) {
         ReviewWizardStep.FINAL -> labels.size
         else -> wizardState.stepIndexInPyramid
     }
-    val compactMode = labels.size > 4
+    val compactMode = labels.size > 4 || LocalDensity.current.fontScale >= 1.2f
 
     Column(
         modifier = Modifier
@@ -513,14 +514,14 @@ private fun WizardIntroBody(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("wizard_intro_skip_btn")
                     ) {
                         Text(
                             text = "В дашборд",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                            maxLines = 1,
-                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -531,7 +532,7 @@ private fun WizardIntroBody(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("wizard_intro_pdf_btn")
                     ) {
                         if (reportState.isLoadingPdf) {
@@ -547,8 +548,8 @@ private fun WizardIntroBody(
                             Text(
                                 text = "PDF-отчёт",
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                                maxLines = 1,
-                                softWrap = false,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -638,9 +639,10 @@ private fun WizardFinalBody(
                             onClick = onDownloadPdf,
                             enabled = !reportState.isLoadingPdf,
                             shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("wizard_final_pdf_btn")
                         ) {
                             if (reportState.isLoadingPdf) {
@@ -657,7 +659,12 @@ private fun WizardFinalBody(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Открыть PDF-отчёт")
+                                Text(
+                                    text = "Открыть PDF-отчёт",
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 
@@ -691,7 +698,7 @@ private fun WizardFinalBody(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("wizard_final_share_btn")
                             ) {
                                 Icon(
@@ -703,8 +710,8 @@ private fun WizardFinalBody(
                                 Text(
                                     text = "Поделиться",
                                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                                    maxLines = 1,
-                                    softWrap = false,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -717,7 +724,7 @@ private fun WizardFinalBody(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("wizard_final_email_btn")
                                 ) {
                                     Icon(
@@ -729,8 +736,8 @@ private fun WizardFinalBody(
                                     Text(
                                         text = "На Email",
                                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -769,14 +776,16 @@ private fun ReviewWizardBottomBar(
                     Button(
                         onClick = onStart,
                         shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("wizard_start_btn")
                     ) {
                         Text(
                             text = "Разобрать цели ($stepsCount ${stepsWord(stepsCount)})",
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -831,10 +840,11 @@ private fun ReviewWizardBottomBar(
                         nextLabelRaw.startsWith("Итоги") -> "К итогам плана"
                         else -> "Далее: $nextLabelRaw"
                     }
+                    val compactBackBtn = LocalDensity.current.fontScale >= 1.3f
                     OutlinedButton(
                         onClick = onPrevious,
                         shape = RoundedCornerShape(999.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = if (compactBackBtn) 14.dp else 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .heightIn(min = 50.dp)
                             .testTag("wizard_back_btn")
@@ -844,13 +854,15 @@ private fun ReviewWizardBottomBar(
                             contentDescription = "Назад",
                             modifier = Modifier.size(17.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Назад",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        if (!compactBackBtn) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Назад",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                     Button(
                         onClick = onNext,

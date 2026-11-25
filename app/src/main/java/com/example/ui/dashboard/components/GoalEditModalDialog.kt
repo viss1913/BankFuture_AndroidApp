@@ -956,8 +956,7 @@ private fun CurrentGoalSnapshotCard(
                 )
             }
             if (isIncome) {
-                val futureIncome = goal.passiveIncomeCalculation?.desiredMonthlyIncomeWithInflation
-                    ?: goal.summary?.projectedMonthlyIncome
+                val futureIncome = PortfolioAnalytics.effectiveDesiredMonthlyIncomeFuture(goal)
                 futureIncome?.takeIf { it > 0.0 }?.let {
                     SnapshotRow("Доход к сроку (с инфляцией)", "${OnboardingFormatters.formatRub(it)}/мес")
                 }

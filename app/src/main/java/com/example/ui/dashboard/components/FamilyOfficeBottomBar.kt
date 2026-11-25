@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,10 +142,12 @@ private fun BottomBarTabItem(
                 )
             }
         }
+        val densityFontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val cappedSp = (10.5f * densityFontScale.coerceAtMost(1.16f) / densityFontScale).sp
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 10.5.sp,
+                fontSize = cappedSp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = if (selected) EmeraldPrimary else MutedSageOnSurfaceVariant.copy(alpha = 0.88f),

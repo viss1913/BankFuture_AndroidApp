@@ -348,8 +348,7 @@ object ReviewWizardCalculator {
                 val desiredInit = g.passiveIncomeCalculation?.desiredMonthlyIncomeInitial
                     ?: g.summary?.desiredMonthlyIncome
                     ?: if (kind == ReviewWizardStep.PENSION) PortfolioAnalytics.effectiveDesiredMonthlyIncomeToday(g) else null
-                val desiredFuture = g.passiveIncomeCalculation?.desiredMonthlyIncomeWithInflation
-                    ?: g.summary?.projectedMonthlyIncome
+                val desiredFuture = PortfolioAnalytics.effectiveDesiredMonthlyIncomeFuture(g)
                 val inflRate = g.summary?.inflationRate ?: g.financials?.inflationAnnualPercent
                 val payoutYield = g.summary?.payoutYieldPercent
                     ?: g.passiveIncomeCalculation?.yieldPercent

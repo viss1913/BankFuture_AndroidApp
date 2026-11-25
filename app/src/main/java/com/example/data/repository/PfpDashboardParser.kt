@@ -292,11 +292,14 @@ object PfpDashboardParser {
         val goals = parseCalculatedGoals(arr)
         if (goals.isEmpty()) return null
         val totalCap = goals.sumOf {
-            it.summary?.projectedCapitalAtEnd
-                ?: it.summary?.totalCapitalAtEnd
-                ?: it.financials?.costWithInflation
-                ?: it.passiveIncomeCalculation?.requiredCapital
-                ?: it.summary?.initialCapital
+            it.summary?.projectedCapitalAtEnd?.takeIf { v -> v > 0.0 }
+                ?: it.summary?.totalCapitalAtEnd?.takeIf { v -> v > 0.0 }
+                ?: it.summary?.requiredCapitalAtEnd?.takeIf { v -> v > 0.0 }
+                ?: it.passiveIncomeCalculation?.requiredCapital?.takeIf { v -> v > 0.0 }
+                ?: it.details?.targetCapitalRequired?.takeIf { v -> v > 0.0 }
+                ?: it.details?.monthlySchedule?.lastOrNull()?.totalCapital?.takeIf { v -> v > 0.0 }
+                ?: it.financials?.costWithInflation?.takeIf { v -> v > 0.0 }
+                ?: it.summary?.initialCapital?.takeIf { v -> v > 0.0 }
                 ?: 0.0
         }
         val totalTax = goals.sumOf { (it.summary?.totalTaxBenefit ?: 0.0) + (it.summary?.totalCofinancing ?: 0.0) }
@@ -333,15 +336,17 @@ object PfpDashboardParser {
             )
         }
         val fallbackCap = goals.sumOf {
-            it.summary?.projectedCapitalAtEnd
-                ?: it.summary?.totalCapitalAtEnd
-                ?: it.financials?.costWithInflation
-                ?: it.passiveIncomeCalculation?.requiredCapital
-                ?: it.details?.targetCapitalRequired
-                ?: it.summary?.targetCoverage
-                ?: it.nsjCalculation?.totalLimit
-                ?: it.summary?.initialCapital
-                ?: it.financials?.initialCapital
+            it.summary?.projectedCapitalAtEnd?.takeIf { v -> v > 0.0 }
+                ?: it.summary?.totalCapitalAtEnd?.takeIf { v -> v > 0.0 }
+                ?: it.summary?.requiredCapitalAtEnd?.takeIf { v -> v > 0.0 }
+                ?: it.passiveIncomeCalculation?.requiredCapital?.takeIf { v -> v > 0.0 }
+                ?: it.details?.targetCapitalRequired?.takeIf { v -> v > 0.0 }
+                ?: it.details?.monthlySchedule?.lastOrNull()?.totalCapital?.takeIf { v -> v > 0.0 }
+                ?: it.financials?.costWithInflation?.takeIf { v -> v > 0.0 }
+                ?: it.summary?.targetCoverage?.takeIf { v -> v > 0.0 }
+                ?: it.nsjCalculation?.totalLimit?.takeIf { v -> v > 0.0 }
+                ?: it.summary?.initialCapital?.takeIf { v -> v > 0.0 }
+                ?: it.financials?.initialCapital?.takeIf { v -> v > 0.0 }
                 ?: 0.0
         }
         val summary = summaryObj?.let { s ->
@@ -444,19 +449,34 @@ object PfpDashboardParser {
                         targetMonths = optInt(s, "target_months"),
                         targetAmountInitial = optDouble(s, "target_amount_initial"),
                         targetAmountFuture = optDouble(s, "target_amount_future"),
-                        projectedCapitalAtEnd = optDouble(s, "projected_capital_at_end"),
-                        requiredCapitalAtEnd = optDouble(s, "required_capital_at_end"),
+                        projectedCapitalAtEnd = optDouble(s, "projected_capital_at_end")
+                            ?: optDouble(s, "projected_capital")
+                            ?: optDouble(s, "capital_at_end")
+                            ?: detObj?.let { optDouble(it, "projected_capital_at_end") ?: optDouble(it, "projected_capital") ?: optDouble(it, "total_capital_at_end") }
+                            ?: pensionObj?.let { optDouble(it, "projected_capital_at_end") ?: optDouble(it, "projected_capital") ?: optDouble(it, "total_capital_at_end") },
+                        requiredCapitalAtEnd = optDouble(s, "required_capital_at_end")
+                            ?: optDouble(s, "required_capital")
+                            ?: optDouble(s, "target_capital_required")
+                            ?: optDouble(s, "target_capital")
+                            ?: detObj?.let { optDouble(it, "required_capital_at_end") ?: optDouble(it, "required_capital") ?: optDouble(it, "target_capital_required") ?: optDouble(it, "target_capital") }
+                            ?: pensionObj?.let { optDouble(it, "required_capital_at_end") ?: optDouble(it, "required_capital") ?: optDouble(it, "target_capital_required") ?: optDouble(it, "target_capital") }
+                            ?: passiveObj?.let { optDouble(it, "required_capital") },
                         totalCapitalAtEnd = optDouble(s, "total_capital_at_end"),
                         desiredMonthlyIncome = optDouble(s, "desired_monthly_income")
-                            ?: optDouble(g, "desired_monthly_income"),
+                            ?: optDouble(g, "desired_monthly_income")
+                            ?: pensionObj?.let { optDouble(it, "desired_monthly_income_initial") ?: optDouble(it, "desired_monthly_income") },
                         projectedMonthlyIncome = optDouble(s, "projected_monthly_income")
-                            ?: optDouble(g, "projected_monthly_income"),
+                            ?: optDouble(g, "projected_monthly_income")
+                            ?: pensionObj?.let { optDouble(it, "desired_monthly_income_with_inflation") ?: optDouble(it, "projected_monthly_income") },
                         inflationRate = optDouble(s, "inflation_rate"),
                         totalTaxBenefit = optDouble(s, "total_tax_benefit"),
                         totalCofinancing = optDouble(s, "total_cofinancing"),
                         stateBenefit = optDouble(s, "state_benefit"),
                         accumulationYieldPercent = optDouble(s, "accumulation_yield_percent"),
-                        payoutYieldPercent = optDouble(s, "payout_yield_percent"),
+                        payoutYieldPercent = optDouble(s, "payout_yield_percent")
+                            ?: detObj?.let { optDouble(it, "payout_yield_percent") }
+                            ?: pensionObj?.let { optDouble(it, "payout_yield_percent") ?: optDouble(it, "yield_percent") }
+                            ?: passiveObj?.let { optDouble(it, "yield_percent") },
                         payoutAgeAtGoal = optInt(s, "payout_age_at_goal"),
                         portfolioYieldAnnual = optDouble(s, "portfolio_yield_annual"),
                         annualPremium = optDouble(s, "annual_premium"),
@@ -521,7 +541,10 @@ object PfpDashboardParser {
                         companyName = optString(d, "company_name"),
                         insurerName = optString(d, "insurer_name"),
                         targetAmountInitial = optDouble(d, "target_amount_initial"),
-                        targetCapitalRequired = optDouble(d, "target_capital_required"),
+                        targetCapitalRequired = optDouble(d, "target_capital_required")
+                            ?: optDouble(d, "required_capital")
+                            ?: optDouble(d, "required_capital_at_end")
+                            ?: optDouble(d, "target_capital"),
                         taxDeduction2026 = optDouble(d, "tax_deduction_2026"),
                         totalTaxDeductions = optDouble(d, "total_tax_deductions"),
                         initialInstruments = parsedInitialInstruments,

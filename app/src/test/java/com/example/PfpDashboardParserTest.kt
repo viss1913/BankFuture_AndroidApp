@@ -375,6 +375,85 @@ class PfpDashboardParserTest {
         assertEquals("Полис НСЖ Премиум", goal.details?.instruments?.first()?.name)
         assertEquals(4500000.0, goal.details?.targetCapitalRequired ?: 0.0, 0.1)
     }
+
+    @Test
+    fun pensionAndPassiveIncome_neverTreatMonthlyTargetAmountFutureAsCapital() {
+        val raw = """
+            {
+              "client": {
+                "id": 695,
+                "first_name": "Алексей",
+                "last_name": "Смирнов",
+                "goals_summary": {
+                  "goals": [
+                    {
+                      "goal_id": 1,
+                      "goal_name": "Достойная пенсия",
+                      "goal_type": "PENSION",
+                      "goal_type_id": 1,
+                      "term_months": 228,
+                      "summary": {
+                        "status": "OK",
+                        "target_amount_initial": 120000,
+                        "target_amount_future": 252822,
+                        "state_pension_monthly_today": 54797,
+                        "inflation_rate": 4.0,
+                        "payout_yield_percent": 10.0,
+                        "monthly_replenishment": 11357,
+                        "total_tax_benefit": 995758
+                      }
+                    },
+                    {
+                      "goal_id": 2,
+                      "goal_name": "Пассивный доход в будущем",
+                      "goal_type": "PASSIVE_INCOME",
+                      "goal_type_id": 2,
+                      "term_months": 144,
+                      "summary": {
+                        "status": "OK",
+                        "target_amount_initial": 80000,
+                        "target_amount_future": 128083,
+                        "monthly_replenishment": 21241,
+                        "inflation_rate": 4.0,
+                        "payout_yield_percent": 10.0
+                      },
+                      "passive_income_calculation": {
+                        "desired_monthly_income_initial": 80000,
+                        "desired_monthly_income_with_inflation": 128083,
+                        "required_capital": 15369909,
+                        "yield_percent": 10.0
+                      },
+                      "financials": {
+                        "cost_initial": 15369909,
+                        "cost_with_inflation": 15369909
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val dashboard = PfpDashboardParser.parseClientDashboardJson(raw)
+        assertNotNull(dashboard)
+        val goals = dashboard!!.calculation!!.goals
+        assertEquals(2, goals.size)
+
+        val pension = goals[0]
+        val pensionCapital = com.example.ui.dashboard.PortfolioAnalytics.effectiveTargetOrProjectedCapital(pension)
+        val pensionFutureMonthly = com.example.ui.dashboard.PortfolioAnalytics.effectiveDesiredMonthlyIncomeFuture(pension)
+        assertEquals(252822.0, pensionFutureMonthly ?: 0.0, 1.0)
+        // Required capital for ~137,373 RUB/mo gap at 10% payout yield is ~16.48M RUB (never 252,822!)
+        assertTrue("Expected pension capital ~16.5M, got $pensionCapital", pensionCapital in 16_400_000.0..16_600_000.0)
+
+        val passive = goals[1]
+        val passiveCapital = com.example.ui.dashboard.PortfolioAnalytics.effectiveTargetOrProjectedCapital(passive)
+        val passiveToday = com.example.ui.dashboard.PortfolioAnalytics.effectiveDesiredMonthlyIncomeToday(passive)
+        val passiveFuture = com.example.ui.dashboard.PortfolioAnalytics.effectiveDesiredMonthlyIncomeFuture(passive)
+        assertEquals(15_369_909.0, passiveCapital, 1.0)
+        assertEquals(80_000.0, passiveToday ?: 0.0, 1.0)
+        assertEquals(128_083.0, passiveFuture ?: 0.0, 1.0)
+    }
 }
 
 

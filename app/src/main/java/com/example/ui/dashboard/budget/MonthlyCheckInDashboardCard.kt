@@ -4,10 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +49,7 @@ import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MonthlyCheckInDashboardCard(
     state: MonthlyCheckInUiState,
@@ -98,7 +104,7 @@ fun MonthlyCheckInDashboardCard(
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = BrassSecondary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -144,14 +150,16 @@ fun MonthlyCheckInDashboardCard(
                             .height(6.dp)
                             .clip(RoundedCornerShape(999.dp))
                     )
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "Внесено: ${OnboardingFormatters.formatRub(state.completedReplenishmentsAmount)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSageOnSurfaceVariant
+                            color = MutedSageOnSurfaceVariant,
+                            modifier = Modifier.padding(end = 8.dp)
                         )
                         Text(
                             text = if (state.reminderEnabled) {
@@ -173,9 +181,10 @@ fun MonthlyCheckInDashboardCard(
                 Button(
                     onClick = onOpenExpensesImport,
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("dashboard_checkin_import_btn")
                 ) {
                     Icon(
@@ -186,7 +195,8 @@ fun MonthlyCheckInDashboardCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (state.hasLoggedExpenses) "Разбор трат" else "Загрузить траты",
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -194,9 +204,10 @@ fun MonthlyCheckInDashboardCard(
                 OutlinedButton(
                     onClick = onOpenReplenishments,
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("dashboard_checkin_replenish_btn")
                 ) {
                     Icon(
@@ -209,7 +220,8 @@ fun MonthlyCheckInDashboardCard(
                     Text(
                         text = "Пополнения",
                         color = EmeraldPrimary,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

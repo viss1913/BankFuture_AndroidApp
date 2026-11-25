@@ -53,8 +53,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,11 +121,12 @@ fun FinancialPyramidVisualizer(
                     text = if (allCompleted) "ПИРАМИДА ВАШЕГО ПЛАНА СОБРАНА" else "ПИРАМИДА ФИНАНСОВОГО ПЛАНА",
                     style = MaterialTheme.typography.labelSmall.copy(
                         letterSpacing = 0.7.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 15.sp
                     ),
                     color = BrassSecondary,
-                    maxLines = 1,
-                    softWrap = false
+                    maxLines = 2,
+                    modifier = Modifier.weight(1f)
                 )
                 if (allCompleted) {
                     Icon(
@@ -135,9 +138,10 @@ fun FinancialPyramidVisualizer(
                 }
             }
 
-            // Layered trapezoid pyramid drawn with Compose Canvas
+            // Layered trapezoid pyramid drawn with Compose Canvas (scales vertically with font size)
+            val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.45f)
             val tierCount = tiersTopToBottom.size
-            val tierHeightDp = 44.dp
+            val tierHeightDp = (46f * fontScale).dp
             val gapDp = 5.dp
             val totalHeightDp = (tierHeightDp * tierCount) + (gapDp * (tierCount - 1))
 
@@ -243,6 +247,7 @@ fun FinancialPyramidVisualizer(
  * 1) Months-of-safety progress gauge (0..6+ months of expenses)
  * 2) Visual comparison: Ordinary account (~3%) vs Liquid Reserve (~14.5-15.8%)
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReserveSafetyGaugeCard(
     metrics: ReserveComparisonMetrics,
@@ -287,10 +292,10 @@ fun ReserveSafetyGaugeCard(
                 val rounded = (months * 10.0).roundToInt() / 10.0
                 val monthsStr = String.format(java.util.Locale.US, "%.1f", rounded).replace('.', ',')
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = "ЗАПАС СПОКОЙСТВИЯ СЕМЬИ",
@@ -301,18 +306,20 @@ fun ReserveSafetyGaugeCard(
                             ),
                             color = BrassSecondary,
                             maxLines = 2,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .padding(end = 8.dp)
                         )
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = MintSageContainer.copy(alpha = 0.7f)
+                            color = MintSageContainer.copy(alpha = 0.7f),
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         ) {
                             Text(
                                 text = "$monthsStr мес. расходов",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = EmeraldPrimary,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
@@ -434,8 +441,8 @@ private fun ComparisonBarRow(
                 text = amountText,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = textColor,
-                maxLines = 1,
-                softWrap = false
+                textAlign = TextAlign.End,
+                maxLines = 2
             )
         }
         Box(
@@ -486,17 +493,14 @@ fun LifeLeverageShieldCard(
                 color = BrassSecondary
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Left small contribution tile
+            val stackVertically = LocalDensity.current.fontScale >= 1.25f
+
+            val contributionTile: @Composable (Modifier) -> Unit = { tileMod ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = WarmStoneSurfaceVariant.copy(alpha = 0.7f),
                     border = BorderStroke(1.dp, SubtleHairlineOutline),
-                    modifier = Modifier.weight(0.42f)
+                    modifier = tileMod
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -511,8 +515,7 @@ fun LifeLeverageShieldCard(
                             text = OnboardingFormatters.formatRub(metrics.monthlyPremium),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = CharcoalOnBackground,
-                            maxLines = 1,
-                            softWrap = false,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -522,38 +525,14 @@ fun LifeLeverageShieldCard(
                         )
                     }
                 }
+            }
 
-                // Leverage badge arrow
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (metrics.leverageVsMonthly > 1) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = ParchmentGoldContainer
-                        ) {
-                            Text(
-                                text = "×${metrics.leverageVsMonthly}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = BrassSecondary,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = BrassSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Right big emerald shield tile
+            val shieldTile: @Composable (Modifier) -> Unit = { tileMod ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = EmeraldPrimary,
                     border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
-                    modifier = Modifier.weight(0.58f)
+                    modifier = tileMod
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -573,16 +552,14 @@ fun LifeLeverageShieldCard(
                                 text = "Щит сразу",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFF6D58E),
-                                maxLines = 1,
-                                softWrap = false
+                                maxLines = 2
                             )
                         }
                         Text(
                             text = OnboardingFormatters.formatRub(metrics.insuranceLimit),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = IvoryOnPrimary,
-                            maxLines = 1,
-                            softWrap = false,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -591,6 +568,62 @@ fun LifeLeverageShieldCard(
                             color = Color(0xFFC8D7D0)
                         )
                     }
+                }
+            }
+
+            if (stackVertically) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    contributionTile(Modifier.fillMaxWidth())
+                    if (metrics.leverageVsMonthly > 1) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = ParchmentGoldContainer,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text(
+                                text = "Плечо защиты ×${metrics.leverageVsMonthly}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = BrassSecondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    shieldTile(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    contributionTile(Modifier.weight(0.42f))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (metrics.leverageVsMonthly > 1) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = ParchmentGoldContainer
+                            ) {
+                                Text(
+                                    text = "×${metrics.leverageVsMonthly}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = BrassSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = BrassSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    shieldTile(Modifier.weight(0.58f))
                 }
             }
 
@@ -795,15 +828,15 @@ private fun BreakdownLegendRow(
                 text = "$label ($pct%)",
                 style = MaterialTheme.typography.bodySmall,
                 color = CharcoalOnBackground,
-                maxLines = 2
+                maxLines = 3
             )
         }
         Text(
             text = OnboardingFormatters.formatRub(amount),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = EmeraldPrimary,
-            maxLines = 1,
-            softWrap = false
+            textAlign = TextAlign.End,
+            maxLines = 2
         )
     }
 }
@@ -813,6 +846,7 @@ private fun BreakdownLegendRow(
  * 1) Inflation bridge timeline: Today's price -> Future target capital
  * 2) Monthly family budget flow: Mandatory expenses / Plan contributions / Remaining for life
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainGoalInflationAndBudgetCard(
     draft: GoalTuningDraft,
@@ -854,56 +888,102 @@ fun MainGoalInflationAndBudgetCard(
                         ),
                         color = BrassSecondary
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Сегодня",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedSageOnSurfaceVariant
-                            )
-                            Text(
-                                text = OnboardingFormatters.formatRub(draft.targetAmountInitial),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = CharcoalOnBackground,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    val largeFont = LocalDensity.current.fontScale >= 1.25f
+                    if (largeFont) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Сегодня",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MutedSageOnSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = OnboardingFormatters.formatRub(draft.targetAmountInitial),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = CharcoalOnBackground,
+                                    textAlign = TextAlign.End,
+                                    maxLines = 2
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "К дате цели (${termLabelRu(draft.termMonths)})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MutedSageOnSurfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                )
+                                Text(
+                                    text = OnboardingFormatters.formatRub(draft.projectedCapital),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = EmeraldPrimary,
+                                    textAlign = TextAlign.End,
+                                    maxLines = 2
+                                )
+                            }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = ParchmentGoldContainer
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = termLabelRu(draft.termMonths),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = BrassSecondary,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            Text(
-                                text = "К дате цели",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedSageOnSurfaceVariant
-                            )
-                            Text(
-                                text = OnboardingFormatters.formatRub(draft.projectedCapital),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = EmeraldPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Сегодня",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedSageOnSurfaceVariant
+                                )
+                                Text(
+                                    text = OnboardingFormatters.formatRub(draft.targetAmountInitial),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = CharcoalOnBackground,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = ParchmentGoldContainer
+                            ) {
+                                Text(
+                                    text = termLabelRu(draft.termMonths),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = BrassSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = "К дате цели",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MutedSageOnSurfaceVariant,
+                                    textAlign = TextAlign.End
+                                )
+                                Text(
+                                    text = OnboardingFormatters.formatRub(draft.projectedCapital),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = EmeraldPrimary,
+                                    textAlign = TextAlign.End,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
@@ -967,10 +1047,10 @@ fun MainGoalInflationAndBudgetCard(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "КАК РАСПРЕДЕЛЯЕТСЯ МЕСЯЧНЫЙ ДОХОД",
@@ -979,15 +1059,17 @@ fun MainGoalInflationAndBudgetCard(
                                 fontWeight = FontWeight.SemiBold
                             ),
                             color = if (budget.isOverloaded) TerracottaError else BrassSecondary,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .padding(end = 8.dp)
                         )
                         budget.freeCashflowLoadPct?.let { pct ->
                             Text(
                                 text = "$pct% остатка",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = planColor,
-                                maxLines = 1,
-                                softWrap = false
+                                maxLines = 2,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
                         }
                     }
