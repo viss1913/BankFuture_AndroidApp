@@ -41,7 +41,8 @@ object SmartGoalAdvisorEngine {
         val age = state.age
         val gender = state.gender
         val isFemale = gender == "female"
-        val incomeBase = state.householdMonthlyIncome.takeIf { it > 0.0 } ?: state.avgMonthlyIncome
+        // Pension & Passive Income suggestions are based on the client's personal income, not combined family income
+        val incomeBase = state.avgMonthlyIncome.takeIf { it > 0.0 } ?: state.householdMonthlyIncome
         val suggestedMonthlyIncome = roundToNiceTenThousands(
             (incomeBase * 0.7).coerceIn(80_000.0, 1_500_000.0)
         )
@@ -320,7 +321,7 @@ object SmartGoalAdvisorEngine {
         val baseTitle = customTitle?.trim()?.takeIf { it.isNotBlank() } ?: type.title
         val finalTitle = if (existingCount > 0 && type.repeatable) "$baseTitle (${existingCount + 1})" else baseTitle
         val travelersCount = (1 + (if (state.hasSpouse) 1 else 0) + state.children.size).coerceIn(1, 15)
-        val incomeBase = state.householdMonthlyIncome.takeIf { it > 0.0 } ?: 200_000.0
+        val incomeBase = state.avgMonthlyIncome.takeIf { it > 0.0 } ?: 200_000.0
         val incomeHint = roundToNiceTenThousands((incomeBase * 0.7).coerceIn(80_000.0, 1_500_000.0)).toLong()
 
         return when (type) {

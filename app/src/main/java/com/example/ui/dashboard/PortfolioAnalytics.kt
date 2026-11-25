@@ -33,7 +33,9 @@ data class PlanStateBenefits(
     val nsjDeduction: Double = 0.0,
     val childrenDeduction: Double = 0.0,
     val uncategorizedTaxDeduction: Double = 0.0,
-    val year2026Total: Double = 0.0
+    val year2026Total: Double = 0.0,
+    val nextYearTaxDeduction: Double = 0.0,
+    val nextYearPdsCofinancing: Double = 0.0
 ) {
     val totalTaxDeductions: Double
         get() = (pdsDeduction + iisDeduction + nsjDeduction + childrenDeduction + uncategorizedTaxDeduction)
@@ -41,6 +43,20 @@ data class PlanStateBenefits(
 
     val total: Double
         get() = (pdsCofinancing + totalTaxDeductions).coerceAtLeast(0.0)
+
+    val upcomingTaxDeductionAmount: Double
+        get() = when {
+            nextYearTaxDeduction > 0.0 -> nextYearTaxDeduction
+            totalTaxDeductions > 0.0 -> totalTaxDeductions
+            else -> 0.0
+        }
+
+    val upcomingPdsCofinancingAmount: Double
+        get() = when {
+            nextYearPdsCofinancing > 0.0 -> nextYearPdsCofinancing
+            pdsCofinancing > 0.0 -> pdsCofinancing.coerceAtMost(36_000.0)
+            else -> 0.0
+        }
 
     val hasAnyPds: Boolean
         get() = pdsCofinancing > 0.0 || pdsDeduction > 0.0
@@ -289,10 +305,14 @@ object PortfolioAnalytics {
             val nsjDed = if (allowNsj) (taxSummary.nsjBenefits?.totalDeductions ?: 0.0).coerceAtLeast(0.0) else 0.0
             val childDed = (taxSummary.childrenBenefits?.totalDeductions ?: 0.0).coerceAtLeast(0.0)
 
-            val y2026 = (if (allowPds) (taxSummary.pdsBenefits?.cofinancing2026 ?: 0.0) + (taxSummary.pdsBenefits?.deduction2026 ?: 0.0) else 0.0) +
-                (if (allowIis) (taxSummary.iisBenefits?.deduction2026 ?: 0.0) else 0.0) +
-                (if (allowNsj) (taxSummary.nsjBenefits?.deduction2026 ?: 0.0) else 0.0) +
-                (taxSummary.childrenBenefits?.deduction2026 ?: 0.0)
+            val nextYearPdsCofin = if (allowPds) (taxSummary.pdsBenefits?.cofinancing2026 ?: 0.0).coerceAtLeast(0.0) else 0.0
+            val nextYearTaxDed = (
+                (if (allowPds) (taxSummary.pdsBenefits?.deduction2026 ?: 0.0) else 0.0) +
+                    (if (allowIis) (taxSummary.iisBenefits?.deduction2026 ?: 0.0) else 0.0) +
+                    (if (allowNsj) (taxSummary.nsjBenefits?.deduction2026 ?: 0.0) else 0.0) +
+                    (taxSummary.childrenBenefits?.deduction2026 ?: 0.0)
+                ).coerceAtLeast(0.0)
+            val y2026 = (nextYearPdsCofin + nextYearTaxDed).coerceAtLeast(0.0)
 
             return PlanStateBenefits(
                 pdsCofinancing = pdsCofin,
@@ -300,7 +320,9 @@ object PortfolioAnalytics {
                 iisDeduction = iisDed,
                 nsjDeduction = nsjDed,
                 childrenDeduction = childDed,
-                year2026Total = y2026.coerceAtLeast(0.0)
+                year2026Total = y2026,
+                nextYearTaxDeduction = nextYearTaxDed,
+                nextYearPdsCofinancing = nextYearPdsCofin
             )
         }
 

@@ -92,7 +92,6 @@ import com.example.ui.dashboard.sections.HomeAthenaTipBanner
 import com.example.ui.dashboard.sections.HomeCapitalSparklineCard
 import com.example.ui.dashboard.sections.HomeCashflowBalanceCard
 import com.example.ui.dashboard.sections.HomeFinancialPlanCard
-import com.example.ui.dashboard.sections.HomeTaxBenefitsCard
 import com.example.ui.dashboard.sections.HomeUpcomingEventsCard
 import com.example.ui.dashboard.sections.PortfolioAuditPreviewSection
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
@@ -293,7 +292,7 @@ fun ClientPfpDashboardScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
-                    contentPadding = PaddingValues(bottom = 92.dp)
+                    contentPadding = PaddingValues(bottom = 108.dp)
                 ) {
                     // Top Header adapted cleanly per tab
                     item {
@@ -406,19 +405,9 @@ fun ClientPfpDashboardScreen(
                                                 }
                                             )
 
-                                            HomeTaxBenefitsCard(
-                                                stateBenefits = stateBenefits,
-                                                onOpenTaxes = {
-                                                    onSelectBottomTab(
-                                                        DashboardBottomTab.MORE,
-                                                        null,
-                                                        MoreSubScreen.TAXES
-                                                    )
-                                                }
-                                            )
-
                                             HomeUpcomingEventsCard(
                                                 totalMonthlyReplenishment = totalMonthly,
+                                                stateBenefits = stateBenefits,
                                                 checkInState = checkInState,
                                                 rebalancePrompt = state.rebalancePrompt,
                                                 onOpenReplenishments = {
@@ -428,6 +417,13 @@ fun ClientPfpDashboardScreen(
                                                     checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.IMPORT_EXPENSES)
                                                 },
                                                 onOpenRebalance = onOpenRebalanceDialog,
+                                                onOpenTaxes = {
+                                                    onSelectBottomTab(
+                                                        DashboardBottomTab.MORE,
+                                                        null,
+                                                        MoreSubScreen.TAXES
+                                                    )
+                                                },
                                                 onOpenReports = {
                                                     onSelectBottomTab(
                                                         DashboardBottomTab.MORE,

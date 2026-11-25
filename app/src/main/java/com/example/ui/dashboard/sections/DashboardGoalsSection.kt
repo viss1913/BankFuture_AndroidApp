@@ -330,9 +330,12 @@ fun FamilyOfficeGoalCard(
 
                     Text(
                         text = headlineCaption,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        ),
                         color = MutedSageOnSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -418,10 +421,11 @@ fun FamilyOfficeGoalCard(
                             text = "$benefitTitle: +${OnboardingFormatters.formatRub(benefitTotal)}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
                             ),
                             color = CharcoalOnBackground,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -450,21 +454,22 @@ private fun GoalMetricCell(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.sp,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.Normal
             ),
             color = MutedSageOnSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 14.sp,
+                fontSize = 13.5.sp,
+                lineHeight = 17.5.sp,
                 fontWeight = FontWeight.SemiBold
             ),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

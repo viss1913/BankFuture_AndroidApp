@@ -148,29 +148,33 @@ fun ReviewWizardScreen(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "РАЗБОР ФИНАНСОВОГО ПЛАНА",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        letterSpacing = 0.7.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        letterSpacing = 0.6.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        lineHeight = 14.sp
                                     ),
                                     color = BrassSecondary,
-                                    maxLines = 1,
-                                    softWrap = false
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 TextButton(
                                     onClick = callbacks.onSkipToDashboard,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("wizard_skip_top_btn")
                                 ) {
                                     Text(
                                         text = "К дашборду",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontSize = 13.5.sp
+                                        ),
                                         color = EmeraldPrimary,
                                         maxLines = 1,
                                         softWrap = false
@@ -500,21 +504,25 @@ private fun WizardIntroBody(
                     OutlinedButton(
                         onClick = onSkip,
                         shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .testTag("wizard_intro_skip_btn")
                     ) {
                         Text(
-                            text = "Весь дашборд",
+                            text = "В дашборд",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     OutlinedButton(
                         onClick = onDownloadDraftPdf,
                         enabled = !reportState.isLoadingPdf,
                         shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -527,13 +535,15 @@ private fun WizardIntroBody(
                                 imageVector = Icons.Outlined.PictureAsPdf,
                                 contentDescription = null,
                                 tint = BrassSecondary,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = "Скачать PDF",
+                                text = "PDF-отчёт",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -672,6 +682,7 @@ private fun WizardFinalBody(
                                     }
                                 },
                                 shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -680,10 +691,16 @@ private fun WizardFinalBody(
                                 Icon(
                                     imageVector = Icons.Outlined.Share,
                                     contentDescription = null,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Поделиться", maxLines = 1, softWrap = false)
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Поделиться",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
                             if (canSendEmail && !dashboard.email.isNullOrBlank()) {
@@ -691,6 +708,7 @@ private fun WizardFinalBody(
                                     onClick = onSendEmail,
                                     enabled = !reportState.isSendingEmail,
                                     shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -699,10 +717,16 @@ private fun WizardFinalBody(
                                     Icon(
                                         imageVector = Icons.Outlined.Email,
                                         contentDescription = null,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("На Email", maxLines = 1, softWrap = false)
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "На Email",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -796,6 +820,7 @@ private fun ReviewWizardBottomBar(
                     OutlinedButton(
                         onClick = onPrevious,
                         shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .height(50.dp)
                             .testTag("wizard_back_btn")
@@ -811,6 +836,7 @@ private fun ReviewWizardBottomBar(
                     Button(
                         onClick = onNext,
                         shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
@@ -819,7 +845,8 @@ private fun ReviewWizardBottomBar(
                         Text(
                             text = nextLabel,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Icon(

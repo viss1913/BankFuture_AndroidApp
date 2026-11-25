@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,12 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.outlined.ChildCare
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -150,6 +148,7 @@ fun OnboardingStep2FamilyScreen(
                     OutlinedButton(
                         onClick = onAddChild,
                         shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("onboarding_add_child_btn")
@@ -159,8 +158,12 @@ fun OnboardingStep2FamilyScreen(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Добавить ребёнка")
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Добавить ребёнка",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
 
@@ -171,7 +174,7 @@ fun OnboardingStep2FamilyScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Если дети есть — укажите имя и дату рождения, чтобы учесть расходы на обучение и налоговые вычеты. Если детей нет, просто двигайтесь дальше.",
+                            text = "Если дети есть — укажите имя и дату рождения. Если детей нет, просто двигайтесь дальше.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp)
@@ -281,46 +284,8 @@ fun OnboardingStep2FamilyScreen(
                                         .fillMaxWidth()
                                         .testTag("onboarding_child_birthdate_$index")
                                 )
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Checkbox(
-                                        checked = child.isFullTimeStudent,
-                                        onCheckedChange = { checked ->
-                                            onUpdateChild(child.id) {
-                                                it.copy(isFullTimeStudent = checked)
-                                            }
-                                        }
-                                    )
-                                    Text(
-                                        text = "Учится очно (вычет действует до 24 лет)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
                         }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Checkbox(
-                            checked = state.enableChildrenTaxDeduction,
-                            onCheckedChange = { checked ->
-                                onUpdateForm { it.copy(enableChildrenTaxDeduction = checked) }
-                            }
-                        )
-                        Text(
-                            text = "Учитывать стандартный налоговый вычет на детей",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                     }
                 }
             }

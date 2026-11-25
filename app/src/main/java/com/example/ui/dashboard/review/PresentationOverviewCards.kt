@@ -520,87 +520,100 @@ fun GoalsMonthlyBreakdownCard(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    // Row 1: Full goal name (up to 2 lines) + monthly contribution
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = item.goalName,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 19.sp
+                            ),
+                            color = CharcoalOnBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        )
+
+                        Text(
+                            text = if (item.monthlyAmount > 0.0) {
+                                "${OnboardingFormatters.formatRub(item.monthlyAmount)}/мес"
+                            } else {
+                                "0 ₽/мес"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            ),
+                            color = if (item.monthlyAmount > 0.0) barColor else MutedSageOnSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    if (item.isHeaviestBurden && overview.budgetStatus == BudgetHealthStatus.DEFICIT) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = TerracottaError.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "Главная нагрузка",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = TerracottaError,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    // Row 2: Term on left + share/start on right (no crammed middle text)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
+                        Text(
+                            text = "${termLabelRu(item.termMonths)} (до ${item.targetYear} г.)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = item.goalName,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = CharcoalOnBackground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (item.isHeaviestBurden && overview.budgetStatus == BudgetHealthStatus.DEFICIT) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = TerracottaError.copy(alpha = 0.14f)
-                                    ) {
-                                        Text(
-                                            text = "Главная нагрузка",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            ),
-                                            color = TerracottaError,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = buildString {
-                                    append("${termLabelRu(item.termMonths)} (до ${item.targetYear} г.)")
-                                    append(" • цель ${OnboardingFormatters.formatRub(item.projectedCapital)}")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSageOnSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = if (item.monthlyAmount > 0.0) {
-                                    "${OnboardingFormatters.formatRub(item.monthlyAmount)}/мес"
-                                } else {
-                                    "0 ₽/мес"
-                                },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (item.monthlyAmount > 0.0) barColor else MutedSageOnSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Text(
-                                text = if (item.monthlyAmount > 0.0) {
-                                    "${item.shareOfMonthlyPct}% платежа"
-                                } else if (item.initialAmount > 0.0) {
-                                    "старт ${OnboardingFormatters.formatRub(item.initialAmount)}"
-                                } else {
-                                    "без пополнения"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedSageOnSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                                .padding(end = 8.dp)
+                        )
+                        Text(
+                            text = if (item.monthlyAmount > 0.0) {
+                                "${item.shareOfMonthlyPct}% платежа"
+                            } else if (item.initialAmount > 0.0) {
+                                "старт ${OnboardingFormatters.formatRub(item.initialAmount)}"
+                            } else {
+                                "без пополнения"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
+
+                    // Row 3: Full projected capital value with breathing room
+                    Text(
+                        text = "Итог цели: ${OnboardingFormatters.formatRub(item.projectedCapital)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedSageOnSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
                     if (item.monthlyAmount > 0.0) {
                         Box(
@@ -698,9 +711,9 @@ fun PaymentStepDownTimelineCard(
                             )
                             Text(
                                 text = phase.note,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
                                 color = MutedSageOnSurfaceVariant,
-                                maxLines = 2,
+                                maxLines = 4,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -794,7 +807,7 @@ fun GoalFourKeyNumbersGrid(
                         text = monthlyLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFE6CA8B),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -805,18 +818,19 @@ fun GoalFourKeyNumbersGrid(
                         },
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp
                         ),
                         color = IvoryOnPrimary,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = if (monthlyAmount > 0.0) "регулярный взнос" else "без доплат",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFC8D7D0),
-                        maxLines = 1
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -876,25 +890,25 @@ private fun GoalMetricTile(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MutedSageOnSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp
                 ),
                 color = valueColor,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtext,
                 style = MaterialTheme.typography.labelSmall,
                 color = MutedSageOnSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,14 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -399,6 +399,7 @@ fun HomeFinancialPlanCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeCompactGoalRowCard(
     goal: CalculatedGoalResultDto,
@@ -420,7 +421,6 @@ private fun HomeCompactGoalRowCard(
         PortfolioAnalytics.resolveCategoryForGoal(goal)
     }
 
-    // Primary right-side figure: for formed reserve -> current amount; otherwise next-month replenishment
     val rightActionText: String? = when {
         isReserveDone -> OnboardingFormatters.formatRub(reserveAmount)
         monthly > 0.0 -> "+${OnboardingFormatters.formatRub(monthly)}/мес"
@@ -428,7 +428,6 @@ private fun HomeCompactGoalRowCard(
         else -> null
     }
 
-    // Clean subtitle: What the client wants (today's rubles — ALWAYS ₽/мес for Pension/Passive Income)
     val subtitleText = when {
         isReserveDone -> "Резерв сформирован"
         isReserve -> "В резерве: ${OnboardingFormatters.formatRub(reserveAmount)}"
@@ -462,7 +461,7 @@ private fun HomeCompactGoalRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -473,27 +472,38 @@ private fun HomeCompactGoalRowCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
+                // Full-width goal title so names never get chopped off at large font scales
+                Text(
+                    text = goal.goalName ?: "Финансовая цель",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        lineHeight = 19.sp
+                    ),
+                    color = CharcoalOnBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                // FlowRow keeps cost + monthly payment on one row normally and wraps gracefully on large fonts
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = goal.goalName ?: "Финансовая цель",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.5.sp
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp
                         ),
-                        color = CharcoalOnBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        color = MutedSageOnSurfaceVariant,
+                        modifier = Modifier.padding(end = 8.dp)
                     )
 
                     if (!rightActionText.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = rightActionText,
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -506,14 +516,6 @@ private fun HomeCompactGoalRowCard(
                         )
                     }
                 }
-
-                Text(
-                    text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                    color = MutedSageOnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
@@ -642,9 +644,12 @@ fun HomeCashflowBalanceCard(
                         )
                         Text(
                             text = sourceCaption,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp
+                            ),
                             color = MutedSageOnSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -843,13 +848,13 @@ fun HomeCashflowBalanceCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Загрузить скриншот расходов из банка",
+                                text = "Загрузить скрин расходов",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.5.sp
                                 ),
                                 color = EmeraldPrimary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -905,232 +910,38 @@ private fun CashflowFormulaColumn(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.5.sp
+                fontSize = 13.sp,
+                lineHeight = 17.sp
             ),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
 /**
- * Dedicated «Налоговые вычеты и льготы» highlight card on the Home dashboard.
- * Surfaces total state benefits, current-year return potential, and component breakdown
- * (ПДС / ИИС / НСЖ / Дети), tapping directly into «Налоги и вычеты».
- */
-@Composable
-fun HomeTaxBenefitsCard(
-    stateBenefits: PlanStateBenefits,
-    onOpenTaxes: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val hasBenefits = stateBenefits.total > 0.0
-    val breakdownChips = remember(stateBenefits) {
-        buildList {
-            if (stateBenefits.pdsCofinancing > 0.0) {
-                add("ПДС +${OnboardingFormatters.formatRub(stateBenefits.pdsCofinancing)}")
-            }
-            val totalPdsIis = stateBenefits.pdsDeduction + stateBenefits.iisDeduction
-            if (totalPdsIis > 0.0) {
-                val label = when {
-                    stateBenefits.pdsDeduction > 0.0 && stateBenefits.iisDeduction > 0.0 -> "ИИС/ПДС"
-                    stateBenefits.iisDeduction > 0.0 -> "ИИС"
-                    else -> "Вычет ПДС"
-                }
-                add("$label +${OnboardingFormatters.formatRub(totalPdsIis)}")
-            }
-            if (stateBenefits.nsjDeduction > 0.0) {
-                add("НСЖ +${OnboardingFormatters.formatRub(stateBenefits.nsjDeduction)}")
-            }
-            if (stateBenefits.childrenDeduction > 0.0) {
-                add("Дети +${OnboardingFormatters.formatRub(stateBenefits.childrenDeduction)}")
-            }
-        }.take(3)
-    }
-
-    val cardBrush = if (hasBenefits) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color(0xFFF6FAF5),
-                Color(0xFFEBF4EC)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(PureCardSurface, PureCardSurface)
-        )
-    }
-
-    Surface(
-        onClick = onOpenTaxes,
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (hasBenefits) EmeraldPrimary.copy(alpha = 0.22f) else SubtleHairlineOutline
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .testTag("home_tax_benefits_card")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(cardBrush)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(if (hasBenefits) EmeraldPrimary else MintSageContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Savings,
-                            contentDescription = null,
-                            tint = if (hasBenefits) IvoryOnPrimary else EmeraldPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            text = if (hasBenefits) stateBenefits.summaryBadgeTitle() else "Налоги и вычеты",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp
-                            ),
-                            color = CharcoalOnBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (hasBenefits) {
-                                "Доступно к возврату по вашему плану"
-                            } else {
-                                "Проверьте потенциал возврата НДФЛ (ИИС, ПДС, НСЖ)"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                            color = MutedSageOnSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Открыть налоги и вычеты",
-                    tint = EmeraldPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            if (hasBenefits) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Text(
-                        text = "+${OnboardingFormatters.formatRub(stateBenefits.total)}",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            lineHeight = 26.sp
-                        ),
-                        color = SuccessGreenLight,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-
-                    if (stateBenefits.year2026Total > 0.0) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = PureCardSurface.copy(alpha = 0.88f),
-                            border = BorderStroke(0.8.dp, SuccessGreenLight.copy(alpha = 0.28f))
-                        ) {
-                            Text(
-                                text = "В этом году: +${OnboardingFormatters.formatRub(stateBenefits.year2026Total)}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.5.sp
-                                ),
-                                color = EmeraldPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (breakdownChips.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        breakdownChips.forEach { chipLabel ->
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = PureCardSurface.copy(alpha = 0.85f),
-                                border = BorderStroke(0.6.dp, SubtleHairlineOutline)
-                            ) {
-                                Text(
-                                    text = chipLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 11.sp
-                                    ),
-                                    color = CharcoalOnBackground,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * Clean «Ближайшие события» card integrating monthly replenishment schedule,
- * monthly budget check-in, and semi-annual rebalance smoothly.
+ * next-year April tax deduction, next-year August PDS state co-financing,
+ * monthly budget check-in, and semi-annual rebalance with zero text truncation.
  */
 @Composable
 fun HomeUpcomingEventsCard(
     totalMonthlyReplenishment: Double,
+    stateBenefits: PlanStateBenefits,
     checkInState: MonthlyCheckInUiState,
     rebalancePrompt: RebalancePromptState?,
     onOpenReplenishments: () -> Unit,
     onOpenBudgetCheckIn: () -> Unit,
     onOpenRebalance: () -> Unit,
+    onOpenTaxes: () -> Unit,
     onOpenReports: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val events = remember(totalMonthlyReplenishment, checkInState, rebalancePrompt) {
+    val events = remember(totalMonthlyReplenishment, stateBenefits, checkInState, rebalancePrompt) {
         buildUpcomingEvents(
             totalMonthlyReplenishment = totalMonthlyReplenishment,
+            stateBenefits = stateBenefits,
             checkInState = checkInState,
             rebalancePrompt = rebalancePrompt
         )
@@ -1176,42 +987,47 @@ fun HomeUpcomingEventsCard(
                                 UpcomingEventAction.REPLENISHMENTS -> onOpenReplenishments()
                                 UpcomingEventAction.BUDGET_CHECKIN -> onOpenBudgetCheckIn()
                                 UpcomingEventAction.REBALANCE -> onOpenRebalance()
+                                UpcomingEventAction.TAXES -> onOpenTaxes()
                                 UpcomingEventAction.REPORTS -> onOpenReports()
                             }
                         }
                         .padding(vertical = 10.dp, horizontal = 2.dp)
                         .testTag("home_event_row_$idx"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = event.dateLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.5.sp
-                        ),
-                        color = MutedSageOnSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.width(52.dp)
-                    )
-
-                    Text(
-                        text = event.title,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = CharcoalOnBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = event.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 19.sp
+                            ),
+                            color = CharcoalOnBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = event.dateLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp
+                            ),
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
                     if (!event.trailingHighlight.isNullOrBlank()) {
                         Text(
                             text = event.trailingHighlight,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
+                                fontSize = 13.5.sp
                             ),
                             color = if (event.isAlertAccent) BrassSecondary else SuccessGreenLight,
                             maxLines = 1,
@@ -1305,10 +1121,8 @@ fun HomeAthenaTipBanner(
                 },
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.5.sp,
-                    lineHeight = 17.5.sp
+                    lineHeight = 18.sp
                 ),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1319,6 +1133,7 @@ private enum class UpcomingEventAction {
     REPLENISHMENTS,
     BUDGET_CHECKIN,
     REBALANCE,
+    TAXES,
     REPORTS
 }
 
@@ -1332,10 +1147,13 @@ private data class UpcomingEventRow(
 
 private fun buildUpcomingEvents(
     totalMonthlyReplenishment: Double,
+    stateBenefits: PlanStateBenefits,
     checkInState: MonthlyCheckInUiState,
     rebalancePrompt: RebalancePromptState?
 ): List<UpcomingEventRow> {
     val cal = Calendar.getInstance()
+    val currentYear = cal.get(Calendar.YEAR)
+    val nextYear = currentYear + 1
     val todayDay = cal.get(Calendar.DAY_OF_MONTH)
     val shortMonths = arrayOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
     val reminderDay = checkInState.reminderDayOfMonth.coerceIn(1, 28)
@@ -1354,6 +1172,9 @@ private fun buildUpcomingEvents(
         set(Calendar.DAY_OF_MONTH, targetDay)
     }
     val secondDateLabel = "${checkInDateCal.get(Calendar.DAY_OF_MONTH)} ${shortMonths[checkInDateCal.get(Calendar.MONTH)]}"
+
+    val taxDeductionNextYear = stateBenefits.upcomingTaxDeductionAmount
+    val pdsCofinNextYear = stateBenefits.upcomingPdsCofinancingAmount
 
     return buildList {
         if (totalMonthlyReplenishment > 0.0) {
@@ -1390,7 +1211,31 @@ private fun buildUpcomingEvents(
                     action = UpcomingEventAction.BUDGET_CHECKIN
                 )
             )
-        } else {
+        }
+
+        if (taxDeductionNextYear > 0.0) {
+            add(
+                UpcomingEventRow(
+                    dateLabel = "Апрель $nextYear",
+                    title = "Налоговый вычет",
+                    trailingHighlight = "+${OnboardingFormatters.formatRub(taxDeductionNextYear)}",
+                    action = UpcomingEventAction.TAXES
+                )
+            )
+        }
+
+        if (pdsCofinNextYear > 0.0) {
+            add(
+                UpcomingEventRow(
+                    dateLabel = "Август $nextYear",
+                    title = "Софинансирование ПДС",
+                    trailingHighlight = "+${OnboardingFormatters.formatRub(pdsCofinNextYear)}",
+                    action = UpcomingEventAction.TAXES
+                )
+            )
+        }
+
+        if (size < 2) {
             add(
                 UpcomingEventRow(
                     dateLabel = secondDateLabel,
@@ -1400,7 +1245,7 @@ private fun buildUpcomingEvents(
                 )
             )
         }
-    }.take(3)
+    }.take(5)
 }
 
 private fun buildSmartAthenaHomeTip(
