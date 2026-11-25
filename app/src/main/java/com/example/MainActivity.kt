@@ -420,6 +420,7 @@ fun PfpAgentApp(
                             onReserveAmountChange = onboardingViewModel::onReserveAmountChanged,
                             onReserveCommentChange = onboardingViewModel::onReserveCommentChanged,
                             onResetToRecommendation = onboardingViewModel::resetReserveToRecommendation,
+                            onConfirmReserve = onboardingViewModel::confirmReserveAndAdvance,
                             onDeclineReserve = onboardingViewModel::declineReserve,
                             onRestoreReserve = onboardingViewModel::restoreReserve
                         ),
@@ -427,6 +428,7 @@ fun PfpAgentApp(
                             onAmountChange = onboardingViewModel::onLifeProtectionAmountChanged,
                             onTermChange = onboardingViewModel::onLifeProtectionTermChanged,
                             onResetToRecommendation = onboardingViewModel::resetLifeProtectionToRecommendation,
+                            onConfirm = onboardingViewModel::confirmLifeProtectionAndAdvance,
                             onDecline = onboardingViewModel::declineLifeProtection,
                             onRestore = onboardingViewModel::restoreLifeProtection
                         ),

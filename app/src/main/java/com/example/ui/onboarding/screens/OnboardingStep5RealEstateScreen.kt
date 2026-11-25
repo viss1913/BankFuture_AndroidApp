@@ -132,9 +132,10 @@ fun OnboardingStep5RealEstateScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OwnershipChoiceCard(
                                 selected = asset.ownershipType != "PLEDGED",
@@ -142,9 +143,7 @@ fun OnboardingStep5RealEstateScreen(
                                 onClick = {
                                     onUpdateAsset(asset.id) { it.copy(ownershipType = "OWNED") }
                                 },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("onboarding_asset_owned_$idx")
+                                modifier = Modifier.testTag("onboarding_asset_owned_$idx")
                             )
                             OwnershipChoiceCard(
                                 selected = asset.ownershipType == "PLEDGED",
@@ -152,9 +151,7 @@ fun OnboardingStep5RealEstateScreen(
                                 onClick = {
                                     onUpdateAsset(asset.id) { it.copy(ownershipType = "PLEDGED") }
                                 },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("onboarding_asset_pledged_$idx")
+                                modifier = Modifier.testTag("onboarding_asset_pledged_$idx")
                             )
                         }
                     }
@@ -264,7 +261,7 @@ private fun OwnershipChoiceCard(
         modifier = modifier.minimumInteractiveComponentSize()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -280,6 +277,8 @@ private fun OwnershipChoiceCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                softWrap = false,
                 color = if (selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer
                 } else {

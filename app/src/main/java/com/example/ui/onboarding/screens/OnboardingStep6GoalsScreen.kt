@@ -7,7 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -203,7 +206,11 @@ private fun GoalSuggestionsSubStep(
                                     color = EmeraldPrimary
                                 )
                                 Text(
-                                    text = if (isIncomeGoal) "в месяц" else "целевая сумма",
+                                    text = if (isIncomeGoal) {
+                                        "в месяц • в текущих ценах"
+                                    } else {
+                                        "целевая сумма"
+                                    },
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontWeight = FontWeight.Medium
                                     ),
@@ -427,56 +434,117 @@ private fun GoalCatalogSubStep(
                                 color = SubtleHairlineOutline.copy(alpha = 0.7f)
                             )
                         }
-                        val detailsLine = formatGoalBriefDetails(goal)
-                        Row(
+                        val (primaryMetric, secondaryMetric) = formatGoalBriefParts(goal)
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("goal_catalog_added_item_$idx"),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            GoalTypeVisualBadge(type = goal.goalCategory, size = 46.dp)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = goal.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = detailsLine,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = { callbacks.onOpenGoalEditor(goal.id) },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("goal_catalog_added_edit_$idx")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Изменить цель",
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                GoalTypeVisualBadge(type = goal.goalCategory, size = 44.dp)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = goal.name,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            lineHeight = 19.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = primaryMetric,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = EmeraldPrimary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.align(Alignment.CenterVertically)
+                                        )
+                                        if (!secondaryMetric.isNullOrBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = WarmStoneSurfaceVariant.copy(alpha = 0.7f),
+                                                modifier = Modifier.align(Alignment.CenterVertically)
+                                            ) {
+                                                Text(
+                                                    text = secondaryMetric,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MutedSageOnSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            IconButton(
-                                onClick = { callbacks.onRemoveGoal(goal.id) },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("goal_catalog_added_delete_$idx")
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Удалить цель",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                TextButton(
+                                    onClick = { callbacks.onOpenGoalEditor(goal.id) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("goal_catalog_added_edit_$idx")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null,
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Изменить",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = EmeraldPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { callbacks.onRemoveGoal(goal.id) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("goal_catalog_added_delete_$idx")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Удалить",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
@@ -596,19 +664,19 @@ private fun CatalogGoalTile(
                                 1.0f to PureCardSurface
                             )
                         )
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
                         text = category.title,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.SemiBold,
-                            lineHeight = 18.sp
+                            fontSize = 13.5.sp,
+                            lineHeight = 17.sp
                         ),
                         color = CharcoalOnBackground,
                         minLines = 2,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 3
                     )
                 }
             }
@@ -792,7 +860,7 @@ private fun GoalSummarySubStep(
                                 text = goal.name,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
@@ -926,24 +994,43 @@ private fun GoalSummarySubStep(
     }
 }
 
-private fun formatGoalBriefDetails(goal: DraftGoal): String {
+private fun formatGoalBriefParts(goal: DraftGoal): Pair<String, String?> {
     val term = goal.termYearsText.toIntOrNull()
-    val termSuffix = term?.let { " • $it ${SmartGoalAdvisorEngine.yearsWord(it)}" }.orEmpty()
+    val termLabel = term?.let { "$it ${SmartGoalAdvisorEngine.yearsWord(it)}" }
     return when (goal.goalCategory) {
-        GoalCategoryType.RETIREMENT -> buildString {
-            append("${OnboardingFormatters.formatRub(goal.targetAmount)}/мес")
+        GoalCategoryType.RETIREMENT -> {
             val startAge = goal.details.startAgeText.trim()
-            if (startAge.isNotBlank()) {
-                append(" • с $startAge лет")
+            val badge = when {
+                startAge.isNotBlank() -> "с $startAge лет"
+                termLabel != null -> termLabel
+                else -> null
             }
+            "${OnboardingFormatters.formatRub(goal.targetAmount)}/мес" to badge
         }
-        GoalCategoryType.PASSIVE_INCOME ->
-            "${OnboardingFormatters.formatRub(goal.targetAmount)}/мес$termSuffix"
-        GoalCategoryType.CAPITAL_PRESERVE ->
-            "Капитал: ${OnboardingFormatters.formatRub(goal.initialCapital)}$termSuffix"
-        else ->
-            "${OnboardingFormatters.formatRub(goal.targetAmount)}$termSuffix"
+        GoalCategoryType.PASSIVE_INCOME -> {
+            val startAge = goal.details.startAgeText.trim()
+            val badge = termLabel ?: startAge.takeIf { it.isNotBlank() }?.let { "с $it лет" }
+            "${OnboardingFormatters.formatRub(goal.targetAmount)}/мес" to badge
+        }
+        GoalCategoryType.CAPITAL_PRESERVE -> {
+            val amountLabel = if (goal.initialCapital > 0.0) {
+                OnboardingFormatters.formatRub(goal.initialCapital)
+            } else if ((goal.monthlyReplenishment ?: 0.0) > 0.0) {
+                "+${OnboardingFormatters.formatRub(goal.monthlyReplenishment ?: 0.0)}/мес"
+            } else {
+                "Капитал"
+            }
+            amountLabel to termLabel
+        }
+        else -> {
+            OnboardingFormatters.formatRub(goal.targetAmount) to termLabel
+        }
     }
+}
+
+private fun formatGoalBriefDetails(goal: DraftGoal): String {
+    val (primary, secondary) = formatGoalBriefParts(goal)
+    return if (secondary.isNullOrBlank()) primary else "$primary • $secondary"
 }
 
 @Composable

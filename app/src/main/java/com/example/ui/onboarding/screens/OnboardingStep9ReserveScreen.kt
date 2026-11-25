@@ -16,9 +16,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +55,7 @@ import com.example.ui.onboarding.components.GoalHeroBanner
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.onboarding.goals.FinancialReserveAdvisor
 import com.example.ui.onboarding.goals.GoalCategoryType
+import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.IvoryOnPrimary
 import com.example.ui.theme.MutedSageOnSurfaceVariant
@@ -60,11 +63,13 @@ import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
+import kotlin.math.roundToInt
 
 data class ReserveStepCallbacks(
     val onReserveAmountChange: (String) -> Unit,
     val onReserveCommentChange: (String) -> Unit,
     val onResetToRecommendation: () -> Unit,
+    val onConfirmReserve: () -> Unit,
     val onDeclineReserve: () -> Unit,
     val onRestoreReserve: () -> Unit
 )
@@ -83,6 +88,12 @@ fun OnboardingStep9ReserveScreen(
     } else {
         recommendation.recommendedAmount
     }
+    val coverageNote = remember(displayedAmount, state.totalMonthlyExpenses) {
+        buildReserveMonthsCoverageNote(
+            reserveAmount = displayedAmount,
+            monthlyExpenses = state.totalMonthlyExpenses
+        )
+    }
 
     if (state.reserveDeclined) {
         Surface(
@@ -96,7 +107,7 @@ fun OnboardingStep9ReserveScreen(
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "Вы отказались от финансового резерва",
@@ -104,7 +115,7 @@ fun OnboardingStep9ReserveScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Резерв не будет включён в расчёт ПФП. При необходимости вы можете вернуть его.",
+                    text = "Резерв не будет включён в расчёт ПФП. При необходимости вы можете вернуть его прямо сейчас.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSageOnSurfaceVariant
                 )
@@ -128,6 +139,21 @@ fun OnboardingStep9ReserveScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Вернуть финансовый резерв")
                 }
+                OutlinedButton(
+                    onClick = callbacks.onDeclineReserve,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("onboarding_reserve_keep_declined_btn")
+                ) {
+                    Text(
+                        text = "Продолжить без резерва",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MutedSageOnSurfaceVariant
+                    )
+                }
             }
         }
         return
@@ -144,6 +170,7 @@ fun OnboardingStep9ReserveScreen(
             subtitle = "Ликвидная подушка безопасности семьи",
             height = 224.dp,
             contentBottomPadding = 38.dp,
+            enhancedContrast = true,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
@@ -231,6 +258,37 @@ fun OnboardingStep9ReserveScreen(
                     }
                 }
 
+                if (!coverageNote.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = WarmStoneSurfaceVariant.copy(alpha = 0.48f),
+                        border = BorderStroke(1.dp, SubtleHairlineOutline.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("onboarding_reserve_months_note")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Shield,
+                                contentDescription = null,
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = coverageNote,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CharcoalOnBackground
+                            )
+                        }
+                    }
+                }
+
                 AnimatedVisibility(visible = isEditingInline) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         HorizontalDivider(color = SubtleHairlineOutline)
@@ -283,22 +341,81 @@ fun OnboardingStep9ReserveScreen(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = callbacks.onDeclineReserve,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, SubtleHairlineOutline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("onboarding_reserve_decline_btn")
-                ) {
-                    Text(
-                        text = "Отказаться",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MutedSageOnSurfaceVariant
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = callbacks.onConfirmReserve,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = IvoryOnPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("onboarding_reserve_confirm_btn")
+                    ) {
+                        Text(
+                            text = "Добавить резерв",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = callbacks.onDeclineReserve,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, SubtleHairlineOutline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("onboarding_reserve_decline_btn")
+                    ) {
+                        Text(
+                            text = "Отказаться",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MutedSageOnSurfaceVariant
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+private fun buildReserveMonthsCoverageNote(
+    reserveAmount: Double,
+    monthlyExpenses: Double
+): String? {
+    if (reserveAmount <= 0.0) return null
+    if (monthlyExpenses <= 0.0) {
+        return "Ликвидный запас на непредвиденные расходы семьи"
+    }
+    val rawMonths = reserveAmount / monthlyExpenses
+    if (rawMonths < 0.5) {
+        return "Покроет менее месяца текущих расходов семьи"
+    }
+    val roundedHalf = (rawMonths * 2.0).roundToInt() / 2.0
+    val formatted = if (roundedHalf % 1.0 == 0.0) {
+        val whole = roundedHalf.toInt()
+        "$whole ${monthsWordRu(whole)}"
+    } else {
+        "${roundedHalf.toString().replace('.', ',')} мес."
+    }
+    return "Хватит примерно на $formatted расходов семьи"
+}
+
+private fun monthsWordRu(count: Int): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    return when {
+        mod100 in 11..14 -> "месяцев"
+        mod10 == 1 -> "месяц"
+        mod10 in 2..4 -> "месяца"
+        else -> "месяцев"
     }
 }

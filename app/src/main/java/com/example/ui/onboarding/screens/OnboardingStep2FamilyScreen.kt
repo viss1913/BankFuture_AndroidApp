@@ -123,12 +123,13 @@ fun OnboardingStep2FamilyScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -141,15 +142,18 @@ fun OnboardingStep2FamilyScreen(
                         Text(
                             text = "Дети (${state.children.size})",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
                     OutlinedButton(
                         onClick = onAddChild,
-                        shape = MaterialTheme.shapes.small,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier
+                            .align(Alignment.CenterVertically)
                             .minimumInteractiveComponentSize()
                             .testTag("onboarding_add_child_btn")
                     ) {
@@ -161,6 +165,7 @@ fun OnboardingStep2FamilyScreen(
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Добавить ребёнка",
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -293,8 +298,17 @@ fun OnboardingStep2FamilyScreen(
     }
 }
 
+fun normalizeOnboardingGender(gender: String?): String? {
+    val normalized = gender?.trim()?.lowercase() ?: return null
+    return when {
+        normalized == "male" || normalized == "m" || normalized.startsWith("муж") -> "male"
+        normalized == "female" || normalized == "f" || normalized.startsWith("жен") -> "female"
+        else -> null
+    }
+}
+
 fun maritalOptionsForGender(gender: String?): List<Pair<String, String>> {
-    return when (gender?.trim()?.lowercase()) {
+    return when (normalizeOnboardingGender(gender)) {
         "male" -> listOf(
             "married" to "Женат",
             "single" to "Холост",

@@ -169,7 +169,7 @@ fun OnboardingWizardScreen(
         }
         8 -> "КАПИТАЛ СЕМЬИ" to ("Денежный капитал" to "Кэш, вклады и инвестиции")
         9 -> "ФИНРЕЗЕРВ" to ("Финансовый резерв" to "Ликвидная подушка безопасности")
-        10 -> "ЗАЩИТА СЕМЬИ" to ("Защита жизни" to "Страховой лимит от профицита семьи")
+        10 -> "ЗАЩИТА СЕМЬИ" to ("Защита жизни" to "Финансовая опора вашей семьи")
         else -> "РАСЧЁТ ПФП" to ("Риск-профиль" to "Комфортная стратегия инвестирования")
     }
 
@@ -204,7 +204,9 @@ fun OnboardingWizardScreen(
     val choreography = rememberAthenaChoreography(
         transitionKey = choreographyKey,
         message = athenaBody,
-        isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire
+        isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
+        thinkingDurationMs = if (state.step == 11) 450L else 1200L,
+        pauseAfterTextMs = if (state.step == 11) 300L else 1000L
     )
     val ctaRevealAlpha by animateFloatAsState(
         targetValue = if (choreography.isUiVisible || state.isSubmitting) 1f else 0f,
@@ -229,6 +231,10 @@ fun OnboardingWizardScreen(
                     val hideBottomNextOnGoalSuggestion = state.step == 7 &&
                         state.goalFlowSubStep == GoalFlowSubStep.AI_SUGGESTIONS &&
                         state.goalSuggestions.getOrNull(state.currentSuggestionIndex) != null
+                    val hideBottomPrimaryAction = hideBottomNextOnGoalSuggestion ||
+                        state.step == 9 ||
+                        state.step == 10 ||
+                        state.step == 11
 
                     Row(
                         modifier = Modifier
@@ -271,7 +277,7 @@ fun OnboardingWizardScreen(
                             }
                         }
 
-                        if (!hideBottomNextOnGoalSuggestion) {
+                        if (!hideBottomPrimaryAction) {
                             Button(
                                 onClick = {
                                     if (state.step < state.totalSteps) onNextStep() else onSubmitFirstRun()
@@ -351,7 +357,7 @@ fun OnboardingWizardScreen(
                         .fillMaxWidth()
                         .widthIn(max = 580.dp)
                         .padding(top = 6.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (state.step == 11) 8.dp else 12.dp)
                 ) {
                     // Clean slim progress indicator + profile button (no top header pills)
                     Row(
@@ -404,12 +410,32 @@ fun OnboardingWizardScreen(
                         displayHeadline = if (state.step == 1) step1Headline else stepMetadata.second.first,
                         displayLead = if (state.step == 1) step1Lead else null,
                         isIntroStep = state.step == 1,
+                        compact = state.step == 11,
                         isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
                         thinkingLabel = externalThinkingLabel,
                         choreographyState = choreography
                     )
 
                     InlineFeedbackBanner(message = state.errorMessage)
+                    if (state.step == 11 && !state.errorMessage.isNullOrBlank() && !state.isSubmitting) {
+                        Button(
+                            onClick = onSubmitFirstRun,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = IvoryOnPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("risk_retry_submit_btn")
+                        ) {
+                            Text(
+                                text = "Повторить расчёт плана",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
 
                     AnimatedVisibility(
                         visible = choreography.isUiVisible,

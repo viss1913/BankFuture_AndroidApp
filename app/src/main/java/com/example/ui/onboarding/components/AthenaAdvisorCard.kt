@@ -148,7 +148,7 @@ object AthenaScripts {
                 LifeProtectionAdvisor.buildAthenaPrompt(state)
             }
             else -> {
-                "Чтобы правильно создать финансовый план, нужно обязательно сделать риск-профилирование. Ответьте на 8 вопросов — алгоритм учтёт ваши ответы и финансовое положение для подбора портфеля."
+                "Ответьте на 8 вопросов — после последнего ответа сразу рассчитаем ваш финансовый план."
             }
         }
     }
@@ -261,6 +261,7 @@ fun AthenaAdvisorCard(
     displayHeadline: String = "",
     displayLead: String? = null,
     isIntroStep: Boolean = false,
+    compact: Boolean = false,
     isExternalThinking: Boolean = false,
     thinkingLabel: String? = null,
     choreographyState: AthenaChoreographyState? = null,
@@ -277,13 +278,16 @@ fun AthenaAdvisorCard(
     val displayedText = activeChoreography.displayedText
 
     val rightClearance = if (isIntroStep) 104.dp else 0.dp
-    val headlineStyle = if (isIntroStep) {
-        MaterialTheme.typography.displayLarge.copy(
+    val headlineStyle = when {
+        isIntroStep -> MaterialTheme.typography.displayLarge.copy(
             fontSize = if (displayHeadline.length > 22) 28.sp else 31.sp,
             lineHeight = if (displayHeadline.length > 22) 33.sp else 36.sp
         )
-    } else {
-        MaterialTheme.typography.displaySmall
+        compact -> MaterialTheme.typography.titleLarge.copy(
+            fontSize = 21.sp,
+            lineHeight = 25.sp
+        )
+        else -> MaterialTheme.typography.displaySmall
     }
 
     Column(
@@ -297,7 +301,13 @@ fun AthenaAdvisorCard(
                 activeChoreography.skipToReady()
             }
             .testTag("athena_advisor_card"),
-        verticalArrangement = Arrangement.spacedBy(if (isIntroStep) 8.dp else 6.dp)
+        verticalArrangement = Arrangement.spacedBy(
+            when {
+                isIntroStep -> 8.dp
+                compact -> 4.dp
+                else -> 6.dp
+            }
+        )
     ) {
         if (displayHeadline.isNotBlank()) {
             Text(
@@ -324,7 +334,7 @@ fun AthenaAdvisorCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AthenaLeafSeal(size = 24.dp)
+            AthenaLeafSeal(size = if (compact) 20.dp else 24.dp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -367,10 +377,17 @@ fun AthenaAdvisorCard(
             } else {
                 Text(
                     text = if (isTyping) "$displayedText▍" else displayedText,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.5.sp,
-                        lineHeight = 22.sp
-                    ),
+                    style = if (compact) {
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.5.sp,
+                            lineHeight = 18.sp
+                        )
+                    } else {
+                        MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.5.sp,
+                            lineHeight = 22.sp
+                        )
+                    },
                     color = CharcoalOnBackground.copy(alpha = 0.88f)
                 )
             }

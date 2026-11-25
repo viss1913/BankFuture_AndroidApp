@@ -87,6 +87,9 @@ fun OnboardingStep3BudgetScreen(
                     placeholder = { Text("Например, 300 000") },
                     suffix = { Text("₽") },
                     visualTransformation = thousandMask,
+                    supportingText = {
+                        Text("Указывайте сумму на руки — после вычета налогов")
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -157,7 +160,7 @@ fun OnboardingStep3BudgetScreen(
                         suffix = { Text("₽") },
                         visualTransformation = thousandMask,
                         supportingText = {
-                            Text("Если сейчас нет дохода — оставьте поле пустым")
+                            Text("На руки (после вычета налогов). Если сейчас нет дохода — оставьте поле пустым")
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(

@@ -60,7 +60,7 @@ fun OnboardingStep5RiskAndRun(
     onReopenRiskQuestionnaire: (Int) -> Unit = {},
     onFinishRiskReview: () -> Unit = {}
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (state.isLoadingQuestionnaire) {
             Surface(
                 shape = MaterialTheme.shapes.large,
@@ -92,7 +92,7 @@ fun OnboardingStep5RiskAndRun(
         val safeIdx = state.currentRiskQuestionIndex.coerceIn(0, (questions.size - 1).coerceAtLeast(0))
 
         if (state.showRiskQuestionReview || !isComplete) {
-            // Progress & Step Pills Header
+            // Compact Progress & Step Pills Header
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
@@ -101,8 +101,8 @@ fun OnboardingStep5RiskAndRun(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -115,7 +115,7 @@ fun OnboardingStep5RiskAndRun(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Отвечено: $answeredCount/${questions.size}",
+                            text = "$answeredCount/${questions.size}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -125,7 +125,7 @@ fun OnboardingStep5RiskAndRun(
                         progress = { answeredCount.toFloat() / questions.size.toFloat().coerceAtLeast(1f) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(4.dp)
                             .clip(RoundedCornerShape(999.dp)),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.outlineVariant
@@ -133,7 +133,7 @@ fun OnboardingStep5RiskAndRun(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         questions.forEachIndexed { idx, q ->
                             val isCurrent = idx == safeIdx
@@ -155,7 +155,8 @@ fun OnboardingStep5RiskAndRun(
                             }
                             Surface(
                                 onClick = { onSelectRiskQuestionIndex(idx) },
-                                shape = RoundedCornerShape(12.dp),
+                                enabled = !state.isSubmitting,
+                                shape = RoundedCornerShape(10.dp),
                                 color = bgColor,
                                 border = BorderStroke(1.dp, borderColor),
                                 modifier = Modifier
@@ -168,12 +169,12 @@ fun OnboardingStep5RiskAndRun(
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(vertical = 8.dp)
+                                    modifier = Modifier.padding(vertical = 6.dp)
                                 ) {
                                     if (isAnswered && !isCurrent) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(1.dp)
                                         ) {
                                             Text(
                                                 text = "${idx + 1}",
@@ -186,7 +187,7 @@ fun OnboardingStep5RiskAndRun(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = null,
                                                 tint = contentColor,
-                                                modifier = Modifier.size(11.dp)
+                                                modifier = Modifier.size(10.dp)
                                             )
                                         }
                                     } else {
@@ -205,7 +206,7 @@ fun OnboardingStep5RiskAndRun(
                 }
             }
 
-            // Active Question Card (1 question at a time)
+            // Active Question Card (1 question at a time, compact so options 1–4 fit above the fold)
             AnimatedContent(
                 targetState = safeIdx,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -217,16 +218,15 @@ fun OnboardingStep5RiskAndRun(
                     questionNumber = questionIndex + 1,
                     selectedOptionCode = state.questionnaireAnswers[question.code],
                     canGoPrev = questionIndex > 0,
-                    isComplete = isComplete,
+                    isEnabled = !state.isSubmitting,
                     onSelectOption = { optCode ->
                         onSelectQuestionnaireOption(question.code, optCode)
                     },
-                    onPrevQuestion = { onSelectRiskQuestionIndex(questionIndex - 1) },
-                    onFinishReview = onFinishRiskReview
+                    onPrevQuestion = { onSelectRiskQuestionIndex(questionIndex - 1) }
                 )
             }
         } else {
-            // Evaluated Risk Profile Summary & Explanation Card
+            // Evaluated Risk Profile Summary & Explanation Card (fallback if reopened)
             RiskProfileSummaryCard(
                 state = state,
                 totalQuestions = questions.size,
@@ -242,10 +242,9 @@ private fun RiskQuestionCard(
     questionNumber: Int,
     selectedOptionCode: String?,
     canGoPrev: Boolean,
-    isComplete: Boolean,
+    isEnabled: Boolean,
     onSelectOption: (String) -> Unit,
-    onPrevQuestion: () -> Unit,
-    onFinishReview: () -> Unit
+    onPrevQuestion: () -> Unit
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -257,8 +256,8 @@ private fun RiskQuestionCard(
             .testTag("risk_question_card")
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "$questionNumber. ${question.title}",
@@ -274,39 +273,12 @@ private fun RiskQuestionCard(
                 )
             }
 
-            question.helpText?.takeIf { it.isNotBlank() && it != question.description }?.let { help ->
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier
-                                .padding(top = 1.dp)
-                                .size(16.dp)
-                        )
-                        Text(
-                            text = help,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 question.options.sortedBy { it.sortOrder ?: 0 }.forEachIndexed { idx, opt ->
                     val isSelected = selectedOptionCode == opt.code
                     Surface(
                         onClick = { onSelectOption(opt.code) },
+                        enabled = isEnabled,
                         shape = MaterialTheme.shapes.medium,
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -327,9 +299,9 @@ private fun RiskQuestionCard(
                             .testTag("risk_option_${opt.code}")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Surface(
                                 shape = CircleShape,
@@ -346,7 +318,7 @@ private fun RiskQuestionCard(
                                         MaterialTheme.colorScheme.outlineVariant
                                     }
                                 ),
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -379,7 +351,7 @@ private fun RiskQuestionCard(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = "Выбрано",
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -387,38 +359,26 @@ private fun RiskQuestionCard(
                 }
             }
 
-            if (canGoPrev || isComplete) {
+            if (canGoPrev) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (canGoPrev) {
-                        TextButton(
-                            onClick = onPrevQuestion,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("risk_prev_question_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Предыдущий вопрос")
-                        }
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (isComplete) {
-                        TextButton(
-                            onClick = onFinishReview,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("risk_show_profile_btn")
-                        ) {
-                            Text("Показать профиль")
-                        }
+                    TextButton(
+                        onClick = onPrevQuestion,
+                        enabled = isEnabled,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("risk_prev_question_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Предыдущий вопрос")
                     }
                 }
             }

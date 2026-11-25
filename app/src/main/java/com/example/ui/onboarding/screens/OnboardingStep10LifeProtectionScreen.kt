@@ -1,29 +1,30 @@
 package com.example.ui.onboarding.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -32,29 +33,41 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.onboarding.OnboardingFormState
+import com.example.ui.onboarding.components.GoalHeroBanner
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
+import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.onboarding.goals.LifeProtectionAdvisor
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.IvoryOnPrimary
+import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.SubtleHairlineOutline
+import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
 
 data class LifeProtectionStepCallbacks(
     val onAmountChange: (String) -> Unit,
-    val onTermChange: (String) -> Unit,
+    val onTermChange: (String) -> Unit = {},
     val onResetToRecommendation: () -> Unit,
+    val onConfirm: () -> Unit,
     val onDecline: () -> Unit,
     val onRestore: () -> Unit
 )
@@ -66,272 +79,279 @@ fun OnboardingStep10LifeProtectionScreen(
 ) {
     val recommendation = LifeProtectionAdvisor.calculateRecommendation(state)
     val thousandMask = remember { ThousandSeparatorVisualTransformation() }
+    var isEditingInline by remember { mutableStateOf(state.lifeProtectionAmountText.isBlank()) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Recommendation summary & surplus formula breakdown card
+    val displayedAmount = if (state.lifeProtectionAmountText.isNotBlank()) {
+        state.lifeProtectionAmount
+    } else {
+        recommendation.recommendedLimit
+    }
+
+    val adaptiveSubtitle = if (state.children.isNotEmpty()) {
+        "Защита жизни — чтобы у детей сохранились привычный уклад, забота и старт в будущее при любых обстоятельствах"
+    } else {
+        "Защита жизни — спокойствие и финансовая опора вашей семьи, если с вами случится непредвиденное"
+    }
+
+    if (state.lifeProtectionDeclined) {
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(24.dp),
+            color = PureCardSurface.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            shadowElevation = 3.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("onboarding_life_recommendation_card")
+                .testTag("onboarding_life_declined_card")
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LifeProtectionVisualBadge()
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "ЗАЩИТА ЖИЗНИ И ЗДОРОВЬЯ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            text = OnboardingFormatters.formatRub(recommendation.recommendedLimit),
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("onboarding_life_recommended_value")
-                        )
-                    }
-                }
-
                 Text(
-                    text = recommendation.explanationText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Вы отказались от защиты жизни",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LifeMetricRow(
-                        label = "Профицит семьи в месяц",
-                        value = "${OnboardingFormatters.formatRub(recommendation.monthlySurplus)}/мес"
+                Text(
+                    text = "Защита жизни не будет добавлена в ПФП. При необходимости вы можете вернуть её прямо сейчас.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedSageOnSurfaceVariant
+                )
+                Button(
+                    onClick = callbacks.onRestore,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldPrimary,
+                        contentColor = IvoryOnPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("onboarding_life_restore_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
-                    LifeMetricRow(
-                        label = "10% профицита за 20 лет",
-                        value = OnboardingFormatters.formatRub(recommendation.rawCalculatedLimit)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Вернуть защиту жизни")
+                }
+                OutlinedButton(
+                    onClick = callbacks.onDecline,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("onboarding_life_keep_declined_btn")
+                ) {
+                    Text(
+                        text = "Продолжить без защиты",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MutedSageOnSurfaceVariant
                     )
-                    if (recommendation.wasCappedAtMax) {
-                        LifeMetricRow(
-                            label = "Максимум программы",
-                            value = OnboardingFormatters.formatRub(LifeProtectionAdvisor.MAX_LIMIT_RUB)
-                        )
-                    }
                 }
             }
         }
+        return
+    }
 
-        if (state.lifeProtectionDeclined) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_life_recommendation_card")
+    ) {
+        GoalHeroBanner(
+            type = GoalCategoryType.LEGACY,
+            drawableResOverride = R.drawable.img_goal_life_protection_1795590396784,
+            headline = "Защита жизни",
+            subtitle = adaptiveSubtitle,
+            height = 248.dp,
+            contentBottomPadding = 42.dp,
+            enhancedContrast = true,
+            subtitleMaxLines = 4,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+        )
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = PureCardSurface.copy(alpha = 0.94f),
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.90f),
+                        SubtleHairlineOutline
+                    )
+                )
+            ),
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 220.dp)
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("onboarding_life_declined_card")
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        text = "Вы отказались от защиты жизни и здоровья",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Цель не будет добавлена в ПФП. Вы можете вернуть её прямо сейчас или перейти к риск-профилю.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = OnboardingFormatters.formatRub(displayedAmount),
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 31.sp,
+                                lineHeight = 36.sp,
+                                letterSpacing = (-0.5).sp
+                            ),
+                            color = EmeraldPrimary,
+                            modifier = Modifier.testTag("onboarding_life_recommended_value")
+                        )
+                        Text(
+                            text = if (state.lifeProtectionManuallyEdited) {
+                                "сумма защиты жизни"
+                            } else {
+                                "ориентир от Афины"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MutedSageOnSurfaceVariant
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { isEditingInline = !isEditingInline },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onboarding_life_edit_btn")
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, SubtleHairlineOutline),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isEditingInline) Icons.Default.Close else Icons.Default.Edit,
+                                    contentDescription = if (isEditingInline) {
+                                        "Свернуть сумму"
+                                    } else {
+                                        "Изменить сумму защиты"
+                                    },
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = isEditingInline) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HorizontalDivider(color = SubtleHairlineOutline)
+
+                        OutlinedTextField(
+                            value = state.lifeProtectionAmountText,
+                            onValueChange = callbacks.onAmountChange,
+                            label = {
+                                Text(
+                                    text = "Защита жизни, ₽ *",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            placeholder = { Text("Например, 3 000 000") },
+                            suffix = { Text("₽") },
+                            visualTransformation = thousandMask,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("onboarding_life_amount_input")
+                        )
+
+                        if (state.lifeProtectionManuallyEdited) {
+                            TextButton(
+                                onClick = callbacks.onResetToRecommendation,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("onboarding_life_reset_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    "Вернуть рекомендацию (${OnboardingFormatters.formatRub(recommendation.recommendedLimit)})",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = callbacks.onRestore,
-                        shape = MaterialTheme.shapes.small,
+                        onClick = callbacks.onConfirm,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = IvoryOnPrimary
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("onboarding_life_restore_btn")
+                            .height(52.dp)
+                            .testTag("onboarding_life_confirm_btn")
                     ) {
+                        Text(
+                            text = "Добавить защиту",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Вернуть защиту жизни и здоровья")
-                    }
-                }
-            }
-        } else {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Параметры цели",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    OutlinedTextField(
-                        value = state.lifeProtectionAmountText,
-                        onValueChange = callbacks.onAmountChange,
-                        label = {
-                            Text(
-                                text = "Лимит защиты, ₽ *",
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        placeholder = { Text("Например, 3 000 000") },
-                        suffix = { Text("₽") },
-                        visualTransformation = thousandMask,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Next
-                        ),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("onboarding_life_amount_input")
-                    )
-
-                    OutlinedTextField(
-                        value = state.lifeProtectionTermYearsText,
-                        onValueChange = callbacks.onTermChange,
-                        label = {
-                            Text(
-                                text = "Срок программы (лет) *",
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        suffix = { Text("лет") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done
-                        ),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("onboarding_life_term_input")
-                    )
-
-                    if (state.lifeProtectionManuallyEdited) {
-                        TextButton(
-                            onClick = callbacks.onResetToRecommendation,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("onboarding_life_reset_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Подставить рекомендацию (${OnboardingFormatters.formatRub(recommendation.recommendedLimit)})"
-                            )
-                        }
                     }
 
                     OutlinedButton(
                         onClick = callbacks.onDecline,
-                        shape = MaterialTheme.shapes.small,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, SubtleHairlineOutline),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("onboarding_life_decline_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                        Text(
+                            text = "Отказаться",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MutedSageOnSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Отказаться от защиты")
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LifeProtectionVisualBadge() {
-    val shape = RoundedCornerShape(15.dp)
-    val iconColor = Color(0xFF7B2E37)
-    Box(
-        modifier = Modifier
-            .size(54.dp)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFFF3E0DE), Color(0xFFFAEDEB))
-                )
-            )
-            .border(1.dp, iconColor.copy(alpha = 0.24f), shape),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = iconColor.copy(alpha = 0.08f),
-                radius = this.size.minDimension * 0.56f,
-                center = Offset(this.size.width * 0.85f, this.size.height * 0.15f)
-            )
-            drawCircle(
-                color = iconColor.copy(alpha = 0.12f),
-                radius = this.size.minDimension * 0.38f,
-                center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
-                style = Stroke(width = 1.2f)
-            )
-        }
-        Icon(
-            imageVector = Icons.Outlined.HealthAndSafety,
-            contentDescription = "Защита жизни и здоровья",
-            tint = iconColor,
-            modifier = Modifier.size(28.dp)
-        )
-    }
-}
-
-@Composable
-private fun LifeMetricRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
     }
 }

@@ -70,8 +70,10 @@ import com.example.ui.onboarding.goals.SmartGoalAdvisorEngine
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
 import com.example.util.OnboardingFormatters
 import com.example.util.PfpAnalyticsTracker
+import com.example.ui.onboarding.screens.normalizeOnboardingGender
 import kotlin.math.pow
 import kotlin.math.roundToLong
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -221,10 +223,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
 
-        val resolvedGender = (draftClient?.gender ?: profile?.gender)
-            ?.trim()
-            ?.lowercase()
-            ?.takeIf { it == "male" || it == "female" }
+        val resolvedGender = normalizeOnboardingGender(draftClient?.gender ?: profile?.gender)
         val resolvedBirthIso = (draftClient?.birthDate ?: profile?.birthDate)
             ?.let { OnboardingFormatters.parseDisplayOrIsoToIso(it) }
         val resolvedAge = resolvedBirthIso?.let { OnboardingFormatters.calculateAgeFromIso(it) }
@@ -320,7 +319,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 middleName = profile.middleName.orEmpty().ifBlank { it.middleName },
                 phone = profile.phone.orEmpty().ifBlank { it.phone },
                 email = profile.email.orEmpty().ifBlank { it.email },
-                gender = profile.gender?.takeIf { g -> g == "male" || g == "female" } ?: it.gender,
+                gender = normalizeOnboardingGender(profile.gender) ?: it.gender,
                 birthDateIso = profileBirthIso ?: it.birthDateIso,
                 birthDateInput = profileBirthIso?.let { iso -> OnboardingFormatters.isoToDisplayDate(iso) } ?: it.birthDateInput,
                 age = profileAge ?: it.age,
@@ -874,12 +873,28 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun confirmReserveAndAdvance() {
+        _formState.update { state ->
+            val rec = FinancialReserveAdvisor.calculateRecommendation(state)
+            val effectiveAmountText = state.reserveAmountText.ifBlank {
+                rec.recommendedAmount.roundToLong().toString()
+            }
+            val updated = state.copy(
+                reserveAmountText = effectiveAmountText,
+                reserveDeclined = false,
+                errorMessage = null
+            )
+            transitionToStep(updated, nextStepAfterStep(updated, fromStep = 9))
+        }
+    }
+
     fun declineReserve() {
-        _formState.update {
-            it.copy(
+        _formState.update { state ->
+            val updated = state.copy(
                 reserveDeclined = true,
                 errorMessage = null
             )
+            transitionToStep(updated, nextStepAfterStep(updated, fromStep = 9))
         }
     }
 
@@ -938,12 +953,36 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun confirmLifeProtectionAndAdvance() {
+        _formState.update { state ->
+            val rec = LifeProtectionAdvisor.calculateRecommendation(state)
+            val effectiveAmountText = state.lifeProtectionAmountText.ifBlank {
+                rec.recommendedLimit.roundToLong().toString()
+            }
+            val effectiveAmount = effectiveAmountText.toDoubleOrNull() ?: 0.0
+            if (effectiveAmount <= 0.0) {
+                return@update state.copy(errorMessage = "Укажите сумму защиты жизни больше 0 ₽ или нажмите «Отказаться»")
+            }
+            val effectiveTermText = state.lifeProtectionTermYearsText.ifBlank {
+                rec.recommendedTermYears.toString()
+            }
+            val updated = state.copy(
+                lifeProtectionAmountText = effectiveAmountText,
+                lifeProtectionTermYearsText = effectiveTermText,
+                lifeProtectionDeclined = false,
+                errorMessage = null
+            )
+            transitionToStep(updated, nextStepAfterStep(updated, fromStep = 10))
+        }
+    }
+
     fun declineLifeProtection() {
-        _formState.update {
-            it.copy(
+        _formState.update { state ->
+            val updated = state.copy(
                 lifeProtectionDeclined = true,
                 errorMessage = null
             )
+            transitionToStep(updated, nextStepAfterStep(updated, fromStep = 10))
         }
     }
 
@@ -972,7 +1011,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     // ==================== RISK PROFILE ====================
 
     fun selectQuestionnaireOption(questionCode: String, optionCode: String) {
-        var shouldEvaluate = false
+        if (_formState.value.isSubmitting) return
+        var shouldAutoSubmit = false
         _formState.update { state ->
             val updatedAnswers = state.questionnaireAnswers + (questionCode to optionCode)
             val ordered = RiskProfileAdvisor.orderedQuestions(state.questionnaire)
@@ -985,17 +1025,46 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     .firstOrNull { updatedAnswers[ordered[it].code].isNullOrBlank() }
                 afterUnanswered ?: RiskProfileAdvisor.firstUnansweredIndex(state.questionnaire, updatedAnswers)
             }
-            shouldEvaluate = isNowComplete
-            state.copy(
-                questionnaireAnswers = updatedAnswers,
-                currentRiskQuestionIndex = nextIdx,
-                showRiskQuestionReview = !isNowComplete,
-                riskEvaluationError = null,
-                errorMessage = null
-            )
+            shouldAutoSubmit = isNowComplete
+            if (isNowComplete) {
+                val (localDto, localExp) = RiskProfileAdvisor.evaluateLocalFallback(
+                    state = state,
+                    answers = updatedAnswers,
+                    isGuestCapped = false
+                )
+                val resolvedExtended = localDto.riskProfileExtended ?: state.selectedRiskExtended
+                val resolvedThree = RiskProfileAdvisor.foldToThreeLevels(localDto.riskProfile ?: resolvedExtended)
+                state.copy(
+                    questionnaireAnswers = updatedAnswers,
+                    currentRiskQuestionIndex = nextIdx,
+                    showRiskQuestionReview = true,
+                    evaluatedRiskResult = localDto,
+                    evaluatedRiskExplanation = localExp,
+                    selectedRiskProfile = resolvedThree,
+                    selectedRiskExtended = resolvedExtended,
+                    riskEvaluationError = null,
+                    errorMessage = null
+                )
+            } else {
+                state.copy(
+                    questionnaireAnswers = updatedAnswers,
+                    currentRiskQuestionIndex = nextIdx,
+                    showRiskQuestionReview = true,
+                    riskEvaluationError = null,
+                    errorMessage = null
+                )
+            }
         }
-        if (shouldEvaluate) {
-            evaluateCurrentRiskProfile()
+        if (shouldAutoSubmit) {
+            viewModelScope.launch {
+                delay(260L)
+                val latest = _formState.value
+                if (latest.step == 11 && !latest.isSubmitting && latest.firstRunResult == null &&
+                    RiskProfileAdvisor.isQuestionnaireComplete(latest.questionnaire, latest.questionnaireAnswers)
+                ) {
+                    submitFirstRun()
+                }
+            }
         }
     }
 
@@ -1475,6 +1544,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun submitFirstRun() {
         val state = _formState.value
+        if (state.isSubmitting) return
         val stepError = validateStep(state)
         if (stepError != null) {
             _formState.update {

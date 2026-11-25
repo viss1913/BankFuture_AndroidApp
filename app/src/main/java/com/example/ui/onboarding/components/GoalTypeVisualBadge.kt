@@ -44,7 +44,7 @@ fun goalHeroDrawableRes(type: GoalCategoryType): Int {
         GoalCategoryType.APARTMENT -> R.drawable.img_goal_apartment_1795361136640
         GoalCategoryType.COUNTRY_HOUSE -> R.drawable.img_goal_country_house_1795361138236
         GoalCategoryType.MORTGAGE_DOWN_PAYMENT -> R.drawable.img_goal_mortgage_down_payment_1795361137820
-        GoalCategoryType.RELOCATION -> R.drawable.img_goal_travel_1795361137819
+        GoalCategoryType.RELOCATION -> R.drawable.img_goal_relocation_1795590396392
         GoalCategoryType.RENOVATION -> R.drawable.img_goal_renovation_1795361137888
         GoalCategoryType.TRAVEL -> R.drawable.img_goal_travel_1795361137819
         GoalCategoryType.CAR -> R.drawable.img_goal_car_1795361190343
@@ -86,6 +86,9 @@ fun GoalHeroBanner(
     badgeText: String? = null,
     height: Dp = 204.dp,
     contentBottomPadding: Dp = 16.dp,
+    @DrawableRes drawableResOverride: Int? = null,
+    enhancedContrast: Boolean = false,
+    subtitleMaxLines: Int = 2,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -94,24 +97,51 @@ fun GoalHeroBanner(
             .height(height)
     ) {
         Image(
-            painter = painterResource(id = goalHeroDrawableRes(type)),
+            painter = painterResource(id = drawableResOverride ?: goalHeroDrawableRes(type)),
             contentDescription = headline,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.45f to Color.Transparent,
-                        0.72f to Color(0xFF0E1411).copy(alpha = 0.36f),
-                        1.0f to Color(0xFF0E1411).copy(alpha = 0.64f)
+        if (enhancedContrast) {
+            // Stronger bottom + right-edge scrim for high white-text legibility on bright right regions
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0xFF0B1410).copy(alpha = 0.08f),
+                            0.32f to Color(0xFF0B1410).copy(alpha = 0.28f),
+                            0.62f to Color(0xFF0B1410).copy(alpha = 0.66f),
+                            1.0f to Color(0xFF0B1410).copy(alpha = 0.86f)
+                        )
                     )
-                )
-        )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color(0xFF0B1410).copy(alpha = 0.14f),
+                            1.0f to Color(0xFF0B1410).copy(alpha = 0.42f)
+                        )
+                    )
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Transparent,
+                            0.72f to Color(0xFF0E1411).copy(alpha = 0.36f),
+                            1.0f to Color(0xFF0E1411).copy(alpha = 0.64f)
+                        )
+                    )
+            )
+        }
 
         if (!badgeText.isNullOrBlank()) {
             Surface(
@@ -158,8 +188,8 @@ fun GoalHeroBanner(
                         fontSize = 14.sp,
                         lineHeight = 19.sp
                     ),
-                    color = Color.White.copy(alpha = 0.92f),
-                    maxLines = 2,
+                    color = Color.White.copy(alpha = if (enhancedContrast) 0.96f else 0.92f),
+                    maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }
