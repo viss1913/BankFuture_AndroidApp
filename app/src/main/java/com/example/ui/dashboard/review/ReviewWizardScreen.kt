@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -165,15 +167,16 @@ fun ReviewWizardScreen(
                                 )
                                 TextButton(
                                     onClick = callbacks.onSkipToDashboard,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("wizard_skip_top_btn")
                                 ) {
                                     Text(
-                                        text = "К дашборду",
+                                        text = "Дашборд",
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontSize = 13.5.sp
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         ),
                                         color = EmeraldPrimary,
                                         maxLines = 1,
@@ -224,7 +227,7 @@ fun ReviewWizardScreen(
                         .fillMaxSize()
                         .verticalScroll(stepScrollState)
                         .padding(horizontal = 20.dp)
-                        .padding(top = 14.dp, bottom = 28.dp)
+                        .padding(top = 14.dp, bottom = 52.dp)
                         .testTag("wizard_scroll_container_$flowKey"),
                     contentAlignment = Alignment.TopCenter
                 ) {
@@ -330,8 +333,9 @@ fun ReviewWizardScreen(
 
 @Composable
 private fun PresentationProgressStrip(wizardState: ReviewWizardState) {
-    val labels = if (wizardState.presentationGoals.isNotEmpty()) {
-        wizardState.presentationGoals.map { it.shortLabel }
+    val goalSteps = wizardState.presentationGoals
+    val labels = if (goalSteps.isNotEmpty()) {
+        goalSteps.map { it.shortLabel }
     } else {
         wizardState.activePyramidSteps.map { it.shortTitle }
     }
@@ -397,20 +401,22 @@ private fun PresentationProgressStrip(wizardState: ReviewWizardState) {
             }
         }
 
-        if (compactMode) {
-            val statusCaption = when (wizardState.currentStep) {
-                ReviewWizardStep.INTRO -> "Обзор плана • ${labels.size} ${goalsWord(labels.size)}"
-                ReviewWizardStep.FINAL -> "Итоги и план действий"
-                else -> {
-                    val curLabel = labels.getOrNull(activeIdx).orEmpty()
-                    "Шаг ${activeIdx + 1} из ${labels.size} • $curLabel"
-                }
-            }
+        val fullGoalTitle = goalSteps.getOrNull(activeIdx)?.draft?.goalName
+            ?: labels.getOrNull(activeIdx).orEmpty()
+        val statusCaption = when (wizardState.currentStep) {
+            ReviewWizardStep.INTRO -> "Обзор плана • впереди ${labels.size} ${stepsWord(labels.size)} по целям"
+            ReviewWizardStep.FINAL -> "Все ${labels.size} ${stepsWord(labels.size)} разобраны • Итоги и план действий"
+            else -> "Шаг ${activeIdx + 1} из ${labels.size} • $fullGoalTitle"
+        }
+        if (compactMode || wizardState.currentStep == ReviewWizardStep.INTRO || wizardState.currentStep == ReviewWizardStep.FINAL) {
             Text(
                 text = statusCaption,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 16.sp
+                ),
                 color = EmeraldPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -785,8 +791,9 @@ private fun ReviewWizardBottomBar(
                     OutlinedButton(
                         onClick = onPrevious,
                         shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("wizard_back_btn")
                     ) {
                         Icon(
@@ -798,14 +805,21 @@ private fun ReviewWizardBottomBar(
                     Button(
                         onClick = onEnterDashboard,
                         shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("wizard_enter_dashboard_btn")
                     ) {
                         Text(
-                            text = "Перейти в полный дашборд ПФП",
-                            maxLines = 1,
+                            text = "Открыть дашборд ПФП",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -814,37 +828,48 @@ private fun ReviewWizardBottomBar(
                     val nextLabelRaw = wizardState.nextGoalStepLabel()
                     val nextLabel = when {
                         nextLabelRaw.isNullOrBlank() -> "Далее"
-                        nextLabelRaw.startsWith("Итоги") -> "К итогам и плану"
+                        nextLabelRaw.startsWith("Итоги") -> "К итогам плана"
                         else -> "Далее: $nextLabelRaw"
                     }
                     OutlinedButton(
                         onClick = onPrevious,
                         shape = RoundedCornerShape(999.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("wizard_back_btn")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Назад",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Назад", maxLines = 1, softWrap = false)
+                        Text(
+                            text = "Назад",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     Button(
                         onClick = onNext,
                         shape = RoundedCornerShape(999.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("wizard_next_btn")
                     ) {
                         Text(
                             text = nextLabel,
-                            maxLines = 1,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.5.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )

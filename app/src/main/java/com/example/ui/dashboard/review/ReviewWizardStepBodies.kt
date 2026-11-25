@@ -55,7 +55,9 @@ import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.TerracottaError
 import com.example.util.OnboardingFormatters
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Editorial Athena speech card placed at the very top of every presentation screen.
@@ -128,12 +130,12 @@ fun AthenaStepSpeechCard(
                     Text(
                         text = if (isThinking) "АФИНА • АНАЛИЗИРУЕТ" else "АФИНА • $tag",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.7.sp,
-                            fontWeight = FontWeight.Bold
+                            letterSpacing = 0.6.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 14.sp
                         ),
                         color = BrassSecondary,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -230,7 +232,11 @@ fun ReservePresentationStepBody(
         val rounded = (it * 10.0).roundToInt() / 10.0
         val monthsStr = String.format(java.util.Locale.US, "%.1f", rounded).replace('.', ',')
         if (isThinReserve) {
-            "Обратите внимание: сейчас подушка покрывает ~$monthsStr мес. ваших расходов, а комфортный ориентир — 3–4 мес. По возможности лучше постепенно усилить резерв."
+            if (draft.monthlyReplenishment <= 0.0) {
+                "Обратите внимание: сейчас подушка покрывает ~$monthsStr мес. расходов при комфортном ориентире 3–4 мес. В базовом расчёте обязательная доплата не заложена (0 ₽/мес), чтобы не перегружать бюджет — но при появлении свободных средств лучше добровольно усилить резерв."
+            } else {
+                "Обратите внимание: сейчас подушка покрывает ~$monthsStr мес. расходов, а комфортный ориентир — 3–4 мес. Регулярные пополнения постепенно доведут резерв до безопасного уровня."
+            }
         } else {
             "Отлично: подушка ${OnboardingFormatters.formatRub(draft.initialCapital)} закрывает ~$monthsStr мес. расходов — можно спокойно инвестировать без риска срочных продаж."
         }
@@ -245,6 +251,15 @@ fun ReservePresentationStepBody(
     val instruments = goalDto?.let { PortfolioAnalytics.resolveGoalInitialInstruments(it) }.orEmpty()
     val portfolioTitle = goalDto?.let { PortfolioAnalytics.resolvePortfolioTitle(it) }
         ?: "Ликвидный резервный портфель"
+    val hasMoneyMarketInstrument = instruments.any { inst ->
+        val raw = "${inst.name.orEmpty()} ${inst.productType.orEmpty()}".lowercase()
+        "денежн" in raw || "lqdt" in raw || "sbmm" in raw || "money_market" in raw || "liquidity" in raw
+    }
+    val reserveInstrumentFootnote = if (hasMoneyMarketInstrument) {
+        "Что такое фонды денежного рынка: биржевой аналог накопительного счёта, где доход начисляется ежедневно по ставке, близкой к ключевой ставке ЦБ. Деньги можно вывести за 1 рабочий день без потери накопленных процентов."
+    } else {
+        "Резерв хранится в ликвидных инструментах с предсказуемой доходностью и свободным доступом без потери процентов."
+    }
 
     var contentVisible by remember(goalStep.id, animateTyping) { mutableStateOf(!animateTyping) }
 
@@ -276,7 +291,14 @@ fun ReservePresentationStepBody(
                     projectedCapital = draft.projectedCapital,
                     yieldPercent = draft.effectiveYieldPercent,
                     monthlyLabel = "Доплата в месяц",
-                    endLabel = "Резерв к $targetYear г."
+                    endLabel = "Резерв к $targetYear г.",
+                    monthlySubtext = if (draft.monthlyReplenishment <= 0.0 && isThinReserve) {
+                        "в базе; можно пополнять"
+                    } else if (draft.monthlyReplenishment <= 0.0) {
+                        "сформирован на старте"
+                    } else {
+                        null
+                    }
                 )
 
                 ReserveSafetyGaugeCard(metrics = metrics)
@@ -287,7 +309,9 @@ fun ReservePresentationStepBody(
                         portfolioTitle = portfolioTitle,
                         instruments = instruments,
                         baseRubAmount = draft.initialCapital,
-                        isMonthlyFlow = false
+                        isMonthlyFlow = false,
+                        stepKind = ReviewWizardStep.RESERVE,
+                        footnote = reserveInstrumentFootnote
                     )
                 }
 
@@ -328,8 +352,22 @@ fun LifePresentationStepBody(
         PortfolioAnalytics.resolveGoalMonthlyInstruments(it)
             .ifEmpty { PortfolioAnalytics.resolveGoalInitialInstruments(it) }
     }.orEmpty()
-    val portfolioTitle = goalDto?.let { PortfolioAnalytics.resolvePortfolioTitle(it) }
+    val rawPortfolioTitle = goalDto?.let { PortfolioAnalytics.resolvePortfolioTitle(it) }
         ?: "Накопительное страхование жизни (НСЖ)"
+    val portfolioTitle = if (rawPortfolioTitle.contains("подушка безопасности", ignoreCase = true) ||
+        rawPortfolioTitle.equals("Инструмент защиты в плане", ignoreCase = true)
+    ) {
+        "Накопительное страхование жизни (НСЖ)"
+    } else {
+        rawPortfolioTitle
+    }
+
+    val lifeInstrumentFootnote = buildString {
+        append("В полисе НСЖ главная задача — страховой щит на ${OnboardingFormatters.formatRub(draft.computedInsuranceLimit)} с 1-го дня, а ~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} год. — консервативный гарантированный доход на накопленные взносы.")
+        if (draft.initialCapital > 0.0) {
+            append(" Стартовая сумма ${OnboardingFormatters.formatRub(draft.initialCapital)} выделена из стартового капитала как первый годовой взнос по программе.")
+        }
+    }
 
     var contentVisible by remember(goalStep.id, animateTyping) { mutableStateOf(!animateTyping) }
 
@@ -364,18 +402,26 @@ fun LifePresentationStepBody(
                     projectedCapital = draft.computedInsuranceLimit,
                     yieldPercent = draft.effectiveYieldPercent,
                     monthlyLabel = "Взнос за защиту",
-                    endLabel = "Страховой щит"
+                    endLabel = "Страховой щит",
+                    initialSubtext = if (draft.initialCapital > 0.0) "первый взнос из старта" else "без стартового взноса",
+                    endSubtext = if (draft.effectiveYieldPercent > 0.0) {
+                        "гарант. доход ~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} год."
+                    } else {
+                        "покрытие с 1-го дня"
+                    }
                 )
 
                 LifeLeverageShieldCard(metrics = leverage)
 
                 if (instruments.isNotEmpty()) {
                     GoalInstrumentsExplainerCard(
-                        header = "Инструмент защиты в плане",
+                        header = "Программа защиты в плане",
                         portfolioTitle = portfolioTitle,
                         instruments = instruments,
                         baseRubAmount = draft.monthlyReplenishment,
-                        isMonthlyFlow = true
+                        isMonthlyFlow = true,
+                        stepKind = ReviewWizardStep.LIFE,
+                        footnote = lifeInstrumentFootnote
                     )
                 }
 
@@ -402,6 +448,8 @@ fun PensionPresentationStepBody(
 ) {
     val draft = goalStep.draft
     val targetYear = PresentationInsightsEngine.targetYearForMonths(draft.termMonths)
+    val horizonLabel = termLabelRu(draft.termMonths)
+    val horizonYears = (draft.termMonths / 12.0).coerceAtLeast(1.0)
     val breakdown = remember(draft) { PresentationInsightsEngine.computeCompoundBreakdown(draft) }
     val questions = remember(dashboard, draft, allDrafts, overview) {
         PresentationInsightsEngine.buildQuickQuestionsForStep(
@@ -420,33 +468,100 @@ fun PensionPresentationStepBody(
             .ifEmpty { PortfolioAnalytics.resolveGoalInitialInstruments(it) }
     }.orEmpty()
     val portfolioTitle = goalDto?.let { PortfolioAnalytics.resolvePortfolioTitle(it) }
-        ?: "Долгосрочный портфель ($riskLabel)"
+        ?: "Основной инвестиционный счёт"
+
+    val isPension = goalDto?.let { PortfolioAnalytics.isPensionGoal(it) }
+        ?: (draft.goalTypeId == 1 || draft.goalName.contains("пенси", ignoreCase = true))
 
     val desiredNow = goalStep.desiredMonthlyIncomeInitial
-    val desiredFuture = goalStep.desiredMonthlyIncomeWithInflation
-    val marketAndStatePct = breakdown.marketPct + breakdown.statePct
+    val rawDesiredFuture = goalStep.desiredMonthlyIncomeWithInflation
+    val impliedInfl = if (desiredNow != null && rawDesiredFuture != null && rawDesiredFuture > desiredNow * 1.02) {
+        ((rawDesiredFuture / desiredNow).pow(1.0 / horizonYears) - 1.0) * 100.0
+    } else {
+        null
+    }
+    val inflationPct = (goalStep.inflationRatePercent ?: impliedInfl)?.takeIf { it in 0.5..30.0 } ?: 5.6
+    val inflationFactor = (1.0 + inflationPct / 100.0).pow(horizonYears)
+    val desiredFuture = rawDesiredFuture ?: desiredNow?.let { (it * inflationFactor).roundToLong().toDouble() }
 
+    val impliedPayoutYield = if (desiredFuture != null && draft.projectedCapital > 0.0) {
+        ((desiredFuture * 12.0 / draft.projectedCapital) * 100.0).takeIf { it in 4.0..25.0 }
+    } else {
+        null
+    }
+    val payoutYieldPct = goalStep.payoutYieldPercent
+        ?: goalDto?.summary?.payoutYieldPercent
+        ?: goalDto?.passiveIncomeCalculation?.yieldPercent
+        ?: impliedPayoutYield
+        ?: draft.effectiveYieldPercent
+
+    val pensionModel = remember(
+        isPension,
+        desiredNow,
+        desiredFuture,
+        inflationPct,
+        payoutYieldPct,
+        draft.projectedCapital,
+        goalStep.statePensionMonthlyToday,
+        goalStep.statePensionMonthlyFuture,
+        goalStep.pensionGapToday,
+        goalStep.pensionGapFuture,
+        dashboard.avgMonthlyIncome
+    ) {
+        if (isPension && desiredNow != null) {
+            computePensionPresentationModel(
+                desiredNow = desiredNow,
+                desiredFuture = desiredFuture,
+                inflationFactor = inflationFactor,
+                requiredCapital = draft.projectedCapital,
+                payoutYieldPct = payoutYieldPct,
+                backendStatePensionToday = goalStep.statePensionMonthlyToday,
+                backendStatePensionFuture = goalStep.statePensionMonthlyFuture,
+                backendGapToday = goalStep.pensionGapToday,
+                backendGapFuture = goalStep.pensionGapFuture,
+                clientMonthlyIncome = dashboard.avgMonthlyIncome
+            )
+        } else {
+            null
+        }
+    }
+
+    val marketAndStatePct = breakdown.marketPct + breakdown.statePct
     val incomeSourcePhrase = if (breakdown.stateSupport > 0.0) {
         "доход портфеля и налоговые льготы"
     } else {
         "инвестиционный доход портфеля"
     }
-    val speech = if (desiredNow != null && desiredFuture != null) {
-        "Чтобы с $targetYear года получать пассивный доход ${OnboardingFormatters.formatRub(desiredNow)}/мес в сегодняшних ценах (с учётом инфляции это ${OnboardingFormatters.formatRub(desiredFuture)}/мес), нужен капитал ${OnboardingFormatters.formatRub(draft.projectedCapital)}. Для этого достаточно откладывать ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес — около $marketAndStatePct% суммы заработает время и рынок."
-    } else {
-        "На горизонте ${termLabelRu(draft.termMonths)} (до $targetYear г.) работает главный секрет инвестиций — сложный процент. Вы откладываете ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес, а к финалу получаете ${OnboardingFormatters.formatRub(draft.projectedCapital)}, из которых $marketAndStatePct% приносит $incomeSourcePhrase."
+
+    val speech = when {
+        isPension && pensionModel != null -> buildString {
+            append("Ваш ориентир по пенсии — ${OnboardingFormatters.formatRub(pensionModel.desiredNow)}/мес в сегодняшних деньгах. ")
+            append("Прогноз государственной пенсии — около ${OnboardingFormatters.formatRub(pensionModel.statePensionToday)}/мес, значит не хватает ${OnboardingFormatters.formatRub(pensionModel.gapToday)}/мес. ")
+            append("С учётом инфляции ~${OnboardingFormatters.formatPercent(inflationPct)} в год к $targetYear году это уже ${OnboardingFormatters.formatRub(pensionModel.gapFuture)}/мес. ")
+            append("Чтобы получать эту прибавку за счёт процентов, понадобится капитал ${OnboardingFormatters.formatRub(draft.projectedCapital)} под ~${OnboardingFormatters.formatPercent(payoutYieldPct)} годовых — для этого план закладывает ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес.")
+        }
+        !isPension && desiredNow != null && desiredFuture != null -> buildString {
+            append("Желаемый пассивный доход в сегодняшних деньгах — ${OnboardingFormatters.formatRub(desiredNow)}/мес, а с учётом инфляции ~${OnboardingFormatters.formatPercent(inflationPct)} в год к $targetYear году это уже ${OnboardingFormatters.formatRub(desiredFuture)}/мес. ")
+            append("Для получения ${OnboardingFormatters.formatRub(desiredFuture)}/мес понадобится капитал ${OnboardingFormatters.formatRub(draft.projectedCapital)} под доходность ~${OnboardingFormatters.formatPercent(payoutYieldPct)} годовых — именно эти проценты и будут давать пассивный доход. ")
+            append("Для накопления достаточно откладывать ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес.")
+        }
+        else -> {
+            "На горизонте $horizonLabel (до $targetYear г.) работает главный секрет инвестиций — сложный процент. Вы откладываете ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес, а к финалу получаете ${OnboardingFormatters.formatRub(draft.projectedCapital)}, из которых $marketAndStatePct% приносит $incomeSourcePhrase."
+        }
     }
+
+    val compoundFootnote = "Расчётные допущения: показана ожидаемая номинальная доходность портфеля (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} год.) с реинвестированием дохода${if (breakdown.stateSupport > 0.0) " и учётом налоговых льгот/господдержки" else ""}. Итоговые цифры не являются гарантией — мы пересматриваем план и параметры на ребалансировке каждые 3 месяца."
 
     var contentVisible by remember(goalStep.id, animateTyping) { mutableStateOf(!animateTyping) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AthenaStepSpeechCard(
             transitionKey = "${goalStep.id}_${draft.monthlyReplenishment.toLong()}",
-            tag = "ШАГ $stepNumber ИЗ $totalSteps • ДОЛГИЙ ГОРИЗОНТ",
+            tag = if (isPension) "ШАГ $stepNumber ИЗ $totalSteps • ПЕНСИЯ" else "ШАГ $stepNumber ИЗ $totalSteps • ПАССИВНЫЙ ДОХОД",
             title = draft.goalName,
             message = speech,
             secondaryNote = if (breakdown.stateSupport > 0.0) {
-                "Дополнительный плюс: налоговые вычеты и льготы добавляют к этой цели около +${OnboardingFormatters.formatRub(breakdown.stateSupport)}."
+                "Дополнительный плюс: налоговые вычеты и господдержка добавляют к этой цели около +${OnboardingFormatters.formatRub(breakdown.stateSupport)}."
             } else {
                 "Портфель собран под профиль «$riskLabel» — на длинном сроке это помогает обгонять инфляцию."
             },
@@ -473,20 +588,31 @@ fun PensionPresentationStepBody(
                     endLabel = "Капитал к $targetYear г."
                 )
 
-                // Crystal-clear passive income target banner (mirrors Page 7 of the PDF!)
-                if (desiredNow != null) {
+                if (isPension && pensionModel != null) {
+                    PensionTargetCard(
+                        model = pensionModel,
+                        targetYear = targetYear,
+                        horizonLabel = horizonLabel,
+                        inflationPct = inflationPct,
+                        requiredCapital = draft.projectedCapital,
+                        payoutYieldPct = payoutYieldPct
+                    )
+                } else if (desiredNow != null) {
                     PassiveIncomeTargetCard(
                         desiredNow = desiredNow,
                         desiredFuture = desiredFuture,
                         targetYear = targetYear,
+                        horizonLabel = horizonLabel,
                         requiredCapital = draft.projectedCapital,
-                        inflationPct = goalStep.inflationRatePercent
+                        inflationPct = inflationPct,
+                        payoutYieldPct = payoutYieldPct
                     )
                 }
 
                 CompoundGrowth3LayerCard(
                     breakdown = breakdown,
-                    termMonths = draft.termMonths
+                    termMonths = draft.termMonths,
+                    footnote = compoundFootnote
                 )
 
                 if (instruments.isNotEmpty()) {
@@ -495,7 +621,8 @@ fun PensionPresentationStepBody(
                         portfolioTitle = portfolioTitle,
                         instruments = instruments,
                         baseRubAmount = draft.monthlyReplenishment.takeIf { it > 0.0 } ?: draft.initialCapital,
-                        isMonthlyFlow = draft.monthlyReplenishment > 0.0
+                        isMonthlyFlow = draft.monthlyReplenishment > 0.0,
+                        stepKind = ReviewWizardStep.PENSION
                     )
                 }
 
@@ -542,11 +669,27 @@ fun MainGoalPresentationStepBody(
             .ifEmpty { PortfolioAnalytics.resolveGoalInitialInstruments(it) }
     }.orEmpty()
     val portfolioTitle = goalDto?.let { PortfolioAnalytics.resolvePortfolioTitle(it) }
-        ?: "Портфель цели ($riskLabel)"
+        ?: "Основной инвестиционный счёт"
 
     val goalShare = overview.goalShares.firstOrNull { it.goalIndex == draft.goalIndex }
     val sharePct = goalShare?.shareOfMonthlyPct ?: 0
     val isHeaviestDeficit = goalShare?.isHeaviestBurden == true && overview.budgetStatus == BudgetHealthStatus.DEFICIT
+
+    val equitySharePct = instruments
+        .filter { inst ->
+            val raw = "${inst.name.orEmpty()} ${inst.productType.orEmpty()}".lowercase()
+            "акци" in raw || "stock" in raw || "equit" in raw
+        }
+        .sumOf { it.share ?: 0.0 }
+        .roundToInt()
+
+    val shortTermEquityFootnote = if (draft.termMonths <= 36 && equitySharePct >= 15) {
+        "Почему на горизонте ${termLabelRu(draft.termMonths)} в портфеле есть акции (~$equitySharePct%): умеренная доля акций помогает обгонять инфляцию и снижать ежемесячный взнос, а облигации сглаживают колебания. За 6–12 месяцев до покупки долю акций рекомендуется плавно перевести в вклады и фонды денежного рынка — отслеживаем это на ребалансировке каждые 3 месяца."
+    } else {
+        null
+    }
+
+    val capitalBuildFootnote = "Расчётные допущения: показана ожидаемая номинальная доходность портфеля (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} год.) с реинвестированием дохода; итоговая цель приведена в будущих ценах с учётом инфляции и уточняется на ребалансировке каждые 3 месяца."
 
     val speech = buildString {
         append("Чтобы реализовать цель «${draft.goalName}» через ${termLabelRu(draft.termMonths)} (в $targetYear г.), понадобится ${OnboardingFormatters.formatRub(draft.projectedCapital)} с учётом инфляции. ")
@@ -568,7 +711,7 @@ fun MainGoalPresentationStepBody(
         isHeaviestDeficit ->
             "Эта цель создаёт основную нагрузку на бюджет. Если платёж ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес сейчас велик — после презентации в дашборде стоит увеличить её срок или уменьшить бюджет покупки."
         draft.targetAmountInitial > 0.0 && draft.projectedCapital > draft.targetAmountInitial * 1.04 ->
-            "Цена сегодня — ${OnboardingFormatters.formatRub(draft.targetAmountInitial)}, а к $targetYear г. с инфляцией ориентир ${OnboardingFormatters.formatRub(draft.projectedCapital)}. Взнос уже посчитан на будущую цену."
+            "Цена сегодня — ${OnboardingFormatters.formatRub(draft.targetAmountInitial)}, а к $targetYear г. с базовой инфляцией ориентир ${OnboardingFormatters.formatRub(draft.projectedCapital)}. Взнос уже посчитан на будущую цену и будет актуализироваться каждые 3 месяца."
         else ->
             "Чем ближе $targetYear год, тем выше доля защитных инструментов (вклады и облигации), чтобы к дате покупки деньги не просели."
     }
@@ -610,12 +753,16 @@ fun MainGoalPresentationStepBody(
                 if (draft.targetAmountInitial > 0.0 && draft.projectedCapital > draft.targetAmountInitial * 1.02) {
                     MainGoalInflationAndBudgetCard(
                         draft = draft,
-                        budget = null
+                        budget = null,
+                        inflationPct = goalStep.inflationRatePercent
                     )
                 }
 
-                // Clear breakdown: Start capital + Your monthly deposits + Investment income (Pages 10 & 12 of PDF)
-                GoalCapitalBuildBreakdownCard(breakdown = capitalBuild)
+                // Clear breakdown: Start capital + Your monthly deposits + Investment income
+                GoalCapitalBuildBreakdownCard(
+                    breakdown = capitalBuild,
+                    footnote = capitalBuildFootnote
+                )
 
                 if (instruments.isNotEmpty()) {
                     GoalInstrumentsExplainerCard(
@@ -627,7 +774,9 @@ fun MainGoalPresentationStepBody(
                         portfolioTitle = portfolioTitle,
                         instruments = instruments,
                         baseRubAmount = draft.monthlyReplenishment.takeIf { it > 0.0 } ?: draft.initialCapital,
-                        isMonthlyFlow = draft.monthlyReplenishment > 0.0
+                        isMonthlyFlow = draft.monthlyReplenishment > 0.0,
+                        stepKind = ReviewWizardStep.MAIN_GOAL,
+                        footnote = shortTermEquityFootnote
                     )
                 }
 
@@ -640,17 +789,103 @@ fun MainGoalPresentationStepBody(
     }
 }
 
+private data class PensionPresentationModel(
+    val desiredNow: Double,
+    val statePensionToday: Double,
+    val gapToday: Double,
+    val gapFuture: Double,
+    val isEstimatedStatePension: Boolean,
+    val capitalCoversFullDesired: Boolean
+)
+
+private fun computePensionPresentationModel(
+    desiredNow: Double,
+    desiredFuture: Double?,
+    inflationFactor: Double,
+    requiredCapital: Double,
+    payoutYieldPct: Double,
+    backendStatePensionToday: Double?,
+    backendStatePensionFuture: Double?,
+    backendGapToday: Double?,
+    backendGapFuture: Double?,
+    clientMonthlyIncome: Double?
+): PensionPresentationModel {
+    val safeFactor = inflationFactor.coerceAtLeast(1.0)
+    val capitalMonthlyFuture = if (requiredCapital > 0.0 && payoutYieldPct > 0.0) {
+        (requiredCapital * (payoutYieldPct / 100.0) / 12.0)
+    } else {
+        desiredFuture ?: (desiredNow * safeFactor)
+    }
+    val capitalMonthlyToday = capitalMonthlyFuture / safeFactor
+
+    if (backendStatePensionToday != null || backendGapToday != null || backendGapFuture != null) {
+        val stateToday = backendStatePensionToday
+            ?: backendStatePensionFuture?.let { it / safeFactor }
+            ?: backendGapToday?.let { (desiredNow - it).coerceAtLeast(0.0) }
+            ?: 0.0
+        val gapToday = backendGapToday ?: (desiredNow - stateToday).coerceAtLeast(0.0)
+        val gapFuture = backendGapFuture ?: (gapToday * safeFactor).roundToLong().toDouble()
+        return PensionPresentationModel(
+            desiredNow = desiredNow,
+            statePensionToday = stateToday.roundToLong().toDouble(),
+            gapToday = gapToday.roundToLong().toDouble(),
+            gapFuture = gapFuture.roundToLong().toDouble(),
+            isEstimatedStatePension = false,
+            capitalCoversFullDesired = false
+        )
+    }
+
+    // Check whether backend already deducted state pension when computing requiredCapital
+    if (capitalMonthlyToday < desiredNow * 0.90 && (desiredNow - capitalMonthlyToday) >= 4_000.0) {
+        val inferredStateToday = (desiredNow - capitalMonthlyToday).coerceAtLeast(0.0)
+        return PensionPresentationModel(
+            desiredNow = desiredNow,
+            statePensionToday = inferredStateToday.roundToLong().toDouble(),
+            gapToday = capitalMonthlyToday.roundToLong().toDouble(),
+            gapFuture = capitalMonthlyFuture.roundToLong().toDouble(),
+            isEstimatedStatePension = false,
+            capitalCoversFullDesired = false
+        )
+    }
+
+    // Indicative Russian SFR state pension estimate based on client's monthly income
+    val indicativeStateToday = estimateRussianStatePensionToday(clientMonthlyIncome)
+    val gapToday = (desiredNow - indicativeStateToday).coerceAtLeast(0.0)
+    val gapFuture = (gapToday * safeFactor).roundToLong().toDouble()
+    return PensionPresentationModel(
+        desiredNow = desiredNow,
+        statePensionToday = indicativeStateToday,
+        gapToday = gapToday.roundToLong().toDouble(),
+        gapFuture = gapFuture,
+        isEstimatedStatePension = true,
+        capitalCoversFullDesired = true
+    )
+}
+
+private fun estimateRussianStatePensionToday(clientMonthlyIncome: Double?): Double {
+    val income = (clientMonthlyIncome ?: 120_000.0).coerceAtLeast(25_000.0)
+    // Russian SFR 2026 baseline: fixed payment (~8 907 RUB) + accrued IPK (capped at 10 pts/yr * ~30 yrs * ~146 RUB)
+    val annualContributionBase = (income * 12.0).coerceAtMost(2_759_000.0)
+    val ipkPerYear = ((annualContributionBase / 2_759_000.0) * 10.0).coerceIn(1.2, 10.0)
+    val estimatedTotalIpk = (ipkPerYear * 25.0).coerceIn(30.0, 210.0)
+    val rawPension = 8_907.0 + estimatedTotalIpk * 145.69
+    return ((rawPension / 1_000.0).roundToLong() * 1_000.0).coerceIn(18_000.0, 39_000.0)
+}
+
 /**
- * Plain-language passive income card (mirrors Page 7 of the PDF):
- * Desired monthly income in today's money -> future inflation-adjusted income -> required capital.
+ * Plain-language passive income card:
+ * Desired monthly income in today's money -> future inflation-adjusted income ->
+ * honest inflation & 3-month rebalancing note -> required capital & capital yield.
  */
 @Composable
 private fun PassiveIncomeTargetCard(
     desiredNow: Double,
     desiredFuture: Double?,
     targetYear: Int,
+    horizonLabel: String,
     requiredCapital: Double,
-    inflationPct: Double?
+    inflationPct: Double,
+    payoutYieldPct: Double
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -662,64 +897,217 @@ private fun PassiveIncomeTargetCard(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "КАКОЙ ПАССИВНЫЙ ДОХОД ВЫ ПОЛУЧИТЕ",
+                text = "КАК ПОЛУЧИТСЯ ВАШ ПАССИВНЫЙ ДОХОД",
                 style = MaterialTheme.typography.labelSmall.copy(
                     letterSpacing = 0.6.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = EmeraldPrimary
             )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "В сегодняшних рублях",
+                        text = "В сегодняшних деньгах",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = MutedSageOnSurfaceVariant,
+                        maxLines = 2
                     )
                     Text(
                         text = "${OnboardingFormatters.formatRub(desiredNow)}/мес",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = CharcoalOnBackground,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (desiredFuture != null && desiredFuture > desiredNow * 1.03) {
                     Column(
                         modifier = Modifier.weight(1.1f),
-                        horizontalAlignment = Alignment.End
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "В $targetYear г. с инфляцией",
+                            text = "С инфляцией ~${OnboardingFormatters.formatPercent(inflationPct)} в $targetYear г.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSageOnSurfaceVariant
+                            color = MutedSageOnSurfaceVariant,
+                            maxLines = 2
                         )
                         Text(
                             text = "${OnboardingFormatters.formatRub(desiredFuture)}/мес",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = EmeraldPrimary,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
-            val inflNote = inflationPct?.let {
-                " (при инфляции ~${OnboardingFormatters.formatPercent(it)} в год)"
-            }.orEmpty()
+
+            HorizontalDivider(color = EmeraldPrimary.copy(alpha = 0.16f))
+
+            val targetIncomeStr = OnboardingFormatters.formatRub(desiredFuture ?: desiredNow)
             Text(
-                text = "Чтобы капитал сам приносил этот доход каждый месяц без проедания, к $targetYear году нужно накопить ${OnboardingFormatters.formatRub(requiredCapital)}$inflNote.",
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                text = "Для получения $targetIncomeStr/мес нам понадобится капитал ${OnboardingFormatters.formatRub(requiredCapital)}. Мы заложили доходность капитала ~${OnboardingFormatters.formatPercent(payoutYieldPct)} годовых — именно эти проценты и будут давать пассивный доход, не проедая сам капитал.",
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.5.sp),
+                color = CharcoalOnBackground
+            )
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = PureCardSurface.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.18f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Понимаю, инфляция (~${OnboardingFormatters.formatPercent(inflationPct)} в год) заложена ниже, чем мы сейчас наблюдаем, но на горизонте $horizonLabel рассчитываем, что она снизится. В любом случае мы будем следить за ситуацией и через 3 месяца сделаем ребалансировку плана — обновим стоимость, инфляцию, доходность и другие параметры.",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 17.5.sp
+                    ),
+                    color = EmeraldPrimary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Dedicated Pension target card:
+ * Desired pension today -> State pension forecast -> Monthly shortfall today & inflation-adjusted ->
+ * Required capital & yield generating the pension supplement -> Honest inflation & 3-month rebalancing note.
+ */
+@Composable
+private fun PensionTargetCard(
+    model: PensionPresentationModel,
+    targetYear: Int,
+    horizonLabel: String,
+    inflationPct: Double,
+    requiredCapital: Double,
+    payoutYieldPct: Double
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MintSageContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("presentation_pension_target_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "РАСЧЁТ ВАШЕЙ ПЕНСИИ",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 0.6.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = EmeraldPrimary
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PensionBreakdownRow(
+                    label = "Желаемая пенсия сегодня",
+                    value = "${OnboardingFormatters.formatRub(model.desiredNow)}/мес",
+                    valueColor = CharcoalOnBackground
+                )
+                PensionBreakdownRow(
+                    label = if (model.isEstimatedStatePension) {
+                        "Прогноз госпенсии (ориентир СФР)"
+                    } else {
+                        "Прогноз государственной пенсии"
+                    },
+                    value = "~${OnboardingFormatters.formatRub(model.statePensionToday)}/мес",
+                    valueColor = MutedSageOnSurfaceVariant
+                )
+                PensionBreakdownRow(
+                    label = "Не хватает сегодня",
+                    value = "${OnboardingFormatters.formatRub(model.gapToday)}/мес",
+                    valueColor = BrassSecondary
+                )
+                PensionBreakdownRow(
+                    label = "Не хватает в $targetYear г. (инфляция ~${OnboardingFormatters.formatPercent(inflationPct)})",
+                    value = "${OnboardingFormatters.formatRub(model.gapFuture)}/мес",
+                    valueColor = EmeraldPrimary,
+                    bold = true
+                )
+            }
+
+            HorizontalDivider(color = EmeraldPrimary.copy(alpha = 0.16f))
+
+            val capitalExplanation = if (model.capitalCoversFullDesired) {
+                "Чтобы закрыть нехватку и сохранить привычный уровень жизни, план формирует капитал ${OnboardingFormatters.formatRub(requiredCapital)} под доходность ~${OnboardingFormatters.formatPercent(payoutYieldPct)} годовых (с запасом поверх госпенсии). Именно эти проценты будут давать ежемесячную прибавку к пенсии."
+            } else {
+                "Для получения недостающих ${OnboardingFormatters.formatRub(model.gapFuture)}/мес понадобится капитал ${OnboardingFormatters.formatRub(requiredCapital)}. Мы заложили доходность капитала ~${OnboardingFormatters.formatPercent(payoutYieldPct)} годовых — именно эти проценты и будут доплачивать нужную сумму к государственной пенсии."
+            }
+            Text(
+                text = capitalExplanation,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.5.sp),
+                color = CharcoalOnBackground
+            )
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = PureCardSurface.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.18f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Понимаю, инфляция (~${OnboardingFormatters.formatPercent(inflationPct)} в год) заложена ниже, чем мы сейчас наблюдаем, но на горизонте $horizonLabel рассчитываем, что она снизится. В любом случае мы будем следить за ситуацией и через 3 месяца сделаем ребалансировку плана — обновим прогноз, инфляцию, доходность и другие параметры.",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 17.5.sp
+                    ),
+                    color = EmeraldPrimary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun PensionBreakdownRow(
+    label: String,
+    value: String,
+    valueColor: Color,
+    bold: Boolean = false
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = CharcoalOnBackground,
+            maxLines = 2,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold
+            ),
+            color = valueColor,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -795,8 +1183,13 @@ private fun GoalInstrumentsExplainerCard(
     portfolioTitle: String,
     instruments: List<PortfolioInstrumentLine>,
     baseRubAmount: Double,
-    isMonthlyFlow: Boolean
+    isMonthlyFlow: Boolean,
+    stepKind: ReviewWizardStep = ReviewWizardStep.MAIN_GOAL,
+    footnote: String? = null
 ) {
+    val cleanTitle = portfolioTitle.trim()
+    val showSubtitle = cleanTitle.isNotBlank() && !cleanTitle.equals(header.trim(), ignoreCase = true)
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = PureCardSurface,
@@ -817,17 +1210,19 @@ private fun GoalInstrumentsExplainerCard(
                     color = BrassSecondary,
                     maxLines = 2
                 )
-                Text(
-                    text = portfolioTitle,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary,
-                    maxLines = 2
-                )
+                if (showSubtitle) {
+                    Text(
+                        text = cleanTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = EmeraldPrimary,
+                        maxLines = 2
+                    )
+                }
             }
 
             instruments.forEachIndexed { idx, item ->
                 if (idx > 0) HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
-                val name = humanInstrumentName(item)
+                val name = humanInstrumentName(item, stepKind)
                 val sharePct = item.share?.takeIf { it > 0.0 }
                 val rubForLine = item.amount?.takeIf { it > 0.0 }
                     ?: if (baseRubAmount > 0.0 && sharePct != null) baseRubAmount * (sharePct / 100.0) else null
@@ -852,7 +1247,13 @@ private fun GoalInstrumentsExplainerCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         val meta = buildList {
-                            sharePct?.let { add("доля ${it.roundToInt()}%") }
+                            sharePct?.let { pct ->
+                                if (instruments.size == 1 && pct >= 99.5) {
+                                    add(if (isMonthlyFlow) "весь взнос цели" else "вся сумма цели")
+                                } else {
+                                    add("доля ${pct.roundToInt()}%")
+                                }
+                            }
                             item.yield?.takeIf { it > 0.0 }?.let {
                                 add("~${OnboardingFormatters.formatPercent(it)} год.")
                             }
@@ -897,14 +1298,41 @@ private fun GoalInstrumentsExplainerCard(
                     }
                 }
             }
+
+            if (!footnote.isNullOrBlank()) {
+                HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
+                Text(
+                    text = footnote,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.5.sp
+                    ),
+                    color = MutedSageOnSurfaceVariant
+                )
+            }
         }
     }
 }
 
-private fun humanInstrumentName(item: PortfolioInstrumentLine): String {
+private fun humanInstrumentName(
+    item: PortfolioInstrumentLine,
+    stepKind: ReviewWizardStep = ReviewWizardStep.MAIN_GOAL
+): String {
     val cleanName = PortfolioAnalytics.sanitizeStrategyText(item.name)
         ?.takeIf { it.isNotBlank() && !it.equals("OTHER", ignoreCase = true) }
-    if (cleanName != null) return cleanName
+    if (cleanName != null) {
+        val isLifeContext = stepKind == ReviewWizardStep.LIFE ||
+            item.productType.equals("NSJ", ignoreCase = true) ||
+            item.productType.equals("LIFE", ignoreCase = true) ||
+            cleanName.contains("страхован", ignoreCase = true)
+        if (isLifeContext && cleanName.contains("подушка безопасности", ignoreCase = true)) {
+            return cleanName.replace(
+                Regex("подушка безопасности", RegexOption.IGNORE_CASE),
+                "Накопительное страхование жизни"
+            )
+        }
+        return cleanName
+    }
     return when (item.productType?.uppercase()) {
         "DEPOSIT", "SAVINGS" -> "Банковский вклад / накопительный счёт"
         "BONDS", "OFZ" -> "Портфель облигаций"

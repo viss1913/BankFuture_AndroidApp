@@ -191,12 +191,23 @@ object PortfolioAnalytics {
     }
 
     fun effectiveGoalYieldPercent(goal: CalculatedGoalResultDto): Double? {
-        return goal.summary?.accumulationYieldPercent
+        val direct = goal.summary?.accumulationYieldPercent
             ?: goal.summary?.portfolioYieldAnnual
             ?: goal.summary?.payoutYieldPercent
             ?: goal.summary?.investmentYieldPercent
             ?: goal.financials?.portfolioYieldAnnualPercent
             ?: goal.passiveIncomeCalculation?.yieldPercent
+        if (direct != null && direct > 0.0) return direct
+
+        val instruments = resolveGoalInitialInstruments(goal)
+            .ifEmpty { resolveGoalMonthlyInstruments(goal) }
+        val weighted = instruments.mapNotNull { inst ->
+            val y = inst.yield?.takeIf { it > 0.0 } ?: return@mapNotNull null
+            val w = (inst.share ?: inst.amount ?: 1.0).coerceAtLeast(0.01)
+            w to y
+        }
+        val totalW = weighted.sumOf { it.first }
+        return if (totalW > 0.0) weighted.sumOf { it.first * it.second } / totalW else null
     }
 
     fun allGoalInstruments(goal: CalculatedGoalResultDto): List<PortfolioInstrumentLine> {
@@ -428,7 +439,15 @@ object PortfolioAnalytics {
                 ?: goal.details?.portfolio?.name?.takeIf { it.isNotBlank() }
                 ?: goal.details?.programName?.takeIf { it.isNotBlank() }
         )
-        if (!explicit.isNullOrBlank()) return explicit
+        if (!explicit.isNullOrBlank()) {
+            if (explicit.equals("Основной", ignoreCase = true)) {
+                return "Основной инвестиционный счёт"
+            }
+            if (isLifeGoal(goal) && explicit.contains("подушка безопасности", ignoreCase = true)) {
+                return "Накопительное страхование жизни (НСЖ)"
+            }
+            return explicit
+        }
 
         return when {
             isReserveGoal(goal) -> "Консервативный резерв"

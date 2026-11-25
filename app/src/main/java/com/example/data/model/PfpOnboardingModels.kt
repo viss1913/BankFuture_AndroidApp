@@ -445,7 +445,11 @@ data class GoalCalculationSummary(
     @Json(name = "premium_frequency") val premiumFrequency: String? = null,
     @Json(name = "target_coverage") val targetCoverage: Double? = null,
     @Json(name = "expected_cash_value") val expectedCashValue: Double? = null,
-    @Json(name = "investment_yield_percent") val investmentYieldPercent: Double? = null
+    @Json(name = "investment_yield_percent") val investmentYieldPercent: Double? = null,
+    @Json(name = "state_pension_monthly_today") val statePensionMonthlyToday: Double? = null,
+    @Json(name = "state_pension_monthly_future") val statePensionMonthlyFuture: Double? = null,
+    @Json(name = "pension_gap_today") val pensionGapToday: Double? = null,
+    @Json(name = "pension_gap_future") val pensionGapFuture: Double? = null
 )
 
 @JsonClass(generateAdapter = true)

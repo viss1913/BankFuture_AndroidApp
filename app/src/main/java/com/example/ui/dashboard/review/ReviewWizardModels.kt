@@ -98,7 +98,12 @@ data class PresentationGoalStep(
     val shortLabel: String,
     val desiredMonthlyIncomeInitial: Double? = null,
     val desiredMonthlyIncomeWithInflation: Double? = null,
-    val inflationRatePercent: Double? = null
+    val inflationRatePercent: Double? = null,
+    val payoutYieldPercent: Double? = null,
+    val statePensionMonthlyToday: Double? = null,
+    val statePensionMonthlyFuture: Double? = null,
+    val pensionGapToday: Double? = null,
+    val pensionGapFuture: Double? = null
 )
 
 data class ReviewWizardState(
@@ -339,20 +344,15 @@ object ReviewWizardCalculator {
 
             fun appendStep(idx: Int, g: CalculatedGoalResultDto, kind: ReviewWizardStep) {
                 val draft = createDraft(idx, g, kind)
-                val shortLabel = when (kind) {
-                    ReviewWizardStep.RESERVE -> "Резерв"
-                    ReviewWizardStep.LIFE -> "Защита"
-                    ReviewWizardStep.PENSION -> {
-                        val raw = draft.goalName
-                        if (raw.contains("пассив", ignoreCase = true)) "Доход" else "Пенсия"
-                    }
-                    else -> draft.goalName.trim().take(14)
-                }
+                val shortLabel = buildSmartShortLabel(draft.goalName, kind, g)
                 val desiredInit = g.passiveIncomeCalculation?.desiredMonthlyIncomeInitial
                     ?: g.summary?.desiredMonthlyIncome
+                    ?: if (kind == ReviewWizardStep.PENSION) PortfolioAnalytics.effectiveDesiredMonthlyIncomeToday(g) else null
                 val desiredFuture = g.passiveIncomeCalculation?.desiredMonthlyIncomeWithInflation
                     ?: g.summary?.projectedMonthlyIncome
                 val inflRate = g.summary?.inflationRate ?: g.financials?.inflationAnnualPercent
+                val payoutYield = g.summary?.payoutYieldPercent
+                    ?: g.passiveIncomeCalculation?.yieldPercent
                 add(
                     PresentationGoalStep(
                         id = "goal_${idx}_${kind.analyticsKey}",
@@ -362,7 +362,12 @@ object ReviewWizardCalculator {
                         shortLabel = shortLabel,
                         desiredMonthlyIncomeInitial = desiredInit?.takeIf { it > 0.0 },
                         desiredMonthlyIncomeWithInflation = desiredFuture?.takeIf { it > 0.0 },
-                        inflationRatePercent = inflRate?.takeIf { it > 0.0 }
+                        inflationRatePercent = inflRate?.takeIf { it > 0.0 },
+                        payoutYieldPercent = payoutYield?.takeIf { it > 0.0 },
+                        statePensionMonthlyToday = g.summary?.statePensionMonthlyToday?.takeIf { it > 0.0 },
+                        statePensionMonthlyFuture = g.summary?.statePensionMonthlyFuture?.takeIf { it > 0.0 },
+                        pensionGapToday = g.summary?.pensionGapToday?.takeIf { it > 0.0 },
+                        pensionGapFuture = g.summary?.pensionGapFuture?.takeIf { it > 0.0 }
                     )
                 )
             }
@@ -482,9 +487,15 @@ object ReviewWizardCalculator {
 
     fun effectiveYieldForRisk(draft: GoalTuningDraft): Double {
         return when (draft.step) {
-            ReviewWizardStep.RESERVE -> when (draft.reserveChoice) {
-                ReserveInstrumentChoice.DEPOSIT -> 14.5
-                ReserveInstrumentChoice.MONEY_MARKET_FINAM -> 15.8
+            ReviewWizardStep.RESERVE -> {
+                if (!draft.modified && draft.baseYieldPercent > 0.0) {
+                    draft.baseYieldPercent
+                } else {
+                    when (draft.reserveChoice) {
+                        ReserveInstrumentChoice.DEPOSIT -> 14.5
+                        ReserveInstrumentChoice.MONEY_MARKET_FINAM -> 15.8
+                    }
+                }
             }
             ReviewWizardStep.LIFE -> draft.baseYieldPercent.takeIf { it > 0.0 } ?: 10.5
             else -> {
@@ -897,6 +908,53 @@ object ReviewWizardCalculator {
         ReviewWizardStep.LIFE -> 5
         ReviewWizardStep.PENSION -> 1
         else -> 4
+    }
+
+    private fun buildSmartShortLabel(
+        goalName: String,
+        kind: ReviewWizardStep,
+        goal: CalculatedGoalResultDto
+    ): String {
+        val clean = goalName.trim()
+        val lower = clean.lowercase()
+        return when (kind) {
+            ReviewWizardStep.RESERVE -> "Резерв"
+            ReviewWizardStep.LIFE -> "Защита"
+            ReviewWizardStep.PENSION -> {
+                if (PortfolioAnalytics.isPensionGoal(goal) || "пенси" in lower) {
+                    "Пенсия"
+                } else {
+                    "Доход"
+                }
+            }
+            else -> when {
+                "первый взнос" in lower -> "Первый взнос"
+                "образов" in lower || "вуз" in lower -> "Образование"
+                "квартир" in lower -> "Квартира"
+                "загородн" in lower || "дом" in lower -> "Дом"
+                "авто" in lower || "машин" in lower -> "Автомобиль"
+                "ремонт" in lower -> "Ремонт"
+                "путешеств" in lower || "отпуск" in lower -> "Путешествие"
+                "переезд" in lower -> "Переезд"
+                "бизнес" in lower -> "Бизнес"
+                "свадьб" in lower -> "Свадьба"
+                clean.length <= 14 -> clean
+                else -> {
+                    val words = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+                    val acc = StringBuilder()
+                    for (w in words) {
+                        val candidate = if (acc.isEmpty()) w else "${acc} $w"
+                        if (candidate.length <= 15) {
+                            acc.clear()
+                            acc.append(candidate)
+                        } else {
+                            break
+                        }
+                    }
+                    acc.toString().ifBlank { words.firstOrNull().orEmpty().take(15) }
+                }
+            }
+        }
     }
 
     private fun defaultGoalName(step: ReviewWizardStep): String = when (step) {

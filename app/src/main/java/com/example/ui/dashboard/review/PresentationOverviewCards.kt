@@ -227,6 +227,35 @@ fun MonthlyPaymentHeroCard(
                     }
                 }
             }
+
+            if (overview.totalInitialCapital > 0.0 || overview.totalStateBenefit > 0.0) {
+                val helperLines = buildList {
+                    if (overview.totalInitialCapital > 0.0) {
+                        add("Стартовый капитал ${OnboardingFormatters.formatRub(overview.totalInitialCapital)} автоматически распределён между целями плана.")
+                    }
+                    if (overview.totalStateBenefit > 0.0) {
+                        val sb = overview.stateBenefits
+                        when {
+                            sb.totalTaxDeductions > 0.0 && sb.pdsCofinancing > 0.0 ->
+                                add("Налоговые вычеты (${OnboardingFormatters.formatRub(sb.totalTaxDeductions)}) возвращаются от ФНС дополнительно к капиталу, а софинансирование ПДС (${OnboardingFormatters.formatRub(sb.pdsCofinancing)}) начисляется на счёт программы.")
+                            sb.totalTaxDeductions > 0.0 ->
+                                add("Налоговые вычеты (+${OnboardingFormatters.formatRub(sb.totalTaxDeductions)}) возвращаются от ФНС дополнительно к итоговому капиталу — их можно реинвестировать.")
+                            sb.pdsCofinancing > 0.0 ->
+                                add("Софинансирование ПДС (+${OnboardingFormatters.formatRub(sb.pdsCofinancing)}) начисляется на счёт программы и уже учтено в итоговом капитале.")
+                            else ->
+                                add("Налоговые вычеты и льготы (+${OnboardingFormatters.formatRub(overview.totalStateBenefit)}) возвращаются от ФНС дополнительно к основному капиталу.")
+                        }
+                    }
+                }
+                Text(
+                    text = helperLines.joinToString("\n"),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    ),
+                    color = Color(0xFFC8D7D0).copy(alpha = 0.92f)
+                )
+            }
         }
     }
 }
@@ -493,10 +522,17 @@ fun GoalsMonthlyBreakdownCard(
                     color = BrassSecondary
                 )
                 Text(
-                    text = "Каждая ваша цель в цифрах",
+                    text = "Все ${overview.goalsCount} ${goalsWordOverview(overview.goalsCount)} плана в цифрах",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = EmeraldPrimary
                 )
+                if (overview.totalInitialCapital > 0.0) {
+                    Text(
+                        text = "Включая цели, сформированные за счёт стартового капитала",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSageOnSurfaceVariant
+                    )
+                }
             }
 
             overview.goalShares.forEachIndexed { idx, item ->
@@ -606,12 +642,18 @@ fun GoalsMonthlyBreakdownCard(
                         )
                     }
 
-                    // Row 3: Full projected capital value with breathing room
+                    // Row 3: Start allocation + full projected capital value with breathing room
+                    val bottomLine = buildString {
+                        if (item.initialAmount > 0.0 && item.monthlyAmount > 0.0) {
+                            append("Старт: ${OnboardingFormatters.formatRub(item.initialAmount)} • ")
+                        }
+                        append("Итог цели: ${OnboardingFormatters.formatRub(item.projectedCapital)}")
+                    }
                     Text(
-                        text = "Итог цели: ${OnboardingFormatters.formatRub(item.projectedCapital)}",
+                        text = bottomLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = MutedSageOnSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
@@ -629,6 +671,22 @@ fun GoalsMonthlyBreakdownCard(
                                     .height(7.dp)
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(barColor)
+                            )
+                        }
+                    } else if (item.initialAmount > 0.0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MintSageContainer.copy(alpha = 0.72f)
+                        ) {
+                            Text(
+                                text = "Сформирована на старте • без ежемесячной доплаты",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = EmeraldPrimary,
+                                maxLines = 2,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -780,6 +838,9 @@ fun GoalFourKeyNumbersGrid(
     yieldPercent: Double,
     monthlyLabel: String = "Откладывать в месяц",
     endLabel: String = "Итог к $targetYear г.",
+    monthlySubtext: String? = null,
+    initialSubtext: String? = null,
+    endSubtext: String? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -826,7 +887,8 @@ fun GoalFourKeyNumbersGrid(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (monthlyAmount > 0.0) "регулярный взнос" else "без доплат",
+                        text = monthlySubtext
+                            ?: if (monthlyAmount > 0.0) "регулярный взнос" else "без доплат",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFC8D7D0),
                         maxLines = 2,
@@ -839,7 +901,8 @@ fun GoalFourKeyNumbersGrid(
             GoalMetricTile(
                 label = "На старте",
                 value = if (initialAmount > 0.0) OnboardingFormatters.formatRub(initialAmount) else "0 ₽",
-                subtext = if (initialAmount > 0.0) "размещаем сразу" else "копим с нуля",
+                subtext = initialSubtext
+                    ?: if (initialAmount > 0.0) "из стартового капитала" else "копим с нуля",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -860,7 +923,8 @@ fun GoalFourKeyNumbersGrid(
             GoalMetricTile(
                 label = endLabel,
                 value = OnboardingFormatters.formatRub(projectedCapital),
-                subtext = if (yieldPercent > 0.0) "~${OnboardingFormatters.formatPercent(yieldPercent)} год." else "целевая сумма",
+                subtext = endSubtext
+                    ?: if (yieldPercent > 0.0) "~${OnboardingFormatters.formatPercent(yieldPercent)} год." else "целевая сумма",
                 valueColor = EmeraldPrimary,
                 modifier = Modifier.weight(1f)
             )
@@ -922,6 +986,7 @@ private fun GoalMetricTile(
 @Composable
 fun GoalCapitalBuildBreakdownCard(
     breakdown: GoalCapitalBuildBreakdown,
+    footnote: String? = null,
     modifier: Modifier = Modifier
 ) {
     if (breakdown.totalCapital <= 0.0) return
@@ -1028,7 +1093,29 @@ fun GoalCapitalBuildBreakdownCard(
                     SimpleLegendRow(incomeColor, "Инвестиционный доход", breakdown.incomePct, breakdown.investmentIncome)
                 }
             }
+            if (!footnote.isNullOrBlank()) {
+                HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
+                Text(
+                    text = footnote,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.5.sp
+                    ),
+                    color = MutedSageOnSurfaceVariant
+                )
+            }
         }
+    }
+}
+
+private fun goalsWordOverview(count: Int): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    return when {
+        mod100 in 11..14 -> "целей"
+        mod10 == 1 -> "цель"
+        mod10 in 2..4 -> "цели"
+        else -> "целей"
     }
 }
 

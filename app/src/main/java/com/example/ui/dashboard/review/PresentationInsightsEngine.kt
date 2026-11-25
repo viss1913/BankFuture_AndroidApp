@@ -2,6 +2,7 @@ package com.example.ui.dashboard.review
 
 import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
+import com.example.ui.dashboard.PlanStateBenefits
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
 import com.example.util.OnboardingFormatters
@@ -126,7 +127,8 @@ data class PlanMonthlyOverview(
     val hasReserveGoal: Boolean,
     val reserveCoverageMonths: Double?,
     val hasLifeGoal: Boolean,
-    val actionChecklist: List<AdvisorActionItem>
+    val actionChecklist: List<AdvisorActionItem>,
+    val stateBenefits: PlanStateBenefits = PlanStateBenefits()
 )
 
 /**
@@ -290,7 +292,8 @@ object PresentationInsightsEngine {
             hasReserveGoal = reserveGoal != null,
             reserveCoverageMonths = reserveCoverage,
             hasLifeGoal = hasLifeGoal,
-            actionChecklist = checklist
+            actionChecklist = checklist,
+            stateBenefits = stateBenefits
         )
     }
 
@@ -302,6 +305,16 @@ object PresentationInsightsEngine {
         val payingGoals = goals.filter { it.draft.monthlyReplenishment > 1.0 }
         if (payingGoals.isEmpty() || totalMonthly <= 0.0) return emptyList()
 
+        val totalGoalsCount = goals.size
+        val startOnlyGoals = goals.filter { it.draft.monthlyReplenishment <= 1.0 }
+        val startOnlySuffix = when {
+            startOnlyGoals.isEmpty() -> ""
+            startOnlyGoals.all { it.stepKind == ReviewWizardStep.RESERVE } ->
+                " (резерв сформирован на старте)"
+            else ->
+                " (остальные — из стартового капитала)"
+        }
+
         val finishPoints = payingGoals
             .map { g -> targetYearForMonths(g.draft.termMonths, baseYear) to g }
             .groupBy { it.first }
@@ -310,11 +323,16 @@ object PresentationInsightsEngine {
         val distinctYears = finishPoints.keys.toList()
         if (distinctYears.size <= 1) {
             val endYear = distinctYears.first()
+            val singleNote = if (startOnlyGoals.isNotEmpty()) {
+                "Пополняются ${payingGoals.size} из $totalGoalsCount ${goalsCountWord(totalGoalsCount)}$startOnlySuffix"
+            } else {
+                "${payingGoals.size} ${goalsCountWord(payingGoals.size)} с регулярным пополнением"
+            }
             return listOf(
                 PaymentStepDownPhase(
                     periodLabel = "Сейчас — $endYear г.",
                     monthlyAmount = totalMonthly,
-                    note = "${payingGoals.size} ${goalsCountWord(payingGoals.size)} с регулярным пополнением",
+                    note = singleNote,
                     dropPercentFromStart = 0
                 )
             )
@@ -333,7 +351,11 @@ object PresentationInsightsEngine {
                 (((totalMonthly - activeSum) / totalMonthly) * 100.0).roundToInt().coerceIn(1, 99)
             }
             val note = if (idx == 0) {
-                "Копятся все ${remainingGoals.size} ${goalsCountWord(remainingGoals.size)}"
+                if (startOnlyGoals.isNotEmpty()) {
+                    "Пополняются ${remainingGoals.size} из $totalGoalsCount ${goalsCountWord(totalGoalsCount)}$startOnlySuffix"
+                } else {
+                    "Копятся все ${remainingGoals.size} ${goalsCountWord(remainingGoals.size)}"
+                }
             } else {
                 val closedStr = previousClosedNames.joinToString(", ")
                 "После закрытия: «$closedStr»"
@@ -648,8 +670,8 @@ object PresentationInsightsEngine {
         return listOf(
             AthenaQuickQuestion(
                 id = "reserve_urgent",
-                prompt = "А если деньги понадобятся завтра?",
-                answer = "Именно для этого резерв размещается в ликвидных инструментах (фонды денежного рынка или накопительный счёт). Вы можете забрать нужную сумму за 1 рабочий день без штрафов и без потери уже накопленного дохода (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} годовых)."
+                prompt = "Что такое фонд денежного рынка?",
+                answer = "Это биржевой аналог накопительного счёта: деньги работают под ставку, близкую к ключевой ставке ЦБ (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} годовых), а доход начисляется ежедневно. Забрать нужную сумму можно за 1 рабочий день без штрафов и без потери накопленных процентов."
             ),
             AthenaQuickQuestion(
                 id = "reserve_why_no_stocks",
@@ -661,7 +683,7 @@ object PresentationInsightsEngine {
                 prompt = "Достаточно ли моей суммы?",
                 answer = if (monthsText != null) {
                     val advice = if ((metrics.coverageMonths ?: 0.0) < 3.0) {
-                        " Это ниже комфортного стандарта 3–6 мес., поэтому в первые месяцы лучше постепенно дополнить подушку."
+                        " Это ниже комфортного ориентира 3–4 мес. В базовом плане обязательная доплата не заложена (0 ₽/мес), чтобы не перегружать бюджет, но при появлении свободных денег лучше постепенно дополнить подушку."
                     } else {
                         " Это укладывается в комфортный стандарт финансового планирования 3–6 мес."
                     }
@@ -680,11 +702,16 @@ object PresentationInsightsEngine {
     ): List<AthenaQuickQuestion> {
         val leverage = computeLifeLeverage(draft)
         val reserveAmount = allDrafts[ReviewWizardStep.RESERVE]?.initialCapital ?: 0.0
+        val startNote = if (draft.initialCapital > 0.0) {
+            " Стартовая сумма ${OnboardingFormatters.formatRub(draft.initialCapital)} выделена из вашего стартового капитала как первый годовой взнос по программе."
+        } else {
+            ""
+        }
         return listOf(
             AthenaQuickQuestion(
                 id = "life_nothing_happens",
                 prompt = "А если ничего не случится?",
-                answer = "В накопительных программах защиты жизни (НСЖ) ваши взносы не «сгорают», как в автостраховке. Если за ${termLabelRu(draft.termMonths)} страховой случай не наступит, вы получаете обратно накопленный капитал — при этом всё это время семья была под защитой на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)}."
+                answer = "В накопительном страховании жизни (НСЖ) ваши взносы не «сгорают», как в автостраховке. Если за ${termLabelRu(draft.termMonths)} страховой случай не наступит, вы получаете обратно накопленный капитал с консервативным доходом (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} год.) — при этом всё время семья под защитой на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)}.$startNote"
             ),
             AthenaQuickQuestion(
                 id = "life_tax_deduction",
@@ -699,7 +726,7 @@ object PresentationInsightsEngine {
                 id = "life_vs_reserve",
                 prompt = "Зачем страховка, если есть резерв?",
                 answer = if (reserveAmount > 0.0) {
-                    "Резерв (${OnboardingFormatters.formatRub(reserveAmount)}) закрывает бытовые паузы на несколько месяцев. А страховой полис за ${OnboardingFormatters.formatRub(leverage.monthlyPremium)}/мес с первого дня открывает защиту на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)} — это в ${leverage.leverageVsMonthly} раз больше одного ежемесячного взноса."
+                    "Резерв (${OnboardingFormatters.formatRub(reserveAmount)}) закрывает бытовые паузы на несколько месяцев. А полис НСЖ за ${OnboardingFormatters.formatRub(leverage.monthlyPremium)}/мес с первого дня открывает страховую защиту на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)} — это в ${leverage.leverageVsMonthly} раз больше одного ежемесячного взноса."
                 } else {
                     "Резерв покрывает текущие расходы на несколько месяцев, а страховой щит за ${OnboardingFormatters.formatRub(leverage.monthlyPremium)}/мес мгновенно защищает семью на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)} — сумму, которую иначе пришлось бы копить годами."
                 }
@@ -718,12 +745,8 @@ object PresentationInsightsEngine {
             ),
             AthenaQuickQuestion(
                 id = "pension_state_money",
-                prompt = "Как работают налоговые льготы?",
-                answer = if (breakdown.stateSupport > 0.0) {
-                    "План использует налоговые вычеты (ИИС-3 / ПДС — возврат 13–15% НДФЛ с взносов) и программы господдержки. За весь срок это приносит около +${OnboardingFormatters.formatRub(breakdown.stateSupport)} — главное сохранять подтверждающие документы и подавать декларацию."
-                } else {
-                    "На долгосрочном горизонте можно дополнительно подключить ИИС-3 (налоговый вычет до 52 000 ₽/год и освобождение дохода от НДФЛ) или ПДС (государственное софинансирование до 36 000 ₽/год)."
-                }
+                prompt = "А если инфляция будет выше?",
+                answer = "В долгосрочный расчёт заложена базовая инфляция ниже текущих пиков, с расчётом на её постепенное снижение на горизонте ${termLabelRu(draft.termMonths)}. Мы не замораживаем цифры навсегда: каждые 3 месяца проводим ребалансировку плана и актуализируем инфляцию, доходность и размер взноса."
             ),
             AthenaQuickQuestion(
                 id = "pension_market_drop",
@@ -756,9 +779,9 @@ object PresentationInsightsEngine {
                 id = "main_inflation_${draft.goalIndex}",
                 prompt = "Почему итог выше сегодняшней цены?",
                 answer = if (draft.targetAmountInitial > 0.0 && draft.projectedCapital > draft.targetAmountInitial * 1.03) {
-                    "Сегодня «${draft.goalName}» стоит ${OnboardingFormatters.formatRub(draft.targetAmountInitial)}, но за ${termLabelRu(draft.termMonths)} инфляция поднимет цену примерно до ${OnboardingFormatters.formatRub(draft.projectedCapital)}. План сразу считает будущую стоимость, чтобы к дате покупки не пришлось брать кредит."
+                    "Сегодня «${draft.goalName}» стоит ${OnboardingFormatters.formatRub(draft.targetAmountInitial)}, но за ${termLabelRu(draft.termMonths)} базовая инфляция поднимет ориентир до ${OnboardingFormatters.formatRub(draft.projectedCapital)}. Каждые 3 месяца на ребалансировке мы сверяем реальные рыночные цены и корректируем план."
                 } else {
-                    "Мы закладываем инфляцию на весь срок цели, чтобы через ${termLabelRu(draft.termMonths)} накопленная сумма ${OnboardingFormatters.formatRub(draft.projectedCapital)} сохранила реальную покупательную способность."
+                    "Мы закладываем базовую инфляцию на весь срок цели, чтобы через ${termLabelRu(draft.termMonths)} накопленная сумма ${OnboardingFormatters.formatRub(draft.projectedCapital)} сохранила реальную покупательную способность, и пересматриваем параметры каждые 3 месяца."
                 }
             ),
             AthenaQuickQuestion(

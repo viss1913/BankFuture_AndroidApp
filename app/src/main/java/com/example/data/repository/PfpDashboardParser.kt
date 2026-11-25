@@ -431,6 +431,11 @@ object PfpDashboardParser {
                 val financialsObj = g.optJSONObject("financials")
                 val pdsObj = g.optJSONObject("pds_cofinancing")
 
+                val pensionObj = g.optJSONObject("pension_calculation")
+                    ?: g.optJSONObject("state_pension")
+                    ?: detObj?.optJSONObject("pension_calculation")
+                    ?: detObj?.optJSONObject("state_pension")
+
                 val goalSummary = sumObj?.let { s ->
                     GoalCalculationSummary(
                         status = optString(s, "status"),
@@ -458,7 +463,24 @@ object PfpDashboardParser {
                         premiumFrequency = optString(s, "premium_frequency"),
                         targetCoverage = optDouble(s, "target_coverage"),
                         expectedCashValue = optDouble(s, "expected_cash_value"),
-                        investmentYieldPercent = optDouble(s, "investment_yield_percent")
+                        investmentYieldPercent = optDouble(s, "investment_yield_percent"),
+                        statePensionMonthlyToday = optDouble(s, "state_pension_monthly_today")
+                            ?: optDouble(s, "state_pension_today")
+                            ?: optDouble(s, "state_pension_monthly")
+                            ?: detObj?.let { optDouble(it, "state_pension_monthly_today") ?: optDouble(it, "state_pension_monthly") }
+                            ?: pensionObj?.let { optDouble(it, "state_pension_monthly_today") ?: optDouble(it, "state_pension_today") ?: optDouble(it, "state_pension_monthly") },
+                        statePensionMonthlyFuture = optDouble(s, "state_pension_monthly_future")
+                            ?: optDouble(s, "state_pension_future")
+                            ?: detObj?.let { optDouble(it, "state_pension_monthly_future") ?: optDouble(it, "state_pension_future") }
+                            ?: pensionObj?.let { optDouble(it, "state_pension_monthly_future") ?: optDouble(it, "state_pension_future") },
+                        pensionGapToday = optDouble(s, "pension_gap_today")
+                            ?: optDouble(s, "pension_shortfall_today")
+                            ?: detObj?.let { optDouble(it, "pension_gap_today") }
+                            ?: pensionObj?.let { optDouble(it, "pension_gap_today") ?: optDouble(it, "gap_today") },
+                        pensionGapFuture = optDouble(s, "pension_gap_future")
+                            ?: optDouble(s, "pension_shortfall_future")
+                            ?: detObj?.let { optDouble(it, "pension_gap_future") }
+                            ?: pensionObj?.let { optDouble(it, "pension_gap_future") ?: optDouble(it, "gap_future") }
                     )
                 }
 

@@ -289,24 +289,33 @@ fun ReserveSafetyGaugeCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "ЗАПАС СПОКОЙСТВИЯ СЕМЬИ",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.6.sp,
-                                fontWeight = FontWeight.SemiBold
+                                letterSpacing = 0.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 15.sp
                             ),
-                            color = BrassSecondary
+                            color = BrassSecondary,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = "$monthsStr мес. расходов",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = EmeraldPrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MintSageContainer.copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                text = "$monthsStr мес. расходов",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = EmeraldPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
                     // Gauge track with 3-month milestone marker
@@ -374,14 +383,23 @@ fun ReserveSafetyGaugeCard(
                 )
 
                 if (metrics.extraGainRub > 1_000.0) {
+                    val totalGain = (metrics.projectedReserve - metrics.initialAmount).coerceAtLeast(0.0)
+                    val totalGainNote = if (totalGain > metrics.extraGainRub + 500.0) {
+                        " (общий прирост за ${termLabelRu(metrics.termMonths)}: +${OnboardingFormatters.formatRub(totalGain)})"
+                    } else {
+                        ""
+                    }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = ParchmentGoldContainer.copy(alpha = 0.72f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Дополнительный доход резерва: +${OnboardingFormatters.formatRub(metrics.extraGainRub)} при полном доступе к деньгам",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            text = "Выгода к обычному счёту (~3%): +${OnboardingFormatters.formatRub(metrics.extraGainRub)}$totalGainNote при свободном доступе к деньгам.",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 17.5.sp
+                            ),
                             color = CharcoalOnBackground,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
@@ -603,6 +621,7 @@ fun LifeLeverageShieldCard(
 fun CompoundGrowth3LayerCard(
     breakdown: CompoundGrowthBreakdown,
     termMonths: Int,
+    footnote: String? = null,
     modifier: Modifier = Modifier
 ) {
     var started by remember { mutableStateOf(false) }
@@ -711,18 +730,37 @@ fun CompoundGrowth3LayerCard(
             }
 
             if (breakdown.marketPct + breakdown.statePct >= 40) {
+                val summarySource = if (breakdown.stateSupport > 0.0) {
+                    "рынок и государство"
+                } else {
+                    "инвестиционный доход портфеля"
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MintSageContainer.copy(alpha = 0.65f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "${breakdown.marketPct + breakdown.statePct}% итогового капитала создают рынок и государство, а не ваш кошелёк.",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        text = "${breakdown.marketPct + breakdown.statePct}% итогового капитала создаёт $summarySource, а не ваш кошелёк.",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 18.sp
+                        ),
                         color = EmeraldPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
+            }
+
+            if (!footnote.isNullOrBlank()) {
+                Text(
+                    text = footnote,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.5.sp
+                    ),
+                    color = MutedSageOnSurfaceVariant
+                )
             }
         }
     }
@@ -779,6 +817,7 @@ private fun BreakdownLegendRow(
 fun MainGoalInflationAndBudgetCard(
     draft: GoalTuningDraft,
     budget: MonthlyBudgetBreakdown?,
+    inflationPct: Double? = null,
     modifier: Modifier = Modifier
 ) {
     var started by remember { mutableStateOf(false) }
@@ -884,6 +923,25 @@ fun MainGoalInflationAndBudgetCard(
                                 .background(EmeraldPrimary)
                         )
                     }
+
+                    val years = (draft.termMonths / 12.0).coerceAtLeast(0.5)
+                    val impliedInfl = if (draft.targetAmountInitial > 0.0 && draft.projectedCapital > draft.targetAmountInitial) {
+                        (Math.pow(draft.projectedCapital / draft.targetAmountInitial, 1.0 / years) - 1.0) * 100.0
+                    } else {
+                        null
+                    }
+                    val shownInfl = (inflationPct ?: impliedInfl)?.takeIf { it in 0.5..30.0 }
+                    val inflRateText = shownInfl?.let {
+                        "базовая инфляция ~${OnboardingFormatters.formatPercent(it)} в год"
+                    } ?: "базовая прогнозная инфляция"
+                    Text(
+                        text = "В расчёт заложена $inflRateText (не индивидуальный прогноз рынка). Фактическую стоимость цели и темп инфляции уточняем каждые 3 месяца при ребалансировке плана.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.5.sp
+                        ),
+                        color = MutedSageOnSurfaceVariant
+                    )
                 }
             }
         }
