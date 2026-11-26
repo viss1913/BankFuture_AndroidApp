@@ -10,20 +10,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.TrendingDown
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -269,6 +278,8 @@ fun MonthlyPaymentHeroCard(
 @Composable
 fun BudgetRealityCheckCard(
     overview: PlanMonthlyOverview,
+    balancerAssessment: BudgetBalanceAssessment? = null,
+    onOpenBudgetBalancer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val income = overview.householdIncome ?: return
@@ -415,11 +426,22 @@ fun BudgetRealityCheckCard(
                 )
             }
 
+            val mode = balancerAssessment?.mode
+            val canLaunchBalancer = onOpenBudgetBalancer != null && balancerAssessment?.canOfferBalancer == true
+
             val verdictText = when {
+                mode == BudgetBalanceMode.NO_FREE_CASHFLOW ->
+                    "Обязательные расходы и кредиты сейчас равны или превышают доходы. Сначала нужно освободить запас в личном бюджете, и уже потом подстраивать цели."
+                isDeficit && canLaunchBalancer && overview.heaviestGoal != null ->
+                    "Главная нагрузка — «${overview.heaviestGoal.goalName}» (${OnboardingFormatters.formatRub(overview.heaviestGoal.monthlyAmount)}/мес, ${overview.heaviestGoal.shareOfMonthlyPct}% платежа). Можно прямо сейчас рассчитать точные варианты — растянуть сроки или снизить бюджет целей."
+                isDeficit && canLaunchBalancer ->
+                    "Взносы сейчас выше свободного остатка. Нажмите ниже, чтобы сервер рассчитал точные варианты без дефицита."
                 isDeficit && overview.heaviestGoal != null ->
                     "Главная нагрузка — «${overview.heaviestGoal.goalName}» (${OnboardingFormatters.formatRub(overview.heaviestGoal.monthlyAmount)}/мес, ${overview.heaviestGoal.shareOfMonthlyPct}% платежа). После презентации в дашборде стоит увеличить её срок или пересмотреть сумму."
                 isDeficit ->
                     "Взносы сейчас выше свободного остатка. Сначала выровняем бюджет в дашборде, и только потом запустим накопления."
+                mode == BudgetBalanceMode.SURPLUS && canLaunchBalancer ->
+                    "План занимает всего ${overview.loadOfFreeCashflowPct ?: 0}% свободного остатка. Можно усилить резерв, приблизить цели или увеличить будущий доход, оставив 20% запаса на жизнь."
                 isTight ->
                     "План укладывается в ваш доход, но запас небольшой — важно держать финансовую подушку отдельно."
                 else ->
@@ -437,6 +459,65 @@ fun BudgetRealityCheckCard(
                     color = if (isDeficit) Color(0xFF7D2D1E) else EmeraldPrimary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                 )
+            }
+
+            if (canLaunchBalancer) {
+                if (mode == BudgetBalanceMode.DEFICIT) {
+                    Button(
+                        onClick = onOpenBudgetBalancer,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = IvoryOnPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("budget_balancer_open_deficit_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Подогнать под бюджет",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (mode == BudgetBalanceMode.SURPLUS) {
+                    OutlinedButton(
+                        onClick = onOpenBudgetBalancer,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.2.dp, EmeraldPrimary.copy(alpha = 0.65f)),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("budget_balancer_open_surplus_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Усилить план свободным остатком",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = EmeraldPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }

@@ -117,7 +117,8 @@ data class ReviewWizardState(
     val isSyncingBackend: Boolean = false,
     val syncNotice: String? = null,
     val checkoutOffer: PartnerProductOffer? = null,
-    val submittedCheckoutIds: Set<String> = emptySet()
+    val submittedCheckoutIds: Set<String> = emptySet(),
+    val budgetBalancer: BudgetBalancerUiState = BudgetBalancerUiState()
 ) {
     val stepIndexInPyramid: Int
         get() = if (presentationGoals.isNotEmpty()) {

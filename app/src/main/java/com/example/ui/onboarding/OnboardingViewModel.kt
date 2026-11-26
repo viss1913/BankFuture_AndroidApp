@@ -19,6 +19,7 @@ import com.example.data.model.ClientDashboardData
 import com.example.data.model.ClientExpenseItemDto
 import com.example.data.model.ClientExpensePayload
 import com.example.data.model.ClientGoalPayload
+import com.example.data.model.ClientRawGoalDto
 import com.example.data.model.EvaluateRiskClientRef
 import com.example.data.model.EvaluateRiskGoalRef
 import com.example.data.model.EvaluateRiskProfileRequest
@@ -53,13 +54,20 @@ import com.example.ui.dashboard.ReportUiState
 import com.example.ui.dashboard.ReportViewerMode
 import com.example.ui.dashboard.YearMonthValue
 import com.example.ui.dashboard.components.PartnerCheckoutDispatchState
+import com.example.ui.dashboard.review.BudgetBalanceAssessment
+import com.example.ui.dashboard.review.BudgetBalancerScenario
+import com.example.ui.dashboard.review.BudgetBalancerUiState
+import com.example.ui.dashboard.review.GoalBalanceMeta
 import com.example.ui.dashboard.review.GoalTuningDraft
 import com.example.ui.dashboard.review.PartnerProductOffer
 import com.example.ui.dashboard.review.PartnerProvider
+import com.example.ui.dashboard.review.PlanBudgetBalancerEngine
+import com.example.ui.dashboard.review.PresentationInsightsEngine
 import com.example.ui.dashboard.review.ReserveInstrumentChoice
 import com.example.ui.dashboard.review.ReviewWizardCalculator
 import com.example.ui.dashboard.review.ReviewWizardState
 import com.example.ui.dashboard.review.ReviewWizardStep
+import com.example.ui.dashboard.review.ScenarioProposal
 import com.example.ui.onboarding.goals.FinancialReserveAdvisor
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.onboarding.goals.GoalFlowSubStep
@@ -73,6 +81,10 @@ import com.example.util.PfpAnalyticsTracker
 import com.example.ui.onboarding.screens.normalizeOnboardingGender
 import kotlin.math.pow
 import kotlin.math.roundToLong
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -93,6 +105,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private var budgetBalancerJob: Job? = null
 
     private val _dashboardState = MutableStateFlow(DashboardUiState())
     val dashboardState: StateFlow<DashboardUiState> = _dashboardState.asStateFlow()
@@ -2684,6 +2698,439 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 reviewWizard = state.reviewWizard.copy(
                     isActive = false,
                     syncNotice = null
+                )
+            )
+        }
+    }
+
+    fun openBudgetBalancer() {
+        val currentState = _dashboardState.value
+        val dashboard = currentState.dashboard ?: return
+        val calculation = dashboard.calculation ?: return
+        val wizard = currentState.reviewWizard
+
+        val overview = PresentationInsightsEngine.computePlanMonthlyOverview(
+            dashboard = dashboard,
+            calculation = calculation,
+            wizardState = wizard
+        )
+        val assessment = PlanBudgetBalancerEngine.assess(
+            overview = overview,
+            dashboard = dashboard,
+            calculation = calculation
+        )
+        if (!assessment.canOfferBalancer) return
+
+        budgetBalancerJob?.cancel()
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    budgetBalancer = BudgetBalancerUiState(
+                        isOpen = true,
+                        assessment = assessment,
+                        isLoading = true,
+                        isApplying = false,
+                        applyingScenarioId = null,
+                        errorMessage = null,
+                        scenarios = emptyList()
+                    )
+                )
+            )
+        }
+
+        budgetBalancerJob = viewModelScope.launch {
+            val allMetas = PlanBudgetBalancerEngine.extractGoalMetas(dashboard, calculation)
+            val proposals = PlanBudgetBalancerEngine.buildCandidateProposals(
+                assessment = assessment,
+                dashboard = dashboard,
+                calculation = calculation
+            )
+            if (proposals.isEmpty()) {
+                _dashboardState.update { state ->
+                    state.copy(
+                        reviewWizard = state.reviewWizard.copy(
+                            budgetBalancer = state.reviewWizard.budgetBalancer.copy(
+                                isLoading = false,
+                                scenarios = emptyList()
+                            )
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            val outcomes = coroutineScope {
+                proposals.map { proposal ->
+                    async {
+                        evaluateBalancerProposal(
+                            proposal = proposal,
+                            assessment = assessment,
+                            dashboard = dashboard,
+                            calculation = calculation,
+                            allMetas = allMetas
+                        )
+                    }
+                }.awaitAll()
+            }
+
+            val rawScenarios = outcomes.mapNotNull { it.first }
+            val firstError = outcomes.firstNotNullOfOrNull { it.second }
+
+            val finalizedScenarios = rawScenarios.let { list ->
+                if (list.isNotEmpty() && list.none { it.recommended }) {
+                    listOf(list.first().copy(recommended = true)) + list.drop(1)
+                } else {
+                    list
+                }
+            }
+
+            _dashboardState.update { state ->
+                if (!state.reviewWizard.budgetBalancer.isOpen) return@update state
+                state.copy(
+                    reviewWizard = state.reviewWizard.copy(
+                        budgetBalancer = state.reviewWizard.budgetBalancer.copy(
+                            isLoading = false,
+                            scenarios = finalizedScenarios,
+                            errorMessage = if (finalizedScenarios.isEmpty()) firstError else null
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    fun retryBudgetBalancer() {
+        openBudgetBalancer()
+    }
+
+    fun dismissBudgetBalancer() {
+        if (_dashboardState.value.reviewWizard.budgetBalancer.isApplying) return
+        budgetBalancerJob?.cancel()
+        budgetBalancerJob = null
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    budgetBalancer = BudgetBalancerUiState(isOpen = false)
+                )
+            )
+        }
+    }
+
+    fun applyBudgetBalancerScenario(scenario: BudgetBalancerScenario) {
+        val currentState = _dashboardState.value
+        val dashboard = currentState.dashboard ?: return
+        val calculation = dashboard.calculation ?: return
+        if (currentState.reviewWizard.budgetBalancer.isApplying) return
+
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    budgetBalancer = state.reviewWizard.budgetBalancer.copy(
+                        isApplying = true,
+                        applyingScenarioId = scenario.id,
+                        errorMessage = null
+                    )
+                )
+            )
+        }
+
+        if (isLocalPreviewMode) {
+            var localCalc = calculation
+            for (diff in scenario.diffs) {
+                val submission = GoalEditSubmission(
+                    goalIndex = diff.goalIndex ?: localCalc.goals.size,
+                    goalId = diff.goalId,
+                    goalTypeId = diff.goalTypeId,
+                    name = diff.updatedPayload.name,
+                    initialCapital = diff.updatedPayload.initialCapital,
+                    targetAmount = diff.updatedPayload.targetAmount,
+                    desiredMonthlyIncome = diff.updatedPayload.desiredMonthlyIncome,
+                    termMonths = diff.updatedPayload.termMonths,
+                    monthlyReplenishment = diff.updatedPayload.monthlyReplenishment,
+                    monthlyReplenishmentManuallyEdited = diff.isReserveGoal || diff.isInvestmentGrowthGoal,
+                    riskProfile = diff.updatedPayload.riskProfile,
+                    riskProfileExtended = diff.updatedPayload.riskProfileExtended
+                )
+                localCalc = if (diff.isNewGoal) {
+                    GoalEditHelper.applyLocalPreviewAddGoal(localCalc, submission)
+                } else {
+                    GoalEditHelper.applyLocalPreviewRecalculation(localCalc, submission)
+                }
+            }
+            applyBalancedPlanToWizardAndDashboard(localCalc, scenario)
+            return
+        }
+
+        val profile = _formState.value.currentAgentProfile
+        val isClientRole = isCurrentUserClientRole(profile)
+
+        viewModelScope.launch {
+            var finalResult: ApiResult<CalculationResponse>? = null
+
+            if (isClientRole) {
+                var needsFullFallback = false
+                for (diff in scenario.diffs) {
+                    val stepResult = when {
+                        diff.isNewGoal -> repository.addMyPlanGoal(diff.updatedPayload)
+                        diff.goalId != null -> repository.recalculateGoal(
+                            goalId = diff.goalId,
+                            goal = diff.updatedPayload
+                        )
+                        else -> {
+                            needsFullFallback = true
+                            break
+                        }
+                    }
+                    when (stepResult) {
+                        is ApiResult.Success -> {
+                            finalResult = stepResult
+                        }
+                        is ApiResult.Error -> {
+                            if (stepResult.code == 404 || stepResult.code == 405) {
+                                needsFullFallback = true
+                                break
+                            } else {
+                                finalResult = stepResult
+                                break
+                            }
+                        }
+                    }
+                }
+                if (needsFullFallback) {
+                    finalResult = repository.calculateClientPlan(scenario.fullRequestWithLife)
+                }
+            } else {
+                finalResult = repository.calculateClientPlan(scenario.fullRequestWithLife)
+            }
+
+            when (val res = finalResult) {
+                is ApiResult.Success -> {
+                    val serverCalc = res.data
+                    if (serverCalc.goals.isEmpty()) {
+                        _dashboardState.update { state ->
+                            state.copy(
+                                reviewWizard = state.reviewWizard.copy(
+                                    budgetBalancer = state.reviewWizard.budgetBalancer.copy(
+                                        isApplying = false,
+                                        applyingScenarioId = null,
+                                        errorMessage = "Сервер вернул пустой список целей при сохранении"
+                                    )
+                                )
+                            )
+                        }
+                        return@launch
+                    }
+
+                    // Keep lastSubmittedFirstRunRequest aligned if present
+                    lastSubmittedFirstRunRequest = lastSubmittedFirstRunRequest?.let { prev ->
+                        val prevGoals = prev.goals.orEmpty().toMutableList()
+                        for (diff in scenario.diffs) {
+                            val p = diff.updatedPayload
+                            val idx = diff.goalIndex
+                            if (!diff.isNewGoal && idx != null && idx in prevGoals.indices) {
+                                prevGoals[idx] = prevGoals[idx].copy(
+                                    name = p.name,
+                                    targetAmount = p.targetAmount,
+                                    desiredMonthlyIncome = p.desiredMonthlyIncome,
+                                    termMonths = p.termMonths,
+                                    riskProfile = p.riskProfile,
+                                    riskProfileExtended = p.riskProfileExtended,
+                                    initialCapital = p.initialCapital,
+                                    monthlyReplenishment = p.monthlyReplenishment
+                                )
+                            }
+                        }
+                        prev.copy(goals = prevGoals)
+                    }
+
+                    applyBalancedPlanToWizardAndDashboard(serverCalc, scenario)
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update { state ->
+                        state.copy(
+                            reviewWizard = state.reviewWizard.copy(
+                                budgetBalancer = state.reviewWizard.budgetBalancer.copy(
+                                    isApplying = false,
+                                    applyingScenarioId = null,
+                                    errorMessage = res.message
+                                )
+                            )
+                        )
+                    }
+                }
+                null -> {
+                    _dashboardState.update { state ->
+                        state.copy(
+                            reviewWizard = state.reviewWizard.copy(
+                                budgetBalancer = state.reviewWizard.budgetBalancer.copy(
+                                    isApplying = false,
+                                    applyingScenarioId = null,
+                                    errorMessage = "Не удалось применить выбранный вариант"
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun evaluateBalancerProposal(
+        proposal: ScenarioProposal,
+        assessment: BudgetBalanceAssessment,
+        dashboard: ClientDashboardData,
+        calculation: CalculationResponse,
+        allMetas: List<GoalBalanceMeta>
+    ): Pair<BudgetBalancerScenario?, String?> {
+        val pass1Res = calculateScenarioStateless(proposal, calculation)
+        val pass1Calc = when (pass1Res) {
+            is ApiResult.Success -> pass1Res.data
+            is ApiResult.Error -> return null to pass1Res.message
+        }
+        val pass1Scenario = PlanBudgetBalancerEngine.materializeScenarioFromServer(
+            proposal = proposal,
+            serverResponse = pass1Calc,
+            assessment = assessment
+        )
+
+        val refinedProposal = PlanBudgetBalancerEngine.buildRefinedProposalIfNeeded(
+            proposal = proposal,
+            pass1Response = pass1Calc,
+            assessment = assessment,
+            dashboard = dashboard,
+            allMetas = allMetas
+        ) ?: return pass1Scenario to null
+
+        val pass2Res = calculateScenarioStateless(refinedProposal, calculation)
+        val pass2Scenario = if (pass2Res is ApiResult.Success) {
+            PlanBudgetBalancerEngine.materializeScenarioFromServer(
+                proposal = refinedProposal,
+                serverResponse = pass2Res.data,
+                assessment = assessment
+            )
+        } else {
+            null
+        }
+
+        val best = PlanBudgetBalancerEngine.pickCloserScenario(
+            pass1 = pass1Scenario,
+            pass2 = pass2Scenario,
+            assessment = assessment
+        )
+        return best to null
+    }
+
+    private suspend fun calculateScenarioStateless(
+        proposal: ScenarioProposal,
+        currentCalculation: CalculationResponse
+    ): ApiResult<CalculationResponse> {
+        if (!isLocalPreviewMode) {
+            // Strictly stateless POST /api/client/calculate WITHOUT LIFE/НСЖ goals
+            return repository.calculateClientPlan(proposal.statelessRequestWithoutLife)
+        }
+        // Offline demo mode only (no server configured)
+        var nonLifeGoals = currentCalculation.goals.filterIndexed { idx, g ->
+            val typeId = GoalEditHelper.resolveGoalTypeId(g)
+            !GoalEditHelper.isLifeGoal(typeId, g.goalType)
+        }
+        var workingCalc = currentCalculation.copy(goals = nonLifeGoals)
+        proposal.entries.forEachIndexed { nonLifeIdx, entry ->
+            if (!entry.isModified && !entry.isNewGoal) return@forEachIndexed
+            val p = entry.payload
+            val sub = GoalEditSubmission(
+                goalIndex = if (entry.isNewGoal) workingCalc.goals.size else nonLifeIdx,
+                goalId = entry.originalMeta?.goalId,
+                goalTypeId = p.goalTypeId,
+                name = p.name,
+                initialCapital = p.initialCapital,
+                targetAmount = p.targetAmount,
+                desiredMonthlyIncome = p.desiredMonthlyIncome,
+                termMonths = p.termMonths,
+                monthlyReplenishment = p.monthlyReplenishment,
+                monthlyReplenishmentManuallyEdited = GoalEditHelper.isReserveGoal(p.goalTypeId) ||
+                    GoalEditHelper.isInvestmentGrowthGoal(p.goalTypeId),
+                riskProfile = p.riskProfile,
+                riskProfileExtended = p.riskProfileExtended
+            )
+            workingCalc = if (entry.isNewGoal) {
+                GoalEditHelper.applyLocalPreviewAddGoal(workingCalc, sub)
+            } else {
+                GoalEditHelper.applyLocalPreviewRecalculation(workingCalc, sub)
+            }
+        }
+        return ApiResult.Success(workingCalc)
+    }
+
+    private fun applyBalancedPlanToWizardAndDashboard(
+        newCalculation: CalculationResponse,
+        scenario: BudgetBalancerScenario
+    ) {
+        _dashboardState.update { state ->
+            val dash = state.dashboard ?: return@update state
+            val mutableRawGoals = dash.rawGoals.toMutableList()
+            for (diff in scenario.diffs) {
+                val p = diff.updatedPayload
+                if (diff.isNewGoal) {
+                    val createdDto = newCalculation.goals.lastOrNull {
+                        GoalEditHelper.resolveGoalTypeId(it) == p.goalTypeId
+                    }
+                    mutableRawGoals.add(
+                        ClientRawGoalDto(
+                            id = createdDto?.goalId,
+                            goalTypeId = p.goalTypeId,
+                            name = p.name,
+                            targetAmount = p.desiredMonthlyIncome ?: p.targetAmount ?: 0.0,
+                            initialCapital = p.initialCapital,
+                            monthlyReplenishment = p.monthlyReplenishment ?: diff.afterMonthly,
+                            termMonths = p.termMonths,
+                            riskProfile = p.riskProfile
+                        )
+                    )
+                } else {
+                    val rawIdx = mutableRawGoals.indexOfFirst { r ->
+                        (diff.goalId != null && r.id == diff.goalId)
+                    }.takeIf { it >= 0 } ?: diff.goalIndex?.takeIf { it in mutableRawGoals.indices }
+                    if (rawIdx != null) {
+                        val old = mutableRawGoals[rawIdx]
+                        mutableRawGoals[rawIdx] = old.copy(
+                            name = p.name,
+                            targetAmount = p.desiredMonthlyIncome ?: p.targetAmount ?: old.targetAmount,
+                            initialCapital = p.initialCapital,
+                            monthlyReplenishment = p.monthlyReplenishment ?: diff.afterMonthly,
+                            termMonths = p.termMonths,
+                            riskProfile = p.riskProfile
+                        )
+                    }
+                }
+            }
+
+            val updatedDashboard = dash.copy(
+                calculation = newCalculation,
+                rawGoals = mutableRawGoals,
+                rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
+            )
+
+            if (isLocalPreviewMode) {
+                localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
+            }
+
+            val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
+                dashboard = updatedDashboard,
+                calculation = newCalculation,
+                autoOpen = true
+            )
+
+            state.copy(
+                dashboard = updatedDashboard,
+                reviewWizard = rebuiltWizard.copy(
+                    isActive = true,
+                    currentStep = ReviewWizardStep.INTRO,
+                    currentGoalStepIndex = -1,
+                    selectedProductIds = state.reviewWizard.selectedProductIds
+                        .ifEmpty { rebuiltWizard.selectedProductIds },
+                    submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds,
+                    syncNotice = "План обновлён: «${scenario.title}»",
+                    budgetBalancer = BudgetBalancerUiState(isOpen = false)
                 )
             )
         }

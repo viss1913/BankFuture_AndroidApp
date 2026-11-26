@@ -92,7 +92,11 @@ data class ReviewWizardCallbacks(
     val onOpenCheckout: (PartnerProductOffer) -> Unit,
     val onConfirmCheckout: (PartnerProductOffer) -> Unit,
     val onDismissCheckout: () -> Unit,
-    val onEnterFullDashboard: () -> Unit
+    val onEnterFullDashboard: () -> Unit,
+    val onOpenBudgetBalancer: () -> Unit = {},
+    val onDismissBudgetBalancer: () -> Unit = {},
+    val onRetryBudgetBalancer: () -> Unit = {},
+    val onApplyBudgetBalancerScenario: (BudgetBalancerScenario) -> Unit = {}
 )
 
 @Composable
@@ -118,6 +122,13 @@ fun ReviewWizardScreen(
             dashboard = dashboard,
             calculation = calculation,
             wizardState = wizardState
+        )
+    }
+    val balancerAssessment = remember(overview, dashboard, calculation) {
+        PlanBudgetBalancerEngine.assess(
+            overview = overview,
+            dashboard = dashboard,
+            calculation = calculation
         )
     }
 
@@ -240,10 +251,12 @@ fun ReviewWizardScreen(
                         when (flowKey) {
                             "intro" -> WizardIntroBody(
                                 overview = overview,
+                                balancerAssessment = balancerAssessment,
                                 wizardState = wizardState,
                                 reportState = reportState,
                                 animateTyping = shouldAnimate,
                                 onStepRevealed = markVisited,
+                                onOpenBudgetBalancer = callbacks.onOpenBudgetBalancer,
                                 onSkip = callbacks.onSkipToDashboard,
                                 onDownloadDraftPdf = { callbacks.onDownloadPdf("intro") }
                             )
@@ -330,6 +343,13 @@ fun ReviewWizardScreen(
             }
         }
     }
+
+    PlanBudgetBalancerSheet(
+        state = wizardState.budgetBalancer,
+        onDismiss = callbacks.onDismissBudgetBalancer,
+        onRetry = callbacks.onRetryBudgetBalancer,
+        onApplyScenario = callbacks.onApplyBudgetBalancerScenario
+    )
 }
 
 @Composable
@@ -427,10 +447,12 @@ private fun PresentationProgressStrip(wizardState: ReviewWizardState) {
 @Composable
 private fun WizardIntroBody(
     overview: PlanMonthlyOverview,
+    balancerAssessment: BudgetBalanceAssessment,
     wizardState: ReviewWizardState,
     reportState: ReportUiState,
     animateTyping: Boolean,
     onStepRevealed: () -> Unit,
+    onOpenBudgetBalancer: () -> Unit,
     onSkip: () -> Unit,
     onDownloadDraftPdf: () -> Unit
 ) {
@@ -491,11 +513,36 @@ private fun WizardIntroBody(
             enter = fadeIn(tween(240)) + expandVertically(tween(260))
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                wizardState.syncNotice?.takeIf { it.isNotBlank() }?.let { notice ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = com.example.ui.theme.MintSageContainer,
+                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wizard_intro_sync_notice")
+                    ) {
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 18.sp
+                            ),
+                            color = EmeraldPrimary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
                 // #1 Hero: Exact monthly payment + start capital + total target capital
                 MonthlyPaymentHeroCard(overview = overview)
 
-                // #2 Honest Cashflow Check: Income vs Expenses vs Plan -> Surplus/Deficit
-                BudgetRealityCheckCard(overview = overview)
+                // #2 Honest Cashflow Check: Income vs Expenses vs Plan -> Surplus/Deficit + Rebalancer CTA
+                BudgetRealityCheckCard(
+                    overview = overview,
+                    balancerAssessment = balancerAssessment,
+                    onOpenBudgetBalancer = onOpenBudgetBalancer
+                )
 
                 // #3 Where every ruble of the monthly payment goes across ALL goals
                 GoalsMonthlyBreakdownCard(overview = overview)

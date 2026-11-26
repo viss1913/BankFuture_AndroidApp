@@ -725,4 +725,34 @@ object SmartGoalAdvisorEngine {
             else -> "лет"
         }
     }
+
+    fun estimateRussianStatePensionToday(clientMonthlyIncome: Double?): Double {
+        val income = (clientMonthlyIncome ?: 120_000.0).coerceAtLeast(25_000.0)
+        // Russian SFR 2026 baseline: fixed payment (~8 907 RUB) + accrued IPK
+        val annualContributionBase = (income * 12.0).coerceAtMost(2_759_000.0)
+        val ipkPerYear = ((annualContributionBase / 2_759_000.0) * 10.0).coerceIn(1.2, 10.0)
+        val estimatedTotalIpk = (ipkPerYear * 25.0).coerceIn(30.0, 210.0)
+        val rawPension = 8_907.0 + estimatedTotalIpk * 145.69
+        return ((rawPension / 1_000.0).roundToLong() * 1_000.0).coerceIn(18_000.0, 39_000.0)
+    }
+
+    fun formatDropMultiple(ratio: Double): String {
+        val safe = ratio.coerceAtLeast(1.0)
+        val roundedTenth = (safe * 10.0).roundToLong() / 10.0
+        val whole = roundedTenth.toInt()
+        val isWhole = kotlin.math.abs(roundedTenth - whole) < 0.05
+        return if (isWhole) {
+            val mod100 = whole % 100
+            val mod10 = whole % 10
+            val word = when {
+                mod100 in 11..14 -> "раз"
+                mod10 in 2..4 -> "раза"
+                else -> "раз"
+            }
+            "в $whole $word"
+        } else {
+            val formatted = String.format(java.util.Locale.US, "%.1f", roundedTenth).replace('.', ',')
+            "в $formatted раза"
+        }
+    }
 }

@@ -554,7 +554,11 @@ fun PfpAgentApp(
                             onOpenCheckout = onboardingViewModel::openPartnerCheckout,
                             onConfirmCheckout = onboardingViewModel::confirmPartnerCheckout,
                             onDismissCheckout = onboardingViewModel::dismissPartnerCheckout,
-                            onEnterFullDashboard = onboardingViewModel::finishReviewWizardToDashboard
+                            onEnterFullDashboard = onboardingViewModel::finishReviewWizardToDashboard,
+                            onOpenBudgetBalancer = onboardingViewModel::openBudgetBalancer,
+                            onDismissBudgetBalancer = onboardingViewModel::dismissBudgetBalancer,
+                            onRetryBudgetBalancer = onboardingViewModel::retryBudgetBalancer,
+                            onApplyBudgetBalancerScenario = onboardingViewModel::applyBudgetBalancerScenario
                         ),
                         chatState = chatState,
                         chatCallbacks = AthenaChatCallbacks(
