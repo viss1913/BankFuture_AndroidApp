@@ -112,6 +112,8 @@ import java.util.Calendar
 data class AthenaChatCallbacks(
     val onOpenChat: () -> Unit,
     val onOpenChatWithPrompt: (String) -> Unit,
+    val onOpenChatForGoal: (goalId: Int, goalName: String, initialPrompt: String?) -> Unit = { _, _, _ -> },
+    val onSelectGoalContext: (Int?) -> Unit = {},
     val onCloseChat: () -> Unit,
     val onInputChanged: (String) -> Unit,
     val onSendMessage: () -> Unit,
@@ -180,7 +182,8 @@ fun ClientPfpDashboardScreen(
             onStopStreaming = chatCallbacks.onStopStreaming,
             onRetryLastMessage = chatCallbacks.onRetryLastMessage,
             onRefreshHistory = chatCallbacks.onRefreshHistory,
-            onClearHistory = chatCallbacks.onClearHistory
+            onClearHistory = chatCallbacks.onClearHistory,
+            onSelectGoalContext = chatCallbacks.onSelectGoalContext
         )
         return
     }
@@ -636,7 +639,15 @@ fun ClientPfpDashboardScreen(
             errorMessage = state.goalEditError,
             onDismiss = onDismissGoalEdit,
             onSubmit = if (state.isAddingGoal) onSubmitNewGoal else onSubmitGoalEdit,
-            onDelete = if (!state.isAddingGoal && goals.size > 1) onDeleteEditingGoal else null
+            onDelete = if (!state.isAddingGoal && goals.size > 1) onDeleteEditingGoal else null,
+            onDiscussGoalWithAthena = if (!state.isAddingGoal) {
+                { gId, gName ->
+                    onDismissGoalEdit()
+                    chatCallbacks.onOpenChatForGoal(gId, gName, null)
+                }
+            } else {
+                null
+            }
         )
     }
 

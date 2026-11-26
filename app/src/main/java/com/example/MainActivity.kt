@@ -564,23 +564,42 @@ fun PfpAgentApp(
                         chatCallbacks = AthenaChatCallbacks(
                             onOpenChat = {
                                 dashboardState.dashboard?.let { dash ->
+                                    val focusedGoal = resolveFocusedGoalForChat(dashboardState, dash)
                                     athenaChatViewModel.openChat(
                                         dashboard = dash,
                                         isClientRole = isClientRole,
-                                        isLocalPreviewMode = isLocalPreview
+                                        isLocalPreviewMode = isLocalPreview,
+                                        activeGoalId = focusedGoal?.first,
+                                        activeGoalName = focusedGoal?.second
                                     )
                                 }
                             },
                             onOpenChatWithPrompt = { prompt ->
                                 dashboardState.dashboard?.let { dash ->
+                                    val focusedGoal = resolveFocusedGoalForChat(dashboardState, dash)
                                     athenaChatViewModel.openChat(
                                         dashboard = dash,
                                         isClientRole = isClientRole,
                                         isLocalPreviewMode = isLocalPreview,
-                                        initialQuestion = prompt
+                                        initialQuestion = prompt,
+                                        activeGoalId = focusedGoal?.first,
+                                        activeGoalName = focusedGoal?.second
                                     )
                                 }
                             },
+                            onOpenChatForGoal = { goalId, goalName, initialPrompt ->
+                                dashboardState.dashboard?.let { dash ->
+                                    athenaChatViewModel.openChat(
+                                        dashboard = dash,
+                                        isClientRole = isClientRole,
+                                        isLocalPreviewMode = isLocalPreview,
+                                        initialQuestion = initialPrompt,
+                                        activeGoalId = goalId,
+                                        activeGoalName = goalName
+                                    )
+                                }
+                            },
+                            onSelectGoalContext = athenaChatViewModel::selectGoalContext,
                             onCloseChat = athenaChatViewModel::closeChat,
                             onInputChanged = athenaChatViewModel::onInputChanged,
                             onSendMessage = { athenaChatViewModel.sendMessage() },
@@ -921,3 +940,20 @@ private fun SessionBootstrapScreen(
         }
     }
 }
+
+private fun resolveFocusedGoalForChat(
+    dashboardState: com.example.ui.dashboard.DashboardUiState,
+    dashboard: com.example.data.model.ClientDashboardData
+): Pair<Int, String>? {
+    val goals = dashboard.calculation?.goals.orEmpty()
+    val focusedIndex = when {
+        dashboardState.editingGoalIndex != null -> dashboardState.editingGoalIndex
+        dashboardState.reviewWizard.isActive -> dashboardState.reviewWizard.currentPresentationGoal?.goalIndex
+        else -> null
+    } ?: return null
+    val goal = goals.getOrNull(focusedIndex) ?: return null
+    val goalId = goal.goalId?.takeIf { it > 0 } ?: return null
+    val goalName = goal.goalName?.takeIf { it.isNotBlank() } ?: "Цель #$goalId"
+    return goalId to goalName
+}
+

@@ -8,6 +8,11 @@ import com.squareup.moshi.Moshi
 sealed interface SseLineResult {
     data object Ignore : SseLineResult
     data object Done : SseLineResult
+    data class ClassifierCommand(
+        val command: String,
+        val stageKey: String?,
+        val classifierSkipped: Boolean
+    ) : SseLineResult
     data class Delta(val text: String) : SseLineResult
     data class Error(val message: String) : SseLineResult
 }
@@ -46,6 +51,38 @@ object AthenaSseParser {
         }
 
         val map = parseJsonAny(payload) as? Map<*, *> ?: return SseLineResult.Ignore
+
+        // Advisor SSE typed protocol: classifier_command | text | done | error
+        when (map.str("type").trim().lowercase()) {
+            "classifier_command" -> {
+                val cmd = map.str("command").trim().ifBlank { map.str("stage_key").trim() }
+                val stageKey = map.str("stage_key").trim().takeIf { it.isNotEmpty() }
+                    ?: cmd.takeIf { it.isNotEmpty() }
+                val skipped = (map["classifierSkipped"] == true) || (map["classifier_skipped"] == true)
+                return if (cmd.isNotEmpty()) {
+                    SseLineResult.ClassifierCommand(
+                        command = cmd,
+                        stageKey = stageKey,
+                        classifierSkipped = skipped
+                    )
+                } else {
+                    SseLineResult.Ignore
+                }
+            }
+            "text" -> {
+                val chunk = map["text"] as? String
+                return if (!chunk.isNullOrEmpty()) SseLineResult.Delta(chunk) else SseLineResult.Ignore
+            }
+            "done" -> {
+                return SseLineResult.Done
+            }
+            "error" -> {
+                val msg = extractErrorFromMap(map)
+                    ?: map.str("message").takeIf { it.isNotBlank() }
+                    ?: "Ошибка генерации ответа"
+                return SseLineResult.Error(msg)
+            }
+        }
 
         extractErrorFromMap(map)?.let { err ->
             return SseLineResult.Error(err)

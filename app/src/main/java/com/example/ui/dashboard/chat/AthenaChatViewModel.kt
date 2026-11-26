@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.SessionPreferences
+import com.example.data.model.AdvisorCommandSection
 import com.example.data.model.AiAssistantBranding
+import com.example.data.model.AiChatGoalContext
 import com.example.data.model.AiChatMessageUi
 import com.example.data.model.AiChatRole
 import com.example.data.model.AiChatStreamEvent
@@ -25,6 +27,11 @@ data class AthenaChatUiState(
     val isOpen: Boolean = false,
     val activeClientId: Int? = null,
     val activeClientName: String = "",
+    val activeGoalId: Int? = null,
+    val activeGoalName: String? = null,
+    val availableGoals: List<AiChatGoalContext> = emptyList(),
+    val activeCommand: AdvisorCommandSection? = null,
+    val lastClassifierSkipped: Boolean = false,
     val goalsCount: Int = 0,
     val totalMonthlyReplenishment: Double = 0.0,
     val isClientRole: Boolean = false,
@@ -57,7 +64,9 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
         dashboard: ClientDashboardData,
         isClientRole: Boolean,
         isLocalPreviewMode: Boolean,
-        initialQuestion: String? = null
+        initialQuestion: String? = null,
+        activeGoalId: Int? = null,
+        activeGoalName: String? = null
     ) {
         activeDashboard = dashboard
         val goals = dashboard.calculation?.goals.orEmpty()
@@ -65,6 +74,17 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
             ?.takeIf { it > 0.0 }
             ?: goals.sumOf { com.example.ui.dashboard.PortfolioAnalytics.effectiveMonthlyReplenishment(it) }
         val prompts = AthenaChatQuickPrompts.buildPrompts(dashboard, isClientRole)
+        val availableGoals = goals.mapNotNull { g ->
+            val id = g.goalId?.takeIf { it > 0 } ?: return@mapNotNull null
+            val title = g.goalName?.takeIf { it.isNotBlank() } ?: "Цель #$id"
+            AiChatGoalContext(goalId = id, goalName = title)
+        }
+        val resolvedGoalId = activeGoalId?.takeIf { it > 0 }
+        val resolvedGoalName = resolvedGoalId?.let { id ->
+            activeGoalName?.takeIf { it.isNotBlank() }
+                ?: availableGoals.firstOrNull { it.goalId == id }?.goalName
+        }
+
         val sessionKey = "${dashboard.clientId}_${isClientRole}_${isLocalPreviewMode}"
         val sessionChanged = loadedSessionKey != sessionKey
 
@@ -73,6 +93,9 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                 isOpen = true,
                 activeClientId = dashboard.clientId,
                 activeClientName = dashboard.displayName,
+                activeGoalId = resolvedGoalId,
+                activeGoalName = resolvedGoalName,
+                availableGoals = availableGoals,
                 goalsCount = goals.size,
                 totalMonthlyReplenishment = totalMonthly,
                 isClientRole = isClientRole,
@@ -80,21 +103,16 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                 quickPrompts = prompts,
                 errorMessage = null,
                 messages = if (sessionChanged) emptyList() else prev.messages,
-                branding = if (sessionChanged) {
-                    AiAssistantBranding(
-                        displayName = AiAssistantBranding.DEFAULT_NAME,
-                        tagline = if (isClientRole) AiAssistantBranding.DEFAULT_TAGLINE else AiAssistantBranding.AGENT_TAGLINE
-                    )
-                } else {
-                    prev.branding
-                }
+                activeCommand = if (sessionChanged) null else prev.activeCommand,
+                lastClassifierSkipped = if (sessionChanged) false else prev.lastClassifierSkipped,
+                branding = repository.defaultBranding(isClientRole)
             )
         }
 
         if (sessionChanged) {
             loadedSessionKey = sessionKey
             if (!isLocalPreviewMode) {
-                loadBrandingAndHistory(
+                loadAdvisorHistory(
                     clientId = dashboard.clientId,
                     isClientRole = isClientRole,
                     pendingQuestion = initialQuestion
@@ -104,6 +122,22 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
             }
         } else if (!initialQuestion.isNullOrBlank()) {
             sendMessage(initialQuestion)
+        }
+    }
+
+    /**
+     * Switches or clears the focused goal_id for subsequent messages without sending a separate event.
+     */
+    fun selectGoalContext(goalId: Int?) {
+        _uiState.update { prev ->
+            val resolvedId = goalId?.takeIf { it > 0 }
+            val resolvedName = resolvedId?.let { id ->
+                prev.availableGoals.firstOrNull { it.goalId == id }?.goalName
+            }
+            prev.copy(
+                activeGoalId = resolvedId,
+                activeGoalName = resolvedName
+            )
         }
     }
 
@@ -118,14 +152,14 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
     fun refreshHistory() {
         val st = _uiState.value
         if (st.isLocalPreviewMode || st.isStreaming) return
-        loadBrandingAndHistory(
+        loadAdvisorHistory(
             clientId = st.activeClientId,
             isClientRole = st.isClientRole,
             pendingQuestion = null
         )
     }
 
-    private fun loadBrandingAndHistory(
+    private fun loadAdvisorHistory(
         clientId: Int?,
         isClientRole: Boolean,
         pendingQuestion: String?
@@ -134,17 +168,17 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
         historyJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingHistory = true, errorMessage = null) }
 
-            val brandingJob = launch {
-                val loaded = repository.loadBranding(isClientRole = isClientRole)
-                _uiState.update { it.copy(branding = loaded) }
-            }
-
             when (val res = repository.loadHistory(clientId = clientId, isClientRole = isClientRole)) {
                 is ApiResult.Success -> {
+                    val lastTopic = res.data
+                        .lastOrNull { !it.stageKey.isNullOrBlank() }
+                        ?.stageKey
+                        ?.let(AdvisorCommandSection::fromCommandOrStage)
                     _uiState.update {
                         it.copy(
                             isLoadingHistory = false,
                             messages = res.data,
+                            activeCommand = lastTopic ?: it.activeCommand,
                             errorMessage = null
                         )
                     }
@@ -158,7 +192,6 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
             }
-            brandingJob.join()
 
             if (!pendingQuestion.isNullOrBlank()) {
                 sendMessage(pendingQuestion)
@@ -173,6 +206,7 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
         val text = (overrideText ?: st.inputText).trim()
         if (text.isEmpty()) return
 
+        val isFirstTurnInHistory = st.messages.isEmpty()
         val userMsg = AiChatMessageUi(
             id = "user_${UUID.randomUUID()}",
             role = AiChatRole.USER,
@@ -200,7 +234,8 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
             streamLocalPreviewReply(
                 question = text,
                 assistantMsgId = assistantMsgId,
-                isClientRole = st.isClientRole
+                isClientRole = st.isClientRole,
+                isFirstTurn = isFirstTurnInHistory
             )
             return
         }
@@ -212,9 +247,24 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                 repository.streamMessage(
                     message = text,
                     clientId = st.activeClientId,
+                    goalId = st.activeGoalId,
                     isClientRole = st.isClientRole
                 ).collect { event ->
                     when (event) {
+                        is AiChatStreamEvent.ClassifierCommand -> {
+                            val section = AdvisorCommandSection.fromCommandOrStage(event.command)
+                                ?: AdvisorCommandSection.fromCommandOrStage(event.stageKey)
+                            val stageKey = event.stageKey ?: event.command
+                            _uiState.update { cur ->
+                                cur.copy(
+                                    activeCommand = section ?: cur.activeCommand,
+                                    lastClassifierSkipped = event.classifierSkipped
+                                )
+                            }
+                            updateAssistantMessage(assistantMsgId) { msg ->
+                                msg.copy(stageKey = stageKey)
+                            }
+                        }
                         is AiChatStreamEvent.Delta -> {
                             buffer.append(event.text)
                             val updatedText = buffer.toString()
@@ -287,12 +337,28 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
     private fun streamLocalPreviewReply(
         question: String,
         assistantMsgId: String,
-        isClientRole: Boolean
+        isClientRole: Boolean,
+        isFirstTurn: Boolean
     ) {
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
             try {
-                delay(320L)
+                val previewSection = if (isFirstTurn) {
+                    AdvisorCommandSection.START
+                } else {
+                    inferLocalPreviewSection(question)
+                }
+                _uiState.update {
+                    it.copy(
+                        activeCommand = previewSection,
+                        lastClassifierSkipped = isFirstTurn
+                    )
+                }
+                updateAssistantMessage(assistantMsgId) { msg ->
+                    msg.copy(stageKey = previewSection.command)
+                }
+
+                delay(280L)
                 val fullText = AthenaChatQuickPrompts.buildLocalPreviewReply(
                     question = question,
                     dashboard = activeDashboard,
@@ -322,6 +388,17 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun inferLocalPreviewSection(question: String): AdvisorCommandSection {
+        val q = question.lowercase()
+        return when {
+            "налог" in q || "иис" in q || "вычет" in q || "ндфл" in q -> AdvisorCommandSection.TAXES
+            "сбер" in q || "подушк" in q || "резерв" in q || "нсж" in q -> AdvisorCommandSection.SBER
+            "финам" in q || "comon" in q || "брокер" in q -> AdvisorCommandSection.FINAM
+            "новост" in q || "рынок" in q || "ставка цб" in q -> AdvisorCommandSection.NEWS
+            else -> AdvisorCommandSection.PLAN
+        }
+    }
+
     fun stopStreaming() {
         streamingJob?.cancel()
         streamingJob = null
@@ -331,7 +408,6 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
         val st = _uiState.value
         if (st.isStreaming) return
         val lastPrompt = st.lastUserPrompt ?: return
-        // Remove trailing error assistant message and duplicate user prompt before resending
         _uiState.update { state ->
             var list = state.messages
             if (list.lastOrNull()?.isError == true) {
@@ -348,33 +424,15 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
     fun clearHistory() {
         val st = _uiState.value
         if (st.isStreaming || st.isClearingHistory) return
-
         if (st.isLocalPreviewMode) {
-            _uiState.update { it.copy(messages = emptyList(), errorMessage = null, lastUserPrompt = null) }
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isClearingHistory = true, errorMessage = null) }
-            when (val res = repository.clearHistory(clientId = st.activeClientId, isClientRole = st.isClientRole)) {
-                is ApiResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isClearingHistory = false,
-                            messages = emptyList(),
-                            errorMessage = null,
-                            lastUserPrompt = null
-                        )
-                    }
-                }
-                is ApiResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isClearingHistory = false,
-                            errorMessage = res.message
-                        )
-                    }
-                }
+            _uiState.update {
+                it.copy(
+                    messages = emptyList(),
+                    activeCommand = null,
+                    lastClassifierSkipped = false,
+                    errorMessage = null,
+                    lastUserPrompt = null
+                )
             }
         }
     }

@@ -18,11 +18,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.squareup.moshi.Moshi
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 
 class AthenaChatRepository(
     private val preferences: SessionPreferences
@@ -46,35 +46,16 @@ class AthenaChatRepository(
         return ResolvedConfig(baseUrl = baseUrl, projectKey = projectKey)
     }
 
-    suspend fun loadBranding(isClientRole: Boolean): AiAssistantBranding {
-        if (!isClientRole) {
-            return AiAssistantBranding(
-                displayName = AiAssistantBranding.DEFAULT_NAME,
-                tagline = AiAssistantBranding.AGENT_TAGLINE
-            )
-        }
-        val config = resolveConfig() ?: return AiAssistantBranding()
-        return withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder()
-                    .url("${config.baseUrl}my/ai-b2c/settings")
-                    .header("x-project-key", config.projectKey)
-                    .get()
-                    .build()
-                clientFactory.streamingOkHttpClient.newCall(request).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val raw = resp.body?.string().orEmpty()
-                        AthenaSseParser.parseBrandingJson(raw) ?: AiAssistantBranding()
-                    } else {
-                        AiAssistantBranding()
-                    }
-                }
-            } catch (_: Exception) {
-                AiAssistantBranding()
-            }
-        }
-    }
+    fun defaultBranding(isClientRole: Boolean): AiAssistantBranding = AiAssistantBranding(
+        displayName = AiAssistantBranding.DEFAULT_NAME,
+        tagline = if (isClientRole) AiAssistantBranding.DEFAULT_TAGLINE else AiAssistantBranding.AGENT_TAGLINE
+    )
 
+    /**
+     * Loads unified advisor history for the open financial plan:
+     * GET /api/pfp/ai/advisor/history?client_id=<id> (agent)
+     * GET /api/pfp/ai/advisor/history (client — resolved from Bearer token)
+     */
     suspend fun loadHistory(
         clientId: Int?,
         isClientRole: Boolean
@@ -82,14 +63,11 @@ class AthenaChatRepository(
         val config = resolveConfig()
             ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
 
-        val url = if (isClientRole) {
-            "${config.baseUrl}my/ai-b2c/history"
-        } else {
-            if (clientId == null || clientId <= 0) {
-                return ApiResult.Success(emptyList())
-            }
-            "${config.baseUrl}pfp/ai/agent-client/history/$clientId"
-        }
+        val url = buildAdvisorHistoryUrl(
+            baseUrl = config.baseUrl,
+            clientId = clientId,
+            isClientRole = isClientRole
+        ) ?: return ApiResult.Success(emptyList())
 
         return withContext(Dispatchers.IO) {
             try {
@@ -106,7 +84,11 @@ class AthenaChatRepository(
                         ApiResult.Success(emptyList())
                     } else {
                         val err = resp.body?.string()
-                        ApiResult.Error(clientFactory.parseErrorMessage(err, resp.code), resp.code)
+                        val msg = formatAdvisorHttpError(
+                            code = resp.code,
+                            parsedMessage = clientFactory.parseErrorMessage(err, resp.code)
+                        )
+                        ApiResult.Error(msg, resp.code)
                     }
                 }
             } catch (e: IOException) {
@@ -117,48 +99,15 @@ class AthenaChatRepository(
         }
     }
 
-    suspend fun clearHistory(
-        clientId: Int?,
-        isClientRole: Boolean
-    ): ApiResult<Unit> {
-        val config = resolveConfig()
-            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
-
-        val url = if (isClientRole) {
-            "${config.baseUrl}my/ai-b2c/history"
-        } else {
-            if (clientId == null || clientId <= 0) {
-                return ApiResult.Success(Unit)
-            }
-            "${config.baseUrl}pfp/ai/agent-client/history/$clientId"
-        }
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder()
-                    .url(url)
-                    .header("x-project-key", config.projectKey)
-                    .delete()
-                    .build()
-                clientFactory.streamingOkHttpClient.newCall(request).execute().use { resp ->
-                    if (resp.isSuccessful || resp.code == 404) {
-                        ApiResult.Success(Unit)
-                    } else {
-                        val err = resp.body?.string()
-                        ApiResult.Error(clientFactory.parseErrorMessage(err, resp.code), resp.code)
-                    }
-                }
-            } catch (e: IOException) {
-                ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
-            } catch (e: Exception) {
-                ApiResult.Error(e.localizedMessage ?: "Не удалось очистить историю чата")
-            }
-        }
-    }
-
+    /**
+     * Streams advisor reply over SSE:
+     * POST /api/pfp/ai/advisor/chat/stream
+     * Body: { "message": "...", "client_id": 15 (agent), "goal_id": 3 (optional) }
+     */
     fun streamMessage(
         message: String,
         clientId: Int?,
+        goalId: Int? = null,
         isClientRole: Boolean
     ): Flow<AiChatStreamEvent> = callbackFlow {
         var activeCall: Call? = null
@@ -170,127 +119,122 @@ class AthenaChatRepository(
                 return@launch
             }
 
-            val attempts = buildEndpointAttempts(
-                config = config,
+            val jsonBody = buildAdvisorStreamBody(
                 message = message,
                 clientId = clientId,
+                goalId = goalId,
                 isClientRole = isClientRole
             )
-            if (attempts.isEmpty()) {
-                trySend(AiChatStreamEvent.Error("Не удалось определить клиента для AI-чата"))
+            if (jsonBody == null) {
+                trySend(AiChatStreamEvent.Error("Не удалось определить клиента для чата по финансовому плану"))
                 close()
                 return@launch
             }
 
-            var lastErrorMsg = "Не удалось получить ответ от ассистента"
-            var lastErrorCode: Int? = null
+            val url = buildAdvisorStreamUrl(config.baseUrl)
 
-            for ((index, attempt) in attempts.withIndex()) {
-                if (!isActive) break
-                val isLastAttempt = index == attempts.lastIndex
-                try {
-                    val req = Request.Builder()
-                        .url(attempt.url)
-                        .header("x-project-key", config.projectKey)
-                        .header("Accept", "text/event-stream, application/json")
-                        .header("Cache-Control", "no-cache")
-                        .post(attempt.jsonBody.toRequestBody(jsonMediaType))
-                        .build()
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("x-project-key", config.projectKey)
+                    .header("Accept", "text/event-stream, application/json")
+                    .header("Cache-Control", "no-cache")
+                    .post(jsonBody.toRequestBody(jsonMediaType))
+                    .build()
 
-                    val call = clientFactory.streamingOkHttpClient.newCall(req)
-                    activeCall = call
-                    call.execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            val code = resp.code
-                            val errBody = resp.body?.string()
-                            lastErrorCode = code
-                            lastErrorMsg = clientFactory.parseErrorMessage(errBody, code)
-                            val canFallback = !isLastAttempt && (code == 404 || code == 405 || code == 501)
-                            if (canFallback) {
-                                return@use
-                            } else {
-                                trySend(AiChatStreamEvent.Error(lastErrorMsg, code))
-                                close()
-                                return@launch
-                            }
+                val call = clientFactory.streamingOkHttpClient.newCall(req)
+                activeCall = call
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        val code = resp.code
+                        val errBody = resp.body?.string()
+                        val errMsg = formatAdvisorHttpError(
+                            code = code,
+                            parsedMessage = clientFactory.parseErrorMessage(errBody, code)
+                        )
+                        trySend(AiChatStreamEvent.Error(errMsg, code))
+                        close()
+                        return@launch
+                    }
+
+                    val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                    val body = resp.body
+                    if (body == null) {
+                        trySend(AiChatStreamEvent.Error("Сервер вернул пустой ответ"))
+                        close()
+                        return@launch
+                    }
+
+                    if (contentType.contains("application/json") && !contentType.contains("event-stream")) {
+                        val raw = body.string()
+                        val reply = AthenaSseParser.parseNonStreamingJsonReply(raw)
+                        if (!reply.isNullOrBlank()) {
+                            trySend(AiChatStreamEvent.Delta(reply))
+                            trySend(AiChatStreamEvent.Completed)
+                        } else {
+                            trySend(AiChatStreamEvent.Error("Ассистент вернул пустой ответ"))
                         }
+                        close()
+                        return@launch
+                    }
 
-                        val contentType = resp.header("Content-Type").orEmpty().lowercase()
-                        val body = resp.body
-                        if (body == null) {
-                            trySend(AiChatStreamEvent.Error("Сервер вернул пустой ответ"))
-                            close()
-                            return@launch
-                        }
-
-                        if (contentType.contains("application/json") && !contentType.contains("event-stream")) {
-                            val raw = body.string()
-                            val reply = AthenaSseParser.parseNonStreamingJsonReply(raw)
-                            if (!reply.isNullOrBlank()) {
-                                trySend(AiChatStreamEvent.Delta(reply))
-                                trySend(AiChatStreamEvent.Completed)
-                            } else {
-                                trySend(AiChatStreamEvent.Error("Ассистент вернул пустой ответ"))
-                            }
-                            close()
-                            return@launch
-                        }
-
-                        var emittedAny = false
-                        body.charStream().buffered().use { reader ->
-                            while (isActive) {
-                                val line = reader.readLine() ?: break
-                                when (val parsed = AthenaSseParser.parseSseLine(line)) {
-                                    SseLineResult.Ignore -> Unit
-                                    SseLineResult.Done -> break
-                                    is SseLineResult.Delta -> {
-                                        emittedAny = true
-                                        trySend(AiChatStreamEvent.Delta(parsed.text))
-                                    }
-                                    is SseLineResult.Error -> {
-                                        trySend(AiChatStreamEvent.Error(parsed.message))
-                                        close()
-                                        return@launch
-                                    }
+                    var emittedAny = false
+                    body.charStream().buffered().use { reader ->
+                        while (isActive) {
+                            val line = reader.readLine() ?: break
+                            when (val parsed = AthenaSseParser.parseSseLine(line)) {
+                                SseLineResult.Ignore -> Unit
+                                SseLineResult.Done -> break
+                                is SseLineResult.ClassifierCommand -> {
+                                    trySend(
+                                        AiChatStreamEvent.ClassifierCommand(
+                                            command = parsed.command,
+                                            stageKey = parsed.stageKey,
+                                            classifierSkipped = parsed.classifierSkipped
+                                        )
+                                    )
+                                }
+                                is SseLineResult.Delta -> {
+                                    emittedAny = true
+                                    trySend(AiChatStreamEvent.Delta(parsed.text))
+                                }
+                                is SseLineResult.Error -> {
+                                    trySend(AiChatStreamEvent.Error(parsed.message))
+                                    close()
+                                    return@launch
                                 }
                             }
                         }
+                    }
 
-                        if (isActive) {
-                            if (emittedAny) {
-                                trySend(AiChatStreamEvent.Completed)
-                            } else {
-                                trySend(AiChatStreamEvent.Error("Ответ ассистента оказался пустым"))
-                            }
+                    if (isActive) {
+                        if (emittedAny) {
+                            trySend(AiChatStreamEvent.Completed)
+                        } else {
+                            trySend(AiChatStreamEvent.Error("Ответ ассистента оказался пустым"))
                         }
-                        close()
-                        return@launch
                     }
-                } catch (e: IOException) {
-                    if (!isActive) {
-                        close()
-                        return@launch
-                    }
-                    trySend(
-                        AiChatStreamEvent.Error(
-                            "Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}"
-                        )
-                    )
                     close()
-                    return@launch
-                } catch (e: Exception) {
-                    if (!isActive) {
-                        close()
-                        return@launch
-                    }
-                    trySend(AiChatStreamEvent.Error(e.localizedMessage ?: "Ошибка AI-чата"))
+                }
+            } catch (e: IOException) {
+                if (!isActive) {
                     close()
                     return@launch
                 }
+                trySend(
+                    AiChatStreamEvent.Error(
+                        "Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}"
+                    )
+                )
+                close()
+            } catch (e: Exception) {
+                if (!isActive) {
+                    close()
+                    return@launch
+                }
+                trySend(AiChatStreamEvent.Error(e.localizedMessage ?: "Ошибка AI-чата"))
+                close()
             }
-
-            trySend(AiChatStreamEvent.Error(lastErrorMsg, lastErrorCode))
-            close()
         }
 
         awaitClose {
@@ -299,62 +243,58 @@ class AthenaChatRepository(
         }
     }.flowOn(Dispatchers.IO)
 
-    private data class EndpointAttempt(
-        val url: String,
-        val jsonBody: String
-    )
-
-    private fun buildEndpointAttempts(
-        config: ResolvedConfig,
-        message: String,
-        clientId: Int?,
-        isClientRole: Boolean
-    ): List<EndpointAttempt> {
-        if (isClientRole) {
-            val dynamicBody = JSONObject().apply {
-                put("message", message)
-            }.toString()
-            val stageKey = resolveClientB2cStageKey(config)
-            val stagedBody = JSONObject().apply {
-                put("stage", stageKey)
-                put("message", message)
-            }.toString()
-            return listOf(
-                EndpointAttempt("${config.baseUrl}my/ai-b2c/chat/dynamic/stream", dynamicBody),
-                EndpointAttempt("${config.baseUrl}my/ai-b2c/chat/stream", stagedBody),
-                EndpointAttempt("${config.baseUrl}my/ai-b2c/chat", stagedBody)
-            )
+    private fun formatAdvisorHttpError(code: Int, parsedMessage: String): String {
+        val clean = parsedMessage.trim()
+        return when {
+            code == 403 && (clean.isEmpty() || clean.startsWith("Ошибка сервера")) ->
+                "Нет доступа к этому финансовому плану (403)"
+            code == 401 && (clean.isEmpty() || clean.startsWith("Ошибка сервера")) ->
+                "Сессия истекла — войдите снова (401)"
+            clean.isNotEmpty() -> clean
+            else -> "Ошибка сервера ($code)"
         }
-
-        val resolvedClientId = clientId?.takeIf { it > 0 } ?: return emptyList()
-        val agentBody = JSONObject().apply {
-            put("client_id", resolvedClientId)
-            put("message", message)
-        }.toString()
-
-        return listOf(
-            EndpointAttempt("${config.baseUrl}pfp/ai/agent-client/chat/stream", agentBody),
-            EndpointAttempt("${config.baseUrl}pfp/ai/plan-assistant/chat", agentBody)
-        )
     }
 
-    private fun resolveClientB2cStageKey(config: ResolvedConfig): String {
-        return try {
-            val request = Request.Builder()
-                .url("${config.baseUrl}my/ai-b2c/stages")
-                .header("x-project-key", config.projectKey)
-                .get()
-                .build()
-            clientFactory.streamingOkHttpClient.newCall(request).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val raw = resp.body?.string().orEmpty()
-                    AthenaSseParser.parseFirstStageKey(raw) ?: "consulting"
-                } else {
-                    "consulting"
-                }
+    companion object {
+        private val streamBodyMoshi: Moshi = Moshi.Builder().build()
+        private val mapAdapter = streamBodyMoshi.adapter(Map::class.java)
+
+        fun buildAdvisorStreamUrl(baseUrl: String): String {
+            val normalized = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+            return "${normalized}pfp/ai/advisor/chat/stream"
+        }
+
+        fun buildAdvisorHistoryUrl(
+            baseUrl: String,
+            clientId: Int?,
+            isClientRole: Boolean
+        ): String? {
+            val normalized = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+            return if (isClientRole) {
+                "${normalized}pfp/ai/advisor/history"
+            } else {
+                val resolvedId = clientId?.takeIf { it > 0 } ?: return null
+                "${normalized}pfp/ai/advisor/history?client_id=$resolvedId"
             }
-        } catch (_: Exception) {
-            "consulting"
+        }
+
+        fun buildAdvisorStreamBody(
+            message: String,
+            clientId: Int?,
+            goalId: Int?,
+            isClientRole: Boolean
+        ): String? {
+            val trimmed = message.trim()
+            if (trimmed.isEmpty()) return null
+            val payload = linkedMapOf<String, Any>("message" to trimmed)
+            if (!isClientRole) {
+                val resolvedId = clientId?.takeIf { it > 0 } ?: return null
+                payload["client_id"] = resolvedId
+            }
+            if (goalId != null && goalId > 0) {
+                payload["goal_id"] = goalId
+            }
+            return mapAdapter.toJson(payload)
         }
     }
 }

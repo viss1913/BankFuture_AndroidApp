@@ -90,6 +90,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.AdvisorCommandSection
 import com.example.data.model.AiChatMessageUi
 import com.example.data.model.AiChatRole
 import com.example.ui.auth.components.InlineFeedbackBanner
@@ -121,6 +122,7 @@ fun AthenaLiveChatScreen(
     onRetryLastMessage: () -> Unit,
     onRefreshHistory: () -> Unit,
     onClearHistory: () -> Unit,
+    onSelectGoalContext: (Int?) -> Unit = {},
     onOpenDrawer: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onClose)
@@ -149,7 +151,8 @@ fun AthenaLiveChatScreen(
                 onClose = onClose,
                 onOpenDrawer = onOpenDrawer,
                 onRefresh = onRefreshHistory,
-                onRequestClear = { showClearConfirm = true }
+                onRequestClear = { showClearConfirm = true },
+                onSelectGoalContext = onSelectGoalContext
             )
 
             // Main message stream area
@@ -325,7 +328,8 @@ private fun AthenaChatHeader(
     onClose: () -> Unit,
     onOpenDrawer: (() -> Unit)?,
     onRefresh: () -> Unit,
-    onRequestClear: () -> Unit
+    onRequestClear: () -> Unit,
+    onSelectGoalContext: (Int?) -> Unit
 ) {
     Surface(
         color = AlabasterBackground.copy(alpha = 0.96f),
@@ -464,7 +468,7 @@ private fun AthenaChatHeader(
                         }
                     }
 
-                    if (state.messages.isNotEmpty()) {
+                    if (state.isLocalPreviewMode && state.messages.isNotEmpty()) {
                         IconButton(
                             onClick = onRequestClear,
                             enabled = !state.isStreaming && !state.isClearingHistory,
@@ -506,13 +510,138 @@ private fun AthenaChatHeader(
                         } else {
                             ""
                         }
+                        val goalFocusPart = state.activeGoalName?.let { " • Цель: $it" }.orEmpty()
                         Text(
-                            text = "Контекст: ${state.activeClientName} • Целей: ${state.goalsCount}$monthlyPart",
+                            text = if (goalFocusPart.isNotEmpty()) {
+                                "Контекст: ${state.activeClientName}$goalFocusPart"
+                            } else {
+                                "Контекст: ${state.activeClientName} • Целей: ${state.goalsCount}$monthlyPart"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = EmeraldPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+
+                // Goal Context Selector (passes goal_id on next message)
+                if (state.availableGoals.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("athena_chat_goal_context_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        item(key = "all_plan") {
+                            val selected = state.activeGoalId == null
+                            Surface(
+                                onClick = { onSelectGoalContext(null) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) EmeraldPrimary else PureCardSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) EmeraldPrimary else SubtleHairlineOutline
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("athena_chat_goal_chip_all")
+                            ) {
+                                Text(
+                                    text = "Весь план",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) IvoryOnPrimary else CharcoalOnBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        items(
+                            items = state.availableGoals,
+                            key = { it.goalId }
+                        ) { goalCtx ->
+                            val selected = state.activeGoalId == goalCtx.goalId
+                            Surface(
+                                onClick = { onSelectGoalContext(goalCtx.goalId) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) EmeraldPrimary else PureCardSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) EmeraldPrimary else SubtleHairlineOutline
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("athena_chat_goal_chip_${goalCtx.goalId}")
+                            ) {
+                                Text(
+                                    text = goalCtx.goalName,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) IvoryOnPrimary else CharcoalOnBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = 180.dp)
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Passive Topic Highlight Rail from SSE classifier_command (never switches app screens)
+                AnimatedVisibility(
+                    visible = state.activeCommand != null,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(120))
+                ) {
+                    val activeSection = state.activeCommand
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("athena_chat_topic_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(
+                            items = AdvisorCommandSection.entries,
+                            key = { it.command }
+                        ) { section ->
+                            val isActive = section == activeSection
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isActive) {
+                                    ParchmentGoldContainer
+                                } else {
+                                    WarmStoneSurfaceVariant.copy(alpha = 0.55f)
+                                },
+                                border = BorderStroke(
+                                    width = if (isActive) 1.dp else 0.7.dp,
+                                    color = if (isActive) {
+                                        BrassSecondary.copy(alpha = 0.85f)
+                                    } else {
+                                        SubtleHairlineOutline.copy(alpha = 0.7f)
+                                    }
+                                ),
+                                modifier = Modifier.testTag("athena_chat_topic_${section.name.lowercase()}")
+                            ) {
+                                Text(
+                                    text = section.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = if (isActive) EmeraldPrimary else MutedSageOnSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -697,7 +826,8 @@ private fun AthenaChatMessageBubble(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             AthenaLeafSeal(size = 20.dp)
                             Text(
@@ -706,8 +836,44 @@ private fun AthenaChatMessageBubble(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp
                                 ),
-                                color = if (message.isError) TerracottaError else EmeraldPrimary
+                                color = if (message.isError) TerracottaError else EmeraldPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            val section = if (!message.isError) {
+                                AdvisorCommandSection.fromCommandOrStage(message.stageKey)
+                            } else {
+                                null
+                            }
+                            if (section != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (section == AdvisorCommandSection.PLAN || section == AdvisorCommandSection.START) {
+                                        MintSageContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        ParchmentGoldContainer.copy(alpha = 0.90f)
+                                    },
+                                    border = BorderStroke(
+                                        0.7.dp,
+                                        if (section == AdvisorCommandSection.PLAN || section == AdvisorCommandSection.START) {
+                                            EmeraldPrimary.copy(alpha = 0.25f)
+                                        } else {
+                                            BrassSecondary.copy(alpha = 0.45f)
+                                        }
+                                    )
+                                ) {
+                                    Text(
+                                        text = section.shortLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = EmeraldPrimary,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
 
                         if (!message.isStreaming && !message.isError && message.content.isNotBlank()) {

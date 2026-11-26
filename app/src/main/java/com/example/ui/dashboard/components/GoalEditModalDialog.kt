@@ -118,7 +118,8 @@ fun GoalEditModalDialog(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSubmit: (GoalEditSubmission) -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onDiscussGoalWithAthena: ((goalId: Int, goalName: String) -> Unit)? = null
 ) {
     val initialTypeId = remember(isAddMode, goal, rawGoal) {
         if (isAddMode || goal == null) 4 else GoalEditHelper.resolveGoalTypeId(goal, rawGoal)
@@ -710,6 +711,39 @@ fun GoalEditModalDialog(
                                 text = "Пересчёт выполняется по всему финансовому плану: обновятся показатели всех целей, итоговый портфель и ежемесячная нагрузка.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = CharcoalOnBackground
+                            )
+                        }
+                    }
+
+                    // Discuss this specific goal with Athena (passes goal_id to advisor chat)
+                    val discussGoalId = goal?.goalId?.takeIf { it > 0 }
+                    if (!isAddMode && discussGoalId != null && onDiscussGoalWithAthena != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onDiscussGoalWithAthena(
+                                    discussGoalId,
+                                    nameText.trim().ifBlank { goal.goalName ?: "Цель #$discussGoalId" }
+                                )
+                            },
+                            enabled = !isSubmitting,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("goal_edit_discuss_athena_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Обсудить эту цель с Афиной",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = EmeraldPrimary
                             )
                         }
                     }
