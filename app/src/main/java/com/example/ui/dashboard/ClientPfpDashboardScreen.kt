@@ -100,7 +100,6 @@ import com.example.ui.dashboard.sections.DashboardProductsSection
 import com.example.ui.dashboard.sections.DepositSelectorSection
 import com.example.ui.dashboard.sections.HomeAnimatedEntrance
 import com.example.ui.dashboard.sections.HomeAthenaTipBanner
-import com.example.ui.dashboard.sections.HomeCapitalSparklineCard
 import com.example.ui.dashboard.sections.HomeCashflowBalanceCard
 import com.example.ui.dashboard.sections.HomeFinancialPlanCard
 import com.example.ui.dashboard.sections.HomeUpcomingEventsCard
@@ -117,7 +116,6 @@ import com.example.ui.theme.ParchmentGoldContainer
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.WarmStoneSurfaceVariant
-import java.util.Calendar
 
 data class AthenaChatCallbacks(
     val onOpenChat: () -> Unit,
@@ -317,7 +315,6 @@ fun ClientPfpDashboardScreen(
                         when (state.selectedTab) {
                             DashboardBottomTab.HOME -> {
                                 HomeDesignerTopHeader(
-                                    clientDisplayName = dashboard?.displayName,
                                     hasNotificationDot = showBudgetAttentionDot,
                                     showBackToClients = state.openedFromFirstRun && !isClientRole && canNavigateBack,
                                     onOpenNotifications = {
@@ -397,23 +394,6 @@ fun ClientPfpDashboardScreen(
                                             when (activeTab) {
                                                 DashboardBottomTab.HOME -> {
                                                     HomeAnimatedEntrance(orderIndex = 0) {
-                                                        HomeCapitalSparklineCard(
-                                                            totalInitialCapital = totalInitial,
-                                                            projectedCapital = totalCapital,
-                                                            netWorth = dashboard.netWorth,
-                                                            avgYieldPercent = avgYield,
-                                                            totalMonthlyReplenishment = totalMonthly,
-                                                            onOpenPortfolio = {
-                                                                onSelectBottomTab(
-                                                                    DashboardBottomTab.PORTFOLIO,
-                                                                    PortfolioSubTab.STRUCTURE,
-                                                                    null
-                                                                )
-                                                            }
-                                                        )
-                                                    }
-
-                                                    HomeAnimatedEntrance(orderIndex = 1) {
                                                         HomeAthenaTipBanner(
                                                             dashboard = dashboard,
                                                             goals = goals,
@@ -425,7 +405,7 @@ fun ClientPfpDashboardScreen(
                                                         )
                                                     }
 
-                                                    HomeAnimatedEntrance(orderIndex = 2) {
+                                                    HomeAnimatedEntrance(orderIndex = 1) {
                                                         HomeFinancialPlanCard(
                                                             goals = goals,
                                                             onGoalClick = onEditGoal,
@@ -439,7 +419,7 @@ fun ClientPfpDashboardScreen(
                                                         )
                                                     }
 
-                                                    HomeAnimatedEntrance(orderIndex = 3) {
+                                                    HomeAnimatedEntrance(orderIndex = 2) {
                                                         HomeCashflowBalanceCard(
                                                             dashboard = dashboard,
                                                             totalMonthlyReplenishment = totalMonthly,
@@ -453,7 +433,7 @@ fun ClientPfpDashboardScreen(
                                                         )
                                                     }
 
-                                                    HomeAnimatedEntrance(orderIndex = 4) {
+                                                    HomeAnimatedEntrance(orderIndex = 3) {
                                                         HomeUpcomingEventsCard(
                                                             totalMonthlyReplenishment = totalMonthly,
                                                             stateBenefits = stateBenefits,
@@ -721,44 +701,26 @@ fun ClientPfpDashboardScreen(
  */
 @Composable
 private fun HomeDesignerTopHeader(
-    clientDisplayName: String?,
     hasNotificationDot: Boolean,
     showBackToClients: Boolean,
     onOpenNotifications: () -> Unit,
     onOpenProfile: () -> Unit,
     onBackToClients: () -> Unit
 ) {
-    val firstName = remember(clientDisplayName) {
-        extractFirstName(clientDisplayName)
-    }
-    val greetingPrefix = remember {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when (hour) {
-            in 5..11 -> "Доброе утро"
-            in 12..17 -> "Добрый день"
-            in 18..22 -> "Добрый вечер"
-            else -> "Здравствуйте"
-        }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 580.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -855,26 +817,6 @@ private fun HomeDesignerTopHeader(
                             )
                         }
                     }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = if (firstName != null) "$greetingPrefix, $firstName!" else "$greetingPrefix!",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 24.sp,
-                        lineHeight = 29.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = CharcoalOnBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Ваш личный финансовый план",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSageOnSurfaceVariant
-                )
             }
         }
     }
@@ -1429,24 +1371,4 @@ private fun AthenaReviewWizardLaunchBanner(
             )
         }
     }
-}
-
-private fun extractFirstName(fullName: String?): String? {
-    val parts = fullName.orEmpty()
-        .trim()
-        .split(Regex("\\s+"))
-        .filter { it.isNotBlank() }
-    if (parts.isEmpty()) return null
-    // Russian FIO format often puts Surname first ("Иванов Иван Иванович" -> "Иван")
-    return if (parts.size >= 2 && looksLikeRussianSurname(parts[0])) {
-        parts[1]
-    } else {
-        parts[0]
-    }
-}
-
-private fun looksLikeRussianSurname(token: String): Boolean {
-    val lower = token.lowercase()
-    val endings = listOf("ов", "ова", "ев", "ева", "ёв", "ёва", "ин", "ина", "ский", "ская", "цкий", "цкая", "ко", "их", "ых")
-    return lower.length >= 4 && endings.any { lower.endsWith(it) }
 }

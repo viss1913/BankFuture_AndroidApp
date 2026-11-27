@@ -1464,7 +1464,7 @@ fun HomeAthenaTipBanner(
                                 lineHeight = 20.5.sp
                             ),
                             color = CharcoalOnBackground.copy(alpha = 0.88f),
-                            maxLines = if (canCollapse && !isExpanded) 5 else Int.MAX_VALUE,
+                            maxLines = if (canCollapse && !isExpanded) 6 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis
                         )
 
@@ -1731,7 +1731,7 @@ private fun buildRichAthenaHomeBriefing(
                 val nearestDate = PortfolioAnalytics.resolveTargetMonthYearForDisplay(nearestTimedGoal)
                 val nearestName = nearestTimedGoal.goalName ?: "ближайшая цель"
                 if (nearestDate != null) {
-                    append(" Ближайший ориентир — «$nearestName» к **$nearestDate**.")
+                    append(" Ближайший ориентир — «$nearestName» (срок: **$nearestDate**).")
                 }
             }
         }
@@ -1770,17 +1770,17 @@ private fun buildRichAthenaHomeBriefing(
 
     val (headline, ctaLabel, ctaPrompt) = when {
         freeCashflow != null && totalMonthly > freeCashflow && freeCashflow > 0.0 -> Triple(
-            "Проверим комфорт платежей по плану",
-            "Обсудить, как снизить платёж",
+            "Проверим комфорт платежей",
+            "Обсудить снижение платежа",
             "Помоги мягко снизить ежемесячный платёж по моему плану, чтобы не было дефицита бюджета."
         )
         stateBenefits.total > 0.0 -> Triple(
-            "Ваш план работает с налоговым ускорением",
-            "Разобрать мои вычеты и план",
+            "План с налоговым ускорением",
+            "Разобрать вычеты и план",
             "Объясни пошагово, как мне получить все доступные +${OnboardingFormatters.formatRub(stateBenefits.total)} по налоговым вычетам и софинансированию."
         )
         else -> Triple(
-            "Краткая сводка по вашему плану",
+            "Сводка по вашему плану",
             "Обсудить план с Афиной",
             "Сделай подробный разбор моего финансового плана: на что обратить внимание в этом месяце?"
         )
