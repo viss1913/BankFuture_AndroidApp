@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.AdvisorUiAction
 import com.example.data.model.AuthMeResponse
 import com.example.ui.auth.components.InlineFeedbackBanner
 import com.example.ui.dashboard.budget.MonthlyCheckInCallbacks
@@ -79,6 +80,7 @@ import com.example.ui.dashboard.components.RebalanceCheckInDialog
 import com.example.ui.dashboard.components.ReferralPartnerCheckoutDialog
 import com.example.ui.dashboard.components.ReportViewerDialog
 import com.example.ui.dashboard.review.PartnerProductOffer
+import com.example.ui.dashboard.review.PlanBudgetBalancerSheet
 import com.example.ui.dashboard.review.ReviewWizardCallbacks
 import com.example.ui.dashboard.review.ReviewWizardScreen
 import com.example.ui.dashboard.sections.CreditsSection
@@ -114,6 +116,7 @@ data class AthenaChatCallbacks(
     val onOpenChatWithPrompt: (String) -> Unit,
     val onOpenChatForGoal: (goalId: Int, goalName: String, initialPrompt: String?) -> Unit = { _, _, _ -> },
     val onSelectGoalContext: (Int?) -> Unit = {},
+    val onExecuteUiAction: (AdvisorUiAction) -> Unit = {},
     val onCloseChat: () -> Unit,
     val onInputChanged: (String) -> Unit,
     val onSendMessage: () -> Unit,
@@ -183,7 +186,8 @@ fun ClientPfpDashboardScreen(
             onRetryLastMessage = chatCallbacks.onRetryLastMessage,
             onRefreshHistory = chatCallbacks.onRefreshHistory,
             onClearHistory = chatCallbacks.onClearHistory,
-            onSelectGoalContext = chatCallbacks.onSelectGoalContext
+            onSelectGoalContext = chatCallbacks.onSelectGoalContext,
+            onExecuteUiAction = chatCallbacks.onExecuteUiAction
         )
         return
     }
@@ -661,6 +665,15 @@ fun ClientPfpDashboardScreen(
             onApplyRebalance = onApplySemiAnnualRebalance,
             onKeepAsIs = onKeepGoalsAsIsForRebalance,
             onDismiss = onDismissRebalanceDialog
+        )
+    }
+
+    if (dashboard != null && state.reviewWizard.budgetBalancer.isOpen) {
+        PlanBudgetBalancerSheet(
+            state = state.reviewWizard.budgetBalancer,
+            onDismiss = reviewCallbacks.onDismissBudgetBalancer,
+            onRetry = reviewCallbacks.onRetryBudgetBalancer,
+            onApplyScenario = reviewCallbacks.onApplyBudgetBalancerScenario
         )
     }
 }

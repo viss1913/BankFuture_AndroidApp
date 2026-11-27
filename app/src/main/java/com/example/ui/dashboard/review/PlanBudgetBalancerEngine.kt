@@ -1188,7 +1188,7 @@ object PlanBudgetBalancerEngine {
         }
 
         val previewPayloads = previewEntries.map { it.payload }
-        val previewClientData = buildClientData(dashboard, previewPayloads)
+        val previewClientData = buildClientData(dashboard, previewPayloads, includeIdentity = false)
 
         // Full request (used only when committing on Agent role or fallback)
         val fullPayloads = buildList {
@@ -1197,7 +1197,7 @@ object PlanBudgetBalancerEngine {
             }
             if (appendedNewGoal != null) add(appendedNewGoal)
         }
-        val fullClientData = buildClientData(dashboard, fullPayloads)
+        val fullClientData = buildClientData(dashboard, fullPayloads, includeIdentity = false)
 
         return ScenarioProposal(
             id = id,
@@ -1220,15 +1220,16 @@ object PlanBudgetBalancerEngine {
 
     private fun buildClientData(
         dashboard: ClientDashboardData,
-        payloads: List<CalculationGoalPayload>
+        payloads: List<CalculationGoalPayload>,
+        includeIdentity: Boolean = false
     ): MyPlanClientData {
         val totalInitialSum = payloads.sumOf { it.initialCapital.coerceAtLeast(0.0) }
         return MyPlanClientData(
             birthDate = dashboard.birthDate,
             sex = dashboard.gender,
-            fio = dashboard.displayName.takeIf { it.isNotBlank() },
-            phone = dashboard.phone,
-            email = dashboard.email,
+            fio = if (includeIdentity) dashboard.displayName.takeIf { it.isNotBlank() } else null,
+            phone = if (includeIdentity) dashboard.phone else null,
+            email = if (includeIdentity) dashboard.email else null,
             avgMonthlyIncome = dashboard.avgMonthlyIncome?.takeIf { it > 0.0 },
             totalLiquidCapital = totalInitialSum.takeIf { it > 0.0 } ?: dashboard.assetsTotal?.takeIf { it > 0.0 }
         )

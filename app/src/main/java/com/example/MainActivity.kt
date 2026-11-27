@@ -600,6 +600,88 @@ fun PfpAgentApp(
                                 }
                             },
                             onSelectGoalContext = athenaChatViewModel::selectGoalContext,
+                            onExecuteUiAction = { action ->
+                                val dash = dashboardState.dashboard
+                                when (action.type) {
+                                    com.example.data.model.AdvisorUiActionType.SEND_PROMPT -> {
+                                        val promptText = action.prompt?.takeIf { it.isNotBlank() } ?: action.label
+                                        athenaChatViewModel.sendMessage(promptText)
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_BUDGET_BALANCER -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.openBudgetBalancer()
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_GOAL_EDIT -> {
+                                        athenaChatViewModel.closeChat()
+                                        val goals = dash?.calculation?.goals.orEmpty()
+                                        val targetGoalId = action.goalId ?: chatState.activeGoalId
+                                        val goalIdx = targetGoalId?.let { id ->
+                                            goals.indexOfFirst { it.goalId == id }
+                                        }?.takeIf { it >= 0 }
+                                        if (goalIdx != null) {
+                                            onboardingViewModel.selectBottomTab(DashboardBottomTab.PFP)
+                                            onboardingViewModel.openGoalEditModal(goalIdx)
+                                        } else {
+                                            onboardingViewModel.selectBottomTab(DashboardBottomTab.PFP)
+                                        }
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_REVIEW_WIZARD -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.launchReviewWizard()
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_TAXES -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.selectBottomTab(
+                                            tab = DashboardBottomTab.MORE,
+                                            moreSubScreen = MoreSubScreen.TAXES
+                                        )
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_DEPOSITS -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.selectBottomTab(
+                                            tab = DashboardBottomTab.MORE,
+                                            moreSubScreen = MoreSubScreen.DEPOSITS
+                                        )
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_CREDITS -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.selectBottomTab(
+                                            tab = DashboardBottomTab.MORE,
+                                            moreSubScreen = MoreSubScreen.CREDITS
+                                        )
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_PRODUCTS -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.selectBottomTab(
+                                            tab = DashboardBottomTab.PORTFOLIO,
+                                            portfolioTab = PortfolioSubTab.PRODUCTS
+                                        )
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_PORTFOLIO -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.selectBottomTab(
+                                            tab = DashboardBottomTab.PORTFOLIO,
+                                            portfolioTab = PortfolioSubTab.STRUCTURE
+                                        )
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_BUDGET_CHECKIN -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.selectBottomTab(DashboardBottomTab.BUDGET)
+                                        if (dash != null) {
+                                            val preferredStep = if (checkInState.hasLoggedExpenses) {
+                                                MonthlyCheckInStep.BUDGET_REVIEW
+                                            } else {
+                                                MonthlyCheckInStep.IMPORT_EXPENSES
+                                            }
+                                            monthlyCheckInViewModel.openCheckIn(dash, preferredStep)
+                                        }
+                                    }
+                                    com.example.data.model.AdvisorUiActionType.OPEN_PDF_REPORT -> {
+                                        athenaChatViewModel.closeChat()
+                                        onboardingViewModel.openPdfReport()
+                                    }
+                                }
+                            },
                             onCloseChat = athenaChatViewModel::closeChat,
                             onInputChanged = athenaChatViewModel::onInputChanged,
                             onSendMessage = { athenaChatViewModel.sendMessage() },

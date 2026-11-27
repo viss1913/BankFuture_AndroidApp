@@ -1,5 +1,7 @@
 package com.example.data.remote
 
+import com.example.data.model.AdvisorUiAction
+import com.example.data.model.AdvisorUiActionType
 import com.example.data.model.AiAssistantBranding
 import com.example.data.model.AiChatMessageUi
 import com.example.data.model.AiChatRole
@@ -12,6 +14,9 @@ sealed interface SseLineResult {
         val command: String,
         val stageKey: String?,
         val classifierSkipped: Boolean
+    ) : SseLineResult
+    data class UiActions(
+        val actions: List<AdvisorUiAction>
     ) : SseLineResult
     data class Delta(val text: String) : SseLineResult
     data class Error(val message: String) : SseLineResult
@@ -65,6 +70,14 @@ object AthenaSseParser {
                         stageKey = stageKey,
                         classifierSkipped = skipped
                     )
+                } else {
+                    SseLineResult.Ignore
+                }
+            }
+            "ui_actions" -> {
+                val actions = parseUiActionsList(map["actions"] as? List<*>)
+                return if (actions.isNotEmpty()) {
+                    SseLineResult.UiActions(actions)
                 } else {
                     SseLineResult.Ignore
                 }
@@ -158,17 +171,60 @@ object AthenaSseParser {
                     .ifBlank { item.str("stage") }
                     .takeIf { it.isNotBlank() }
 
+                val uiActions = if (role == AiChatRole.ASSISTANT) {
+                    parseUiActionsList(
+                        (item["ui_actions"] as? List<*>) ?: (item["actions"] as? List<*>)
+                    )
+                } else {
+                    emptyList()
+                }
+
                 add(
                     AiChatMessageUi(
                         id = idVal,
                         role = role,
                         content = content,
                         createdAt = createdAt,
-                        stageKey = stageKey
+                        stageKey = stageKey,
+                        uiActions = uiActions
                     )
                 )
             }
         }
+    }
+
+    internal fun parseUiActionsList(rawList: List<*>?): List<AdvisorUiAction> {
+        if (rawList.isNullOrEmpty()) return emptyList()
+        return rawList.mapNotNull { entry ->
+            val obj = entry as? Map<*, *> ?: return@mapNotNull null
+            val type = AdvisorUiActionType.fromWire(
+                obj.str("type").ifBlank { obj.str("action") }
+            ) ?: return@mapNotNull null
+            val label = obj.str("label")
+                .ifBlank { obj.str("title") }
+                .trim()
+                .takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val subtitle = obj.str("subtitle")
+                .ifBlank { obj.str("description") }
+                .trim()
+                .takeIf { it.isNotEmpty() }
+            val goalId = obj.intOrNull("goal_id") ?: obj.intOrNull("goalId")
+            val prompt = obj.str("prompt")
+                .ifBlank { obj.str("message") }
+                .trim()
+                .takeIf { it.isNotEmpty() }
+            val primary = obj["primary"] == true
+
+            AdvisorUiAction(
+                type = type,
+                label = label,
+                subtitle = subtitle,
+                goalId = goalId?.takeIf { it > 0 },
+                prompt = prompt,
+                primary = primary
+            )
+        }.take(4)
     }
 
     fun parseBrandingJson(
@@ -272,6 +328,15 @@ object AthenaSseParser {
             is String -> if (v == "null") "" else v
             is Double -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
             else -> v.toString().takeIf { it != "null" }.orEmpty()
+        }
+    }
+
+    private fun Map<*, *>.intOrNull(key: String): Int? {
+        val v = this[key] ?: return null
+        return when (v) {
+            is Number -> v.toInt()
+            is String -> v.trim().toIntOrNull()
+            else -> null
         }
     }
 }

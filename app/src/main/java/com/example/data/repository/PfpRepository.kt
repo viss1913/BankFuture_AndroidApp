@@ -632,14 +632,22 @@ class PfpRepository(
             ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
         val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
         val api = clientFactory.getPfpApi(baseUrl)
+        // POST /api/client/calculate is a public stateless endpoint: passing an already-registered
+        // client's email triggers a duplicate-email rejection on backend even when authenticated.
+        val sanitizedRequest = request.copy(
+            client = request.client?.copy(
+                email = null,
+                phone = null
+            )
+        )
         return try {
-            val response = api.calculateClientPlanRaw(projectKey = projectKey, body = request)
+            val response = api.calculateClientPlanRaw(projectKey = projectKey, body = sanitizedRequest)
             if (response.isSuccessful) {
                 val raw = response.body()?.string().orEmpty()
                 val parsed = parseCalculationEnvelope(raw)
                 if (parsed != null) {
                     val reqJson = runCatching {
-                        clientFactory.moshi.adapter(CalculationRequest::class.java).toJson(request)
+                        clientFactory.moshi.adapter(CalculationRequest::class.java).toJson(sanitizedRequest)
                     }.getOrNull()
                     ApiResult.Success(
                         parsed.copy(

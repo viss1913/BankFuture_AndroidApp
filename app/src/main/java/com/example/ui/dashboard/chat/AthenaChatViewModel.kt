@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.SessionPreferences
 import com.example.data.model.AdvisorCommandSection
+import com.example.data.model.AdvisorUiAction
 import com.example.data.model.AiAssistantBranding
 import com.example.data.model.AiChatGoalContext
 import com.example.data.model.AiChatMessageUi
@@ -170,14 +171,21 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
 
             when (val res = repository.loadHistory(clientId = clientId, isClientRole = isClientRole)) {
                 is ApiResult.Success -> {
-                    val lastTopic = res.data
+                    val rawMessages = res.data
+                    val lastTopic = rawMessages
                         .lastOrNull { !it.stageKey.isNullOrBlank() }
                         ?.stageKey
                         ?.let(AdvisorCommandSection::fromCommandOrStage)
+                    val curState = _uiState.value
+                    val enrichedMessages = enrichHistoryWithActions(
+                        messages = rawMessages,
+                        activeGoalId = curState.activeGoalId,
+                        activeGoalName = curState.activeGoalName
+                    )
                     _uiState.update {
                         it.copy(
                             isLoadingHistory = false,
-                            messages = res.data,
+                            messages = enrichedMessages,
                             activeCommand = lastTopic ?: it.activeCommand,
                             errorMessage = null
                         )
@@ -243,6 +251,8 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
             val buffer = StringBuilder()
+            var turnSection: AdvisorCommandSection? = null
+            var backendUiActions: List<AdvisorUiAction> = emptyList()
             try {
                 repository.streamMessage(
                     message = text,
@@ -254,6 +264,7 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                         is AiChatStreamEvent.ClassifierCommand -> {
                             val section = AdvisorCommandSection.fromCommandOrStage(event.command)
                                 ?: AdvisorCommandSection.fromCommandOrStage(event.stageKey)
+                            turnSection = section ?: turnSection
                             val stageKey = event.stageKey ?: event.command
                             _uiState.update { cur ->
                                 cur.copy(
@@ -265,6 +276,19 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                                 msg.copy(stageKey = stageKey)
                             }
                         }
+                        is AiChatStreamEvent.UiActions -> {
+                            val sanitized = AthenaChatActionResolver.sanitizeBackendActions(
+                                rawActions = event.actions,
+                                dashboard = activeDashboard,
+                                activeGoalId = _uiState.value.activeGoalId
+                            )
+                            if (sanitized.isNotEmpty()) {
+                                backendUiActions = sanitized
+                                updateAssistantMessage(assistantMsgId) { msg ->
+                                    msg.copy(uiActions = sanitized)
+                                }
+                            }
+                        }
                         is AiChatStreamEvent.Delta -> {
                             buffer.append(event.text)
                             val updatedText = buffer.toString()
@@ -274,11 +298,25 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                         }
                         AiChatStreamEvent.Completed -> {
                             val finalText = buffer.toString().trim()
+                            val curSt = _uiState.value
+                            val finalActions = if (backendUiActions.isNotEmpty()) {
+                                backendUiActions
+                            } else {
+                                AthenaChatActionResolver.resolveFallbackActions(
+                                    section = turnSection ?: curSt.activeCommand,
+                                    userQuestion = text,
+                                    assistantReply = finalText,
+                                    dashboard = activeDashboard,
+                                    activeGoalId = curSt.activeGoalId,
+                                    activeGoalName = curSt.activeGoalName
+                                )
+                            }
                             updateAssistantMessage(assistantMsgId) { msg ->
                                 msg.copy(
                                     content = finalText.ifEmpty { "Готово." },
                                     isStreaming = false,
-                                    isError = false
+                                    isError = false,
+                                    uiActions = finalActions
                                 )
                             }
                             _uiState.update { it.copy(isStreaming = false) }
@@ -375,8 +413,17 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                     }
                     delay(22L)
                 }
+                val curSt = _uiState.value
+                val previewActions = AthenaChatActionResolver.resolveFallbackActions(
+                    section = previewSection,
+                    userQuestion = question,
+                    assistantReply = fullText,
+                    dashboard = activeDashboard,
+                    activeGoalId = curSt.activeGoalId,
+                    activeGoalName = curSt.activeGoalName
+                )
                 updateAssistantMessage(assistantMsgId) { msg ->
-                    msg.copy(content = fullText, isStreaming = false)
+                    msg.copy(content = fullText, isStreaming = false, uiActions = previewActions)
                 }
                 _uiState.update { it.copy(isStreaming = false) }
             } catch (_: CancellationException) {
@@ -384,6 +431,43 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
                     msg.copy(isStreaming = false)
                 }
                 _uiState.update { it.copy(isStreaming = false) }
+            }
+        }
+    }
+
+    private fun enrichHistoryWithActions(
+        messages: List<AiChatMessageUi>,
+        activeGoalId: Int?,
+        activeGoalName: String?
+    ): List<AiChatMessageUi> {
+        val lastAssistantIdx = messages.indexOfLast { it.role == AiChatRole.ASSISTANT && !it.isError }
+        return messages.mapIndexed { idx, msg ->
+            if (msg.role != AiChatRole.ASSISTANT || msg.isError) return@mapIndexed msg
+            if (msg.uiActions.isNotEmpty()) {
+                msg.copy(
+                    uiActions = AthenaChatActionResolver.sanitizeBackendActions(
+                        rawActions = msg.uiActions,
+                        dashboard = activeDashboard,
+                        activeGoalId = activeGoalId
+                    )
+                )
+            } else if (idx == lastAssistantIdx) {
+                val prevUserText = messages.getOrNull(idx - 1)
+                    ?.takeIf { it.role == AiChatRole.USER }
+                    ?.content
+                val section = AdvisorCommandSection.fromCommandOrStage(msg.stageKey)
+                msg.copy(
+                    uiActions = AthenaChatActionResolver.resolveFallbackActions(
+                        section = section,
+                        userQuestion = prevUserText,
+                        assistantReply = msg.content,
+                        dashboard = activeDashboard,
+                        activeGoalId = activeGoalId,
+                        activeGoalName = activeGoalName
+                    )
+                )
+            } else {
+                msg
             }
         }
     }

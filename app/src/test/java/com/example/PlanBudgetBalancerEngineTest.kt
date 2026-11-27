@@ -43,6 +43,8 @@ class PlanBudgetBalancerEngineTest {
         val dashboard = ClientDashboardData(
             clientId = 101,
             displayName = "Иван Петров",
+            email = "ivan.petrov@example.com",
+            phone = "+79991112233",
             birthDate = "1988-05-10",
             gender = "male",
             avgMonthlyIncome = income,
@@ -334,5 +336,26 @@ class PlanBudgetBalancerEngineTest {
         val pass1Target = reduceCost.statelessRequestWithoutLife.goals.last().targetAmount!!
         val pass2Target = refined!!.statelessRequestWithoutLife.goals.last().targetAmount!!
         assertTrue("Refined target ($pass2Target) should be lower than Pass 1 target ($pass1Target)", pass2Target < pass1Target)
+    }
+
+    @Test
+    fun statelessRequest_omitsRegisteredEmailAndPhone() {
+        val (dashboard, calc, overview) = buildPlanFixture(
+            income = 200_000.0,
+            expenses = 120_000.0,
+            goals = listOf(reserveGoal(), pensionGoal(15_000.0), houseGoal(80_000.0))
+        )
+        val assessment = PlanBudgetBalancerEngine.assess(overview, dashboard, calc)
+        val proposals = PlanBudgetBalancerEngine.buildCandidateProposals(assessment, dashboard, calc)
+        assertTrue(proposals.isNotEmpty())
+        proposals.forEach { proposal ->
+            val client = proposal.statelessRequestWithoutLife.client
+            assertNotNull(client)
+            assertEquals(null, client?.email)
+            assertEquals(null, client?.phone)
+            assertEquals("1988-05-10", client?.birthDate)
+            assertEquals("male", client?.sex)
+            assertEquals(200_000.0, client?.avgMonthlyIncome)
+        }
     }
 }

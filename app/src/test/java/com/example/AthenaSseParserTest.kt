@@ -254,4 +254,89 @@ class AthenaSseParserTest {
         assertTrue(agentPrompts.any { it.contains("тезиса", ignoreCase = true) })
         assertTrue(agentPrompts.any { it.contains("Квартира в Москве") })
     }
+
+    @Test
+    fun parseSseLine_parsesUiActionsAndSkipsUnknownTypes() {
+        val line = """data: {"type":"ui_actions","actions":[{"type":"open_budget_balancer","label":"Снизить платёж","subtitle":"Уложить в 50 000 ₽/мес","primary":true},{"type":"open_goal_edit","label":"Изменить дом","goal_id":42},{"type":"unknown_future_widget","label":"Игнорировать"},{"type":"send_prompt","label":"Показать расчёт по ИИС","prompt":"Посчитай вычет по ИИС"}]}"""
+        val parsed = AthenaSseParser.parseSseLine(line)
+        assertTrue(parsed is SseLineResult.UiActions)
+        val actions = (parsed as SseLineResult.UiActions).actions
+        assertEquals(3, actions.size)
+        assertEquals(com.example.data.model.AdvisorUiActionType.OPEN_BUDGET_BALANCER, actions[0].type)
+        assertEquals("Снизить платёж", actions[0].label)
+        assertEquals("Уложить в 50 000 ₽/мес", actions[0].subtitle)
+        assertTrue(actions[0].primary)
+        assertEquals(com.example.data.model.AdvisorUiActionType.OPEN_GOAL_EDIT, actions[1].type)
+        assertEquals(42, actions[1].goalId)
+        assertEquals(com.example.data.model.AdvisorUiActionType.SEND_PROMPT, actions[2].type)
+        assertEquals("Посчитай вычет по ИИС", actions[2].prompt)
+    }
+
+    @Test
+    fun parseHistoryJson_preservesPersistedUiActionsOnAssistantMessage() {
+        val raw = """
+            {
+              "flow_key": "advisor",
+              "messages": [
+                {
+                  "role": "assistant",
+                  "content": "Вот ваши вычеты по ИИС.",
+                  "stage_key": "/taxes",
+                  "ui_actions": [
+                    {"type": "open_taxes", "label": "Открыть вычеты", "primary": true}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = AthenaSseParser.parseHistoryJson(raw)
+        assertEquals(1, parsed.size)
+        assertEquals(1, parsed[0].uiActions.size)
+        assertEquals(com.example.data.model.AdvisorUiActionType.OPEN_TAXES, parsed[0].uiActions[0].type)
+    }
+
+    @Test
+    fun actionResolver_suggestsBudgetBalancerOnDeficitAndTaxesOnTaxesCommand() {
+        val dash = ClientDashboardData(
+            clientId = 15,
+            displayName = "Иван",
+            avgMonthlyIncome = 200_000.0,
+            expenses = listOf(com.example.data.model.ClientExpenseItemDto(name = "Жизнь", category = "Жизнь", amount = 150_000.0)),
+            calculation = CalculationResponse(
+                goals = listOf(
+                    CalculatedGoalResultDto(
+                        goalId = 7,
+                        goalTypeId = 4,
+                        goalName = "Загородный дом",
+                        termMonths = 72,
+                        summary = GoalCalculationSummary(
+                            monthlyReplenishment = 90_000.0,
+                            targetAmountInitial = 6_000_000.0,
+                            projectedCapitalAtEnd = 7_500_000.0
+                        )
+                    )
+                )
+            )
+        )
+
+        val deficitActions = com.example.ui.dashboard.chat.AthenaChatActionResolver.resolveFallbackActions(
+            section = AdvisorCommandSection.PLAN,
+            userQuestion = "Как уменьшить ежемесячный платёж?",
+            assistantReply = "Можно увеличить срок цели Загородный дом.",
+            dashboard = dash,
+            activeGoalId = 7,
+            activeGoalName = "Загородный дом"
+        )
+        assertTrue(deficitActions.any { it.type == com.example.data.model.AdvisorUiActionType.OPEN_BUDGET_BALANCER })
+
+        val taxActions = com.example.ui.dashboard.chat.AthenaChatActionResolver.resolveFallbackActions(
+            section = AdvisorCommandSection.TAXES,
+            userQuestion = "Какие налоговые вычеты мне доступны?",
+            assistantReply = "Доступен вычет по ИИС и ПДС.",
+            dashboard = dash,
+            activeGoalId = null,
+            activeGoalName = null
+        )
+        assertTrue(taxActions.any { it.type == com.example.data.model.AdvisorUiActionType.OPEN_TAXES })
+    }
 }

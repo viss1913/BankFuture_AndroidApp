@@ -194,6 +194,9 @@ class AthenaChatRepository(
                                         )
                                     )
                                 }
+                                is SseLineResult.UiActions -> {
+                                    trySend(AiChatStreamEvent.UiActions(parsed.actions))
+                                }
                                 is SseLineResult.Delta -> {
                                     emittedAny = true
                                     trySend(AiChatStreamEvent.Delta(parsed.text))

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -41,14 +42,24 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +102,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AdvisorCommandSection
+import com.example.data.model.AdvisorUiAction
+import com.example.data.model.AdvisorUiActionType
 import com.example.data.model.AiChatMessageUi
 import com.example.data.model.AiChatRole
 import com.example.ui.auth.components.InlineFeedbackBanner
@@ -123,6 +136,7 @@ fun AthenaLiveChatScreen(
     onRefreshHistory: () -> Unit,
     onClearHistory: () -> Unit,
     onSelectGoalContext: (Int?) -> Unit = {},
+    onExecuteUiAction: (AdvisorUiAction) -> Unit = {},
     onOpenDrawer: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onClose)
@@ -225,7 +239,8 @@ fun AthenaLiveChatScreen(
                                 AthenaChatMessageBubble(
                                     message = message,
                                     assistantName = state.branding.displayName,
-                                    onRetry = onRetryLastMessage
+                                    onRetry = onRetryLastMessage,
+                                    onExecuteUiAction = onExecuteUiAction
                                 )
                             }
                         }
@@ -756,7 +771,8 @@ private fun AthenaWelcomeCard(
 private fun AthenaChatMessageBubble(
     message: AiChatMessageUi,
     assistantName: String,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onExecuteUiAction: (AdvisorUiAction) -> Unit
 ) {
     val isUser = message.role == AiChatRole.USER
     val clipboard = LocalClipboardManager.current
@@ -932,6 +948,13 @@ private fun AthenaChatMessageBubble(
                         )
                     }
 
+                    if (!message.isStreaming && !message.isError && message.uiActions.isNotEmpty()) {
+                        AthenaMessageUiActions(
+                            actions = message.uiActions,
+                            onActionClick = onExecuteUiAction
+                        )
+                    }
+
                     if (message.isError) {
                         TextButton(
                             onClick = onRetry,
@@ -952,6 +975,116 @@ private fun AthenaChatMessageBubble(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AthenaMessageUiActions(
+    actions: List<AdvisorUiAction>,
+    onActionClick: (AdvisorUiAction) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .testTag("athena_chat_ui_actions_container"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        actions.forEachIndexed { idx, action ->
+            val isPrimary = action.primary || (idx == 0 && actions.none { it.primary })
+            val icon = when (action.type) {
+                AdvisorUiActionType.OPEN_BUDGET_BALANCER -> Icons.Outlined.Tune
+                AdvisorUiActionType.OPEN_GOAL_EDIT -> Icons.Outlined.Edit
+                AdvisorUiActionType.OPEN_REVIEW_WIZARD -> Icons.Outlined.AutoAwesome
+                AdvisorUiActionType.OPEN_TAXES -> Icons.Outlined.ReceiptLong
+                AdvisorUiActionType.OPEN_DEPOSITS -> Icons.Outlined.Savings
+                AdvisorUiActionType.OPEN_PRODUCTS -> Icons.Outlined.AccountBalance
+                AdvisorUiActionType.OPEN_PORTFOLIO -> Icons.Outlined.PieChart
+                AdvisorUiActionType.OPEN_BUDGET_CHECKIN -> Icons.Outlined.AccountBalanceWallet
+                AdvisorUiActionType.OPEN_CREDITS -> Icons.Outlined.CreditCard
+                AdvisorUiActionType.OPEN_PDF_REPORT -> Icons.Outlined.PictureAsPdf
+                AdvisorUiActionType.SEND_PROMPT -> Icons.Outlined.AutoAwesome
+            }
+
+            Surface(
+                onClick = { onActionClick(action) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (isPrimary) {
+                    MintSageContainer.copy(alpha = 0.72f)
+                } else {
+                    AlabasterBackground.copy(alpha = 0.85f)
+                },
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isPrimary) {
+                        EmeraldPrimary.copy(alpha = 0.34f)
+                    } else {
+                        BrassSecondary.copy(alpha = 0.42f)
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("athena_chat_action_${action.type.wireType}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isPrimary) EmeraldPrimary else ParchmentGoldContainer
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (isPrimary) IvoryOnPrimary else EmeraldPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = action.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp
+                            ),
+                            color = EmeraldPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!action.subtitle.isNullOrBlank()) {
+                            Text(
+                                text = action.subtitle,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                color = MutedSageOnSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = action.label,
+                        tint = if (isPrimary) EmeraldPrimary else BrassSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
