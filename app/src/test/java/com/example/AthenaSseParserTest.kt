@@ -339,4 +339,116 @@ class AthenaSseParserTest {
         )
         assertTrue(taxActions.any { it.type == com.example.data.model.AdvisorUiActionType.OPEN_TAXES })
     }
+
+    @Test
+    fun advisorBriefing_buildsContractUrlBodyAndParsesJson() {
+        val base = "https://pfp-api.bank-future.com/api/"
+        assertEquals(
+            "https://pfp-api.bank-future.com/api/pfp/ai/advisor/briefing",
+            AthenaChatRepository.buildAdvisorBriefingUrl(base)
+        )
+
+        val clientBody = AthenaChatRepository.buildAdvisorBriefingBody(
+            clientId = 15,
+            isClientRole = true,
+            command = "/home"
+        )
+        assertNotNull(clientBody)
+        assertTrue(clientBody!!.contains(""""command":"/home""""))
+        assertFalse(clientBody.contains("client_id"))
+
+        val agentBody = AthenaChatRepository.buildAdvisorBriefingBody(
+            clientId = 15,
+            isClientRole = false,
+            command = "/home"
+        )
+        assertNotNull(agentBody)
+        assertTrue(agentBody!!.contains(""""command":"/home""""))
+        assertTrue(agentBody.contains(""""client_id":15"""))
+
+        assertNull(
+            AthenaChatRepository.buildAdvisorBriefingBody(
+                clientId = null,
+                isClientRole = false,
+                command = "/home"
+            )
+        )
+
+        val parsed = AthenaChatRepository.parseBriefingJson(
+            """{"headline":"Обновление вашего плана","text":"С возвращением! Ваш резерв сформирован, а по пенсии уже идёт рост.","cta_label":"Обсудить план","cta_prompt":"Подведи итог моего плана"}"""
+        )
+        assertNotNull(parsed)
+        assertEquals("Обновление вашего плана", parsed?.headline)
+        assertEquals("С возвращением! Ваш резерв сформирован, а по пенсии уже идёт рост.", parsed?.text)
+        assertEquals("Обсудить план", parsed?.ctaLabel)
+        assertEquals("Подведи итог моего плана", parsed?.ctaPrompt)
+
+        val nested = AthenaChatRepository.parseBriefingJson(
+            """{"data":{"response":"Краткая сводка от Афины."}}"""
+        )
+        assertNotNull(nested)
+        assertEquals("Краткая сводка от Афины.", nested?.text)
+    }
+
+    @Test
+    fun portfolioAnalytics_groupsGoalsSemanticallyWithDynamicTitles() {
+        val reserve = CalculatedGoalResultDto(goalId = 1, goalTypeId = 7, goalType = "FIN_RESERVE", goalName = "Финансовый резерв")
+        val life = CalculatedGoalResultDto(goalId = 2, goalTypeId = 5, goalType = "LIFE", goalName = "Защита жизни и здоровья")
+        val pension = CalculatedGoalResultDto(goalId = 3, goalTypeId = 1, goalType = "PENSION", goalName = "Достойная пенсия", termMonths = 180)
+        val passive = CalculatedGoalResultDto(goalId = 4, goalTypeId = 2, goalType = "PASSIVE_INCOME", goalName = "Пассивный доход", termMonths = 120)
+        val house = CalculatedGoalResultDto(goalId = 5, goalTypeId = 4, goalType = "OTHER", goalName = "Загородный дом", termMonths = 60)
+        val legacy = CalculatedGoalResultDto(goalId = 6, goalTypeId = 11, goalType = "INHERITANCE", goalName = "Наследство детям", termMonths = 240)
+
+        val allGroups = com.example.ui.dashboard.PortfolioAnalytics.groupGoalsSemantically(
+            listOf(house, legacy, life, passive, reserve, pension)
+        )
+        assertEquals(4, allGroups.size)
+        assertEquals(com.example.ui.dashboard.GoalSemanticGroupKind.RESERVE_AND_PROTECTION, allGroups[0].kind)
+        assertEquals("Резерв и защита", allGroups[0].title)
+        assertEquals(listOf(4, 2), allGroups[0].items.map { it.originalIndex })
+
+        assertEquals(com.example.ui.dashboard.GoalSemanticGroupKind.FUTURE_INCOME, allGroups[1].kind)
+        assertEquals("Будущая пенсия и пассивный доход", allGroups[1].title)
+
+        assertEquals(com.example.ui.dashboard.GoalSemanticGroupKind.OTHER_GOALS, allGroups[2].kind)
+        assertEquals("Остальные цели", allGroups[2].title)
+
+        assertEquals(com.example.ui.dashboard.GoalSemanticGroupKind.INHERITANCE, allGroups[3].kind)
+        assertEquals("Наследство", allGroups[3].title)
+
+        // Dynamic title: pension only
+        val pensionOnly = com.example.ui.dashboard.PortfolioAnalytics.groupGoalsSemantically(listOf(pension))
+        assertEquals(1, pensionOnly.size)
+        assertEquals("Достойная пенсия", pensionOnly[0].title)
+
+        // Dynamic title: passive income only
+        val passiveOnly = com.example.ui.dashboard.PortfolioAnalytics.groupGoalsSemantically(listOf(passive))
+        assertEquals(1, passiveOnly.size)
+        assertEquals("Пассивный доход в будущем", passiveOnly[0].title)
+    }
+
+    @Test
+    fun portfolioAnalytics_resolvesTargetMonthYearExceptReserveAndLife() {
+        val reserve = CalculatedGoalResultDto(goalTypeId = 7, goalType = "FIN_RESERVE", termMonths = 12)
+        val life = CalculatedGoalResultDto(goalTypeId = 5, goalType = "LIFE", termMonths = 180)
+        val house = CalculatedGoalResultDto(goalTypeId = 4, goalType = "OTHER", termMonths = 36)
+        val pension = CalculatedGoalResultDto(goalTypeId = 1, goalType = "PENSION", summary = GoalCalculationSummary(targetMonths = 144))
+        val openRent = CalculatedGoalResultDto(goalTypeId = 8, goalType = "RENT")
+
+        assertNull(com.example.ui.dashboard.PortfolioAnalytics.resolveTargetMonthYearForDisplay(reserve))
+        assertNull(com.example.ui.dashboard.PortfolioAnalytics.resolveTargetMonthYearForDisplay(life))
+
+        val houseDate = com.example.ui.dashboard.PortfolioAnalytics.resolveTargetMonthYearForDisplay(house)
+        assertNotNull(houseDate)
+        assertTrue(houseDate!!.matches(Regex("""^[А-ЯЁ][а-яё]+ \d{4}$""")))
+
+        val pensionDate = com.example.ui.dashboard.PortfolioAnalytics.resolveTargetMonthYearForDisplay(pension)
+        assertNotNull(pensionDate)
+        assertTrue(pensionDate!!.matches(Regex("""^[А-ЯЁ][а-яё]+ \d{4}$""")))
+
+        assertEquals(
+            "Бессрочно",
+            com.example.ui.dashboard.PortfolioAnalytics.resolveTargetMonthYearForDisplay(openRent)
+        )
+    }
 }

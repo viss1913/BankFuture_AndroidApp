@@ -1,8 +1,25 @@
 package com.example.ui.dashboard.sections
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,26 +33,41 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -44,8 +76,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -54,13 +88,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.model.AthenaHomeBriefingState
 import com.example.data.model.CalculatedGoalResultDto
 import com.example.data.model.ClientDashboardData
+import com.example.ui.dashboard.GoalSemanticGroupKind
 import com.example.ui.dashboard.PlanStateBenefits
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.RebalancePromptState
+import com.example.ui.dashboard.SemanticGoalGroup
 import com.example.ui.dashboard.budget.MonthlyCheckInUiState
+import com.example.ui.dashboard.chat.formatAthenaMarkdown
 import com.example.ui.onboarding.components.GoalTypeVisualBadge
+import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EmeraldPrimary
@@ -75,11 +115,40 @@ import com.example.ui.theme.SuccessGreenLight
 import com.example.ui.theme.TerracottaError
 import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
+import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
+
+/**
+ * Calm staggered entrance animation for Private Banking Home dashboard cards.
+ */
+@Composable
+fun HomeAnimatedEntrance(
+    orderIndex: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay((orderIndex.coerceIn(0, 8) * 50L))
+        visible = true
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+        ) + slideInVertically(
+            animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+            initialOffsetY = { (it * 0.08f).roundToInt().coerceIn(10, 26) }
+        ),
+        modifier = modifier
+    ) {
+        content()
+    }
+}
 
 /**
  * Light warm-cream Hero Capital Card with subtle growth sparkline chart on the right,
@@ -284,8 +353,9 @@ private fun CapitalMiniSparkline(
 }
 
 /**
- * Signature Deep Forest Emerald «Финансовый план» container holding all client goal cards
- * prioritized with Reserve, Pension/Passive Income, and Life Protection first.
+ * Signature Deep Forest Emerald «Финансовый план» container holding client goals
+ * organized into visual semantic blocks (Резерв и защита, Достойная пенсия / Пассивный доход,
+ * Остальные цели, Наследство) with explicit target Month + Year on every goal except Reserve & Life.
  */
 @Composable
 fun HomeFinancialPlanCard(
@@ -294,16 +364,8 @@ fun HomeFinancialPlanCard(
     onOpenAllGoals: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val prioritizedGoals = remember(goals) {
-        val indexed = goals.mapIndexed { idx, goal -> idx to goal }
-        buildList {
-            indexed.firstOrNull { PortfolioAnalytics.isReserveGoal(it.second) }?.let(::add)
-            indexed.firstOrNull {
-                PortfolioAnalytics.isPensionGoal(it.second) || PortfolioAnalytics.isPassiveIncomeGoal(it.second)
-            }?.let { if (it !in this) add(it) }
-            indexed.firstOrNull { PortfolioAnalytics.isLifeGoal(it.second) }?.let { if (it !in this) add(it) }
-            indexed.forEach { if (it !in this) add(it) }
-        }
+    val semanticGroups = remember(goals) {
+        PortfolioAnalytics.groupGoalsSemantically(goals)
     }
 
     val containerGradient = Brush.verticalGradient(
@@ -320,6 +382,7 @@ fun HomeFinancialPlanCard(
         shadowElevation = 3.dp,
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
             .testTag("home_financial_plan_card")
     ) {
         Column(
@@ -327,7 +390,7 @@ fun HomeFinancialPlanCard(
                 .fillMaxWidth()
                 .background(containerGradient)
                 .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -373,7 +436,7 @@ fun HomeFinancialPlanCard(
                 }
             }
 
-            if (prioritizedGoals.isEmpty()) {
+            if (semanticGroups.isEmpty()) {
                 Surface(
                     onClick = onOpenAllGoals,
                     shape = RoundedCornerShape(16.dp),
@@ -388,13 +451,104 @@ fun HomeFinancialPlanCard(
                     )
                 }
             } else {
-                prioritizedGoals.forEach { (originalIndex, goal) ->
-                    HomeCompactGoalRowCard(
-                        goal = goal,
-                        onClick = { onGoalClick(originalIndex) },
-                        testTag = "home_goal_card_$originalIndex"
+                semanticGroups.forEach { group ->
+                    HomeSemanticGoalBlock(
+                        group = group,
+                        onGoalClick = onGoalClick
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSemanticGoalBlock(
+    group: SemanticGoalGroup,
+    onGoalClick: (Int) -> Unit
+) {
+    val isInheritance = group.kind == GoalSemanticGroupKind.INHERITANCE
+    val groupIcon = when (group.kind) {
+        GoalSemanticGroupKind.RESERVE_AND_PROTECTION -> Icons.Outlined.Shield
+        GoalSemanticGroupKind.FUTURE_INCOME -> Icons.Outlined.Savings
+        GoalSemanticGroupKind.OTHER_GOALS -> Icons.Outlined.Flag
+        GoalSemanticGroupKind.INHERITANCE -> Icons.Outlined.WorkspacePremium
+    }
+    val blockBg = if (isInheritance) {
+        Color(0xFFC9A66B).copy(alpha = 0.16f)
+    } else {
+        Color.White.copy(alpha = 0.075f)
+    }
+    val blockBorder = if (isInheritance) {
+        Color(0xFFE4C58D).copy(alpha = 0.42f)
+    } else {
+        Color.White.copy(alpha = 0.13f)
+    }
+    val headerAccent = if (isInheritance) Color(0xFFF3D9A4) else IvoryOnPrimary.copy(alpha = 0.94f)
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = blockBg,
+        border = BorderStroke(0.9.dp, blockBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_goal_group_${group.kind.name.lowercase()}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = groupIcon,
+                    contentDescription = null,
+                    tint = headerAccent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = group.title,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
+                        letterSpacing = 0.2.sp
+                    ),
+                    color = headerAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (group.items.size > 1) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "${group.items.size}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = headerAccent,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            group.items.forEach { item ->
+                HomeCompactGoalRowCard(
+                    goal = item.goal,
+                    onClick = { onGoalClick(item.originalIndex) },
+                    testTag = "home_goal_card_${item.originalIndex}"
+                )
             }
         }
     }
@@ -418,6 +572,9 @@ private fun HomeCompactGoalRowCard(
     val endCapital = PortfolioAnalytics.effectiveTargetOrProjectedCapital(goal)
     val desiredIncomeToday = PortfolioAnalytics.effectiveDesiredMonthlyIncomeToday(goal)
     val reserveAmount = PortfolioAnalytics.effectiveReserveCurrentAmount(goal)
+    val targetMonthYear = remember(goal.termMonths, goal.summary?.targetMonths, goal.goalType, goal.goalTypeId) {
+        PortfolioAnalytics.resolveTargetMonthYearForDisplay(goal)
+    }
     val visualCategory = remember(goal.goalType, goal.goalTypeId, goal.goalName) {
         PortfolioAnalytics.resolveCategoryForGoal(goal)
     }
@@ -452,7 +609,7 @@ private fun HomeCompactGoalRowCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(15.dp),
         color = PureCardSurface,
         modifier = Modifier
             .fillMaxWidth()
@@ -462,7 +619,7 @@ private fun HomeCompactGoalRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -475,7 +632,6 @@ private fun HomeCompactGoalRowCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Full-width goal title so names never get chopped off at large font scales
                 Text(
                     text = goal.goalName ?: "Финансовая цель",
                     style = MaterialTheme.typography.titleSmall.copy(
@@ -488,7 +644,6 @@ private fun HomeCompactGoalRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // FlowRow keeps cost + monthly payment on one row normally and wraps gracefully on large fonts
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -514,6 +669,32 @@ private fun HomeCompactGoalRowCard(
                             color = if (isReserveDone) CharcoalOnBackground else EmeraldPrimary,
                             maxLines = 1,
                             softWrap = false
+                        )
+                    }
+                }
+
+                // Target Month & Year for every goal EXCEPT Liquid Reserve & Life Protection
+                if (!targetMonthYear.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(top = 1.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = BrassSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Срок: $targetMonthYear",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = EmeraldPrimary.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1118,8 +1299,9 @@ fun HomeUpcomingEventsCard(
 }
 
 /**
- * Compact warm-cream «Совет от Афины» strip at the bottom of the Home dashboard.
- * Tapping launches Live Chat with Athena preloaded with the exact topic.
+ * Rich Editorial «Сводка от Афины» card for the Home dashboard.
+ * Uses live AI briefing from backend (`POST /api/pfp/ai/advisor/briefing` with `/home`)
+ * when available, with a rich multi-paragraph personalized fallback based on the open plan.
  */
 @Composable
 fun HomeAthenaTipBanner(
@@ -1128,74 +1310,267 @@ fun HomeAthenaTipBanner(
     stateBenefits: PlanStateBenefits,
     checkInState: MonthlyCheckInUiState,
     onAskAthena: (String) -> Unit,
+    briefingState: AthenaHomeBriefingState = AthenaHomeBriefingState(),
+    onRefreshBriefing: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val (tipText, chatPrompt) = remember(dashboard, goals, stateBenefits, checkInState) {
-        buildSmartAthenaHomeTip(goals, stateBenefits, checkInState)
+    val fallback = remember(dashboard, goals, stateBenefits, checkInState) {
+        buildRichAthenaHomeBriefing(dashboard, goals, stateBenefits, checkInState)
     }
 
+    val effectiveHeadline = briefingState.headline?.takeIf { it.isNotBlank() } ?: fallback.headline
+    val effectiveText = briefingState.text?.takeIf { it.isNotBlank() } ?: fallback.bodyText
+    val effectiveCtaLabel = briefingState.ctaLabel?.takeIf { it.isNotBlank() } ?: fallback.ctaLabel
+    val effectiveCtaPrompt = briefingState.ctaPrompt?.takeIf { it.isNotBlank() } ?: fallback.ctaPrompt
+
+    var isExpanded by remember(effectiveText) { mutableStateOf(false) }
+    val canCollapse = effectiveText.length > 260 || effectiveText.count { it == '\n' } >= 2
+
     Surface(
-        onClick = { onAskAthena(chatPrompt) },
-        shape = RoundedCornerShape(18.dp),
-        color = ParchmentGoldContainer.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface,
+        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.36f)),
+        shadowElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .minimumInteractiveComponentSize()
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
             .testTag("home_athena_tip_banner")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFFBE9BF)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lightbulb,
-                    contentDescription = "Совет от Афины",
-                    tint = BrassSecondary,
-                    modifier = Modifier.size(18.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            ParchmentGoldContainer.copy(alpha = 0.42f),
+                            PureCardSurface,
+                            PureCardSurface
+                        )
+                    )
                 )
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header row: Athena portrait + title + refresh
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                Box(modifier = Modifier.size(44.dp)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_athena_avatar),
+                        contentDescription = "Афина — ваш финансовый советник",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .border(1.5.dp, BrassSecondary, CircleShape)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .align(Alignment.BottomEnd)
+                            .clip(CircleShape)
+                            .background(PureCardSurface)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(if (briefingState.isLoading) BrassSecondary else Color(0xFF1F9D68))
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "АФИНА • СОВЕТНИК",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = BrassSecondary
+                        )
+                        if (briefingState.isFromBackend) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MintSageContainer.copy(alpha = 0.85f)
+                            ) {
+                                Text(
+                                    text = "AI",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = EmeraldPrimary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = effectiveHeadline,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        ),
+                        color = EmeraldPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (onRefreshBriefing != null) {
+                    IconButton(
+                        onClick = onRefreshBriefing,
+                        enabled = !briefingState.isLoading,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_athena_briefing_refresh_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Обновить сводку от Афины",
+                            tint = if (briefingState.isLoading) BrassSecondary else MutedSageOnSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
             }
 
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            fontWeight = FontWeight.SemiBold,
-                            color = CharcoalOnBackground
-                        )
-                    ) {
-                        append("Совет от Афины: ")
-                    }
-                    withStyle(SpanStyle(color = CharcoalOnBackground.copy(alpha = 0.85f))) {
-                        append(tipText)
-                        append(" ")
-                    }
-                    withStyle(
-                        SpanStyle(
-                            fontWeight = FontWeight.SemiBold,
-                            color = EmeraldPrimary
-                        )
-                    ) {
-                        append("Подробнее →")
-                    }
+            // Smooth body transition between loading shimmer and briefing text
+            AnimatedContent(
+                targetState = briefingState.isLoading && briefingState.text.isNullOrBlank(),
+                transitionSpec = {
+                    fadeIn(tween(260)) togetherWith fadeOut(tween(180))
                 },
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp
-                ),
-                modifier = Modifier.weight(1f)
-            )
+                label = "athena_home_briefing_body"
+            ) { showLoadingPulse ->
+                if (showLoadingPulse) {
+                    AthenaBriefingLoadingPulse()
+                } else {
+                    val formattedText = remember(effectiveText) {
+                        formatAthenaMarkdown(effectiveText, accentColor = EmeraldPrimary)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = formattedText,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.8.sp,
+                                lineHeight = 20.5.sp
+                            ),
+                            color = CharcoalOnBackground.copy(alpha = 0.88f),
+                            maxLines = if (canCollapse && !isExpanded) 5 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        if (canCollapse) {
+                            Text(
+                                text = if (isExpanded) "Свернуть" else "Читать полностью",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = BrassSecondary,
+                                modifier = Modifier
+                                    .clickable { isExpanded = !isExpanded }
+                                    .padding(vertical = 2.dp)
+                                    .testTag("home_athena_briefing_toggle_btn")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Action button to continue live dialogue with Athena
+            Surface(
+                onClick = { onAskAthena(effectiveCtaPrompt) },
+                shape = RoundedCornerShape(14.dp),
+                color = MintSageContainer.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("home_athena_briefing_cta_btn")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = effectiveCtaLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = EmeraldPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = EmeraldPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun AthenaBriefingLoadingPulse() {
+    val transition = rememberInfiniteTransition(label = "home_briefing_pulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+        label = "pulse_alpha"
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(pulseAlpha)
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Афина просматривает ваши цели, портфель и ближайшие шаги...",
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedSageOnSurfaceVariant
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .height(10.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(WarmStoneSurfaceVariant)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.76f)
+                .height(10.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(WarmStoneSurfaceVariant)
+        )
     }
 }
 
@@ -1318,39 +1693,116 @@ private fun buildUpcomingEvents(
     }.take(5)
 }
 
-private fun buildSmartAthenaHomeTip(
+private data class RichHomeBriefingFallback(
+    val headline: String,
+    val bodyText: String,
+    val ctaLabel: String,
+    val ctaPrompt: String
+)
+
+private fun buildRichAthenaHomeBriefing(
+    dashboard: ClientDashboardData,
     goals: List<CalculatedGoalResultDto>,
     stateBenefits: PlanStateBenefits,
     checkInState: MonthlyCheckInUiState
-): Pair<String, String> {
-    if (stateBenefits.total > 0.0) {
-        val benefitStr = OnboardingFormatters.formatRub(stateBenefits.total)
-        return Pair(
-            "по вашему плану доступно +$benefitStr налоговых вычетов и софинансирования — проверьте сроки взносов.",
-            "Объясни пошагово, как мне получить все доступные +$benefitStr по налоговым вычетам и софинансированию в моём плане."
-        )
-    }
-
-    if (!checkInState.hasLoggedExpenses) {
-        return Pair(
-            "загрузите выписку за прошлый месяц — разберём расходы и найдём свободные деньги на цели.",
-            "Как мне правильно разобрать семейный бюджет за прошлый месяц и сколько комфортно направлять на цели ПФП?"
-        )
-    }
-
+): RichHomeBriefingFallback {
     val totalMonthly = goals.sumOf(PortfolioAnalytics::effectiveMonthlyReplenishment)
-    if (totalMonthly > 0.0) {
-        val monthlyStr = OnboardingFormatters.formatRub(totalMonthly)
-        return Pair(
-            "в следующем месяце запланировано пополнение $monthlyStr — разберём, куда выгоднее направить взнос.",
-            "Подскажи, как оптимально распределить мой ежемесячный взнос $monthlyStr по целям и счетам?"
+    val totalFutureCapital = goals.sumOf(PortfolioAnalytics::effectiveTargetOrProjectedCapital)
+    val reserveGoal = goals.firstOrNull(PortfolioAnalytics::isReserveGoal)
+    val nearestTimedGoal = goals
+        .filter { !PortfolioAnalytics.isReserveGoal(it) && !PortfolioAnalytics.isLifeGoal(it) }
+        .filter { (it.termMonths ?: it.summary?.targetMonths ?: 0) > 0 }
+        .minByOrNull { it.termMonths ?: it.summary?.targetMonths ?: Int.MAX_VALUE }
+
+    val income = dashboard.avgMonthlyIncome?.takeIf { it > 0.0 }
+    val expenses = dashboard.expenses.sumOf { it.amount.coerceAtLeast(0.0) }
+    val freeCashflow = if (income != null && expenses > 0.0) income - expenses else null
+
+    val paragraphs = buildList {
+        // Paragraph 1: Plan overview & trajectory
+        val firstLine = buildString {
+            append("Рада видеть вас снова! Сейчас в вашем финансовом плане ")
+            append("${goals.size} ${goalsWordRu(goals.size)}")
+            if (totalFutureCapital > 0.0) {
+                append(" с расчётным капиталом около **${OnboardingFormatters.formatRub(totalFutureCapital)}**")
+            }
+            append(".")
+            if (nearestTimedGoal != null) {
+                val nearestDate = PortfolioAnalytics.resolveTargetMonthYearForDisplay(nearestTimedGoal)
+                val nearestName = nearestTimedGoal.goalName ?: "ближайшая цель"
+                if (nearestDate != null) {
+                    append(" Ближайший ориентир — «$nearestName» к **$nearestDate**.")
+                }
+            }
+        }
+        add(firstLine)
+
+        // Paragraph 2: Cashflow / reserve / benefits focus
+        when {
+            freeCashflow != null && totalMonthly > freeCashflow && freeCashflow > 0.0 -> {
+                add(
+                    "Обратите внимание на нагрузку: взносы по плану составляют **${OnboardingFormatters.formatRub(totalMonthly)}/мес** при свободном остатке около **${OnboardingFormatters.formatRub(freeCashflow)}/мес**. Мы можем мягко сбалансировать сроки или суммы целей, чтобы план стал полностью комфортным."
+                )
+            }
+            stateBenefits.total > 0.0 -> {
+                add(
+                    "Сильная сторона вашего плана — государственные льготы: суммарно заложено **+${OnboardingFormatters.formatRub(stateBenefits.total)}** (${stateBenefits.shortComponentsLabel()}). Главное — вовремя вносить регулярные пополнения, чтобы забирать максимум вычетов каждый год."
+                )
+            }
+            reserveGoal != null && PortfolioAnalytics.isReserveAchieved(reserveGoal) -> {
+                val resRub = OnboardingFormatters.formatRub(PortfolioAnalytics.effectiveReserveCurrentAmount(reserveGoal))
+                add(
+                    "Финансовая подушка **$resRub** уже сформирована — это отличная опора. Все дальнейшие регулярные пополнения (${OnboardingFormatters.formatRub(totalMonthly)}/мес) работают напрямую на рост вашего капитала и будущий доход."
+                )
+            }
+            !checkInState.hasLoggedExpenses -> {
+                add(
+                    "Чтобы я точнее отслеживала динамику вашего капитала, загрузите выписку или итоги расходов за прошлый месяц — сравним факт с планом и проверим, можно ли ускорить ближайшие цели."
+                )
+            }
+            totalMonthly > 0.0 -> {
+                add(
+                    "Плановое ежемесячное пополнение — **${OnboardingFormatters.formatRub(totalMonthly)}/мес**. Регулярность взносов даёт основной эффект сложного процента на длинном горизонте."
+                )
+            }
+        }
+    }
+
+    val (headline, ctaLabel, ctaPrompt) = when {
+        freeCashflow != null && totalMonthly > freeCashflow && freeCashflow > 0.0 -> Triple(
+            "Проверим комфорт платежей по плану",
+            "Обсудить, как снизить платёж",
+            "Помоги мягко снизить ежемесячный платёж по моему плану, чтобы не было дефицита бюджета."
+        )
+        stateBenefits.total > 0.0 -> Triple(
+            "Ваш план работает с налоговым ускорением",
+            "Разобрать мои вычеты и план",
+            "Объясни пошагово, как мне получить все доступные +${OnboardingFormatters.formatRub(stateBenefits.total)} по налоговым вычетам и софинансированию."
+        )
+        else -> Triple(
+            "Краткая сводка по вашему плану",
+            "Обсудить план с Афиной",
+            "Сделай подробный разбор моего финансового плана: на что обратить внимание в этом месяце?"
         )
     }
 
-    return Pair(
-        "спросите меня о любом инструменте в портфеле или как ускорить достижение ваших целей.",
-        "Сделай короткий разбор моего финансового плана: что сейчас самое сильное и что можно улучшить?"
+    return RichHomeBriefingFallback(
+        headline = headline,
+        bodyText = paragraphs.joinToString("\n\n"),
+        ctaLabel = ctaLabel,
+        ctaPrompt = ctaPrompt
     )
+}
+
+private fun goalsWordRu(count: Int): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    return when {
+        mod100 in 11..14 -> "целей"
+        mod10 == 1 -> "цель"
+        mod10 in 2..4 -> "цели"
+        else -> "целей"
+    }
 }
 
 private fun buildSparklineSeries(

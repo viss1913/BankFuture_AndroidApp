@@ -4,6 +4,7 @@ import com.example.data.local.SessionPreferences
 import com.example.data.model.AiAssistantBranding
 import com.example.data.model.AiChatMessageUi
 import com.example.data.model.AiChatStreamEvent
+import com.example.data.model.AthenaHomeBriefingPayload
 import com.example.data.remote.AthenaSseParser
 import com.example.data.remote.RetrofitClientFactory
 import com.example.data.remote.SseLineResult
@@ -95,6 +96,91 @@ class AthenaChatRepository(
                 ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
             } catch (e: Exception) {
                 ApiResult.Error(e.localizedMessage ?: "Не удалось загрузить историю чата")
+            }
+        }
+    }
+
+    /**
+     * Requests a dedicated non-history AI briefing for the Home dashboard:
+     * POST /api/pfp/ai/advisor/briefing
+     * Body: { "command": "/home", "client_id": 15 (agent only) }
+     * Supports both JSON ({ "text", "headline", "cta_label", "cta_prompt" }) and SSE text chunks.
+     */
+    suspend fun loadHomeBriefing(
+        clientId: Int?,
+        isClientRole: Boolean,
+        command: String = "/home"
+    ): ApiResult<AthenaHomeBriefingPayload> {
+        val config = resolveConfig()
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+
+        val jsonBody = buildAdvisorBriefingBody(
+            clientId = clientId,
+            isClientRole = isClientRole,
+            command = command
+        ) ?: return ApiResult.Error("Не удалось определить клиента для сводки")
+
+        val url = buildAdvisorBriefingUrl(config.baseUrl)
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("x-project-key", config.projectKey)
+                    .header("Accept", "application/json, text/event-stream")
+                    .post(jsonBody.toRequestBody(jsonMediaType))
+                    .build()
+
+                clientFactory.streamingOkHttpClient.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        val err = resp.body?.string()
+                        return@withContext ApiResult.Error(
+                            formatAdvisorHttpError(
+                                code = resp.code,
+                                parsedMessage = clientFactory.parseErrorMessage(err, resp.code)
+                            ),
+                            resp.code
+                        )
+                    }
+
+                    val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                    val body = resp.body
+                        ?: return@withContext ApiResult.Error("Пустой ответ от сервера")
+
+                    if (contentType.contains("event-stream")) {
+                        val sb = StringBuilder()
+                        body.charStream().buffered().use { reader ->
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                when (val parsed = AthenaSseParser.parseSseLine(line)) {
+                                    is SseLineResult.Delta -> sb.append(parsed.text)
+                                    SseLineResult.Done -> break
+                                    is SseLineResult.Error -> {
+                                        return@withContext ApiResult.Error(parsed.message)
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                        }
+                        val text = sb.toString().trim()
+                        if (text.isNotEmpty()) {
+                            ApiResult.Success(AthenaHomeBriefingPayload(text = text))
+                        } else {
+                            ApiResult.Error("Пустой текст сводки")
+                        }
+                    } else {
+                        val raw = body.string()
+                        val parsed = parseBriefingJson(raw)
+                        if (parsed != null && parsed.text.isNotBlank()) {
+                            ApiResult.Success(parsed)
+                        } else {
+                            ApiResult.Error("Не удалось разобрать сводку Афины")
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+            } catch (e: Exception) {
+                ApiResult.Error(e.localizedMessage ?: "Не удалось загрузить сводку")
             }
         }
     }
@@ -265,6 +351,55 @@ class AthenaChatRepository(
         fun buildAdvisorStreamUrl(baseUrl: String): String {
             val normalized = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
             return "${normalized}pfp/ai/advisor/chat/stream"
+        }
+
+        fun buildAdvisorBriefingUrl(baseUrl: String): String {
+            val normalized = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+            return "${normalized}pfp/ai/advisor/briefing"
+        }
+
+        fun buildAdvisorBriefingBody(
+            clientId: Int?,
+            isClientRole: Boolean,
+            command: String = "/home"
+        ): String? {
+            val normalizedCmd = command.trim().ifEmpty { "/home" }
+            val payload = linkedMapOf<String, Any>("command" to normalizedCmd)
+            if (!isClientRole) {
+                val resolvedId = clientId?.takeIf { it > 0 } ?: return null
+                payload["client_id"] = resolvedId
+            }
+            return mapAdapter.toJson(payload)
+        }
+
+        fun parseBriefingJson(raw: String): AthenaHomeBriefingPayload? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            if (!trimmed.startsWith("{")) {
+                return AthenaHomeBriefingPayload(text = trimmed)
+            }
+            val parsedMap = runCatching {
+                streamBodyMoshi.adapter(Map::class.java).fromJson(trimmed)
+            }.getOrNull() ?: return null
+            val root = (parsedMap["data"] as? Map<*, *>) ?: parsedMap
+            val text = (root["text"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (root["message"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (root["response"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (root["content"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: AthenaSseParser.parseNonStreamingJsonReply(trimmed)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return null
+            val headline = (root["headline"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (root["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            val ctaLabel = (root["cta_label"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (root["ctaLabel"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            val ctaPrompt = (root["cta_prompt"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: (root["ctaPrompt"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            return AthenaHomeBriefingPayload(
+                text = text,
+                headline = headline,
+                ctaLabel = ctaLabel,
+                ctaPrompt = ctaPrompt
+            )
         }
 
         fun buildAdvisorHistoryUrl(

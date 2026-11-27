@@ -11,6 +11,7 @@ import com.example.data.model.AiChatGoalContext
 import com.example.data.model.AiChatMessageUi
 import com.example.data.model.AiChatRole
 import com.example.data.model.AiChatStreamEvent
+import com.example.data.model.AthenaHomeBriefingState
 import com.example.data.model.ClientDashboardData
 import com.example.data.repository.ApiResult
 import com.example.data.repository.AthenaChatRepository
@@ -56,10 +57,68 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
     private val _uiState = MutableStateFlow(AthenaChatUiState())
     val uiState: StateFlow<AthenaChatUiState> = _uiState.asStateFlow()
 
+    private val _homeBriefing = MutableStateFlow(AthenaHomeBriefingState())
+    val homeBriefing: StateFlow<AthenaHomeBriefingState> = _homeBriefing.asStateFlow()
+
     private var activeDashboard: ClientDashboardData? = null
     private var loadedSessionKey: String? = null
+    private var loadedBriefingKey: String? = null
     private var streamingJob: Job? = null
     private var historyJob: Job? = null
+    private var briefingJob: Job? = null
+
+    fun ensureHomeBriefingLoaded(
+        dashboard: ClientDashboardData,
+        isClientRole: Boolean,
+        isLocalPreviewMode: Boolean,
+        forceRefresh: Boolean = false
+    ) {
+        val goals = dashboard.calculation?.goals.orEmpty()
+        val totalMonthly = goals.sumOf {
+            com.example.ui.dashboard.PortfolioAnalytics.effectiveMonthlyReplenishment(it)
+        }.toLong()
+        val key = "${dashboard.clientId}_${goals.size}_${totalMonthly}_${isClientRole}_${isLocalPreviewMode}"
+        if (!forceRefresh && loadedBriefingKey == key) return
+        loadedBriefingKey = key
+
+        if (isLocalPreviewMode) {
+            briefingJob?.cancel()
+            _homeBriefing.value = AthenaHomeBriefingState(isLoading = false, isFromBackend = false)
+            return
+        }
+
+        briefingJob?.cancel()
+        briefingJob = viewModelScope.launch {
+            _homeBriefing.update { it.copy(isLoading = true) }
+            when (
+                val res = repository.loadHomeBriefing(
+                    clientId = dashboard.clientId,
+                    isClientRole = isClientRole,
+                    command = "/home"
+                )
+            ) {
+                is ApiResult.Success -> {
+                    _homeBriefing.value = AthenaHomeBriefingState(
+                        isLoading = false,
+                        isFromBackend = true,
+                        headline = res.data.headline,
+                        text = res.data.text,
+                        ctaLabel = res.data.ctaLabel,
+                        ctaPrompt = res.data.ctaPrompt
+                    )
+                }
+                is ApiResult.Error -> {
+                    // Graceful silent fallback to rich local analytical briefing on Home
+                    _homeBriefing.update {
+                        it.copy(
+                            isLoading = false,
+                            isFromBackend = false
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun openChat(
         dashboard: ClientDashboardData,
@@ -524,9 +583,12 @@ class AthenaChatViewModel(application: Application) : AndroidViewModel(applicati
     fun reset() {
         streamingJob?.cancel()
         historyJob?.cancel()
+        briefingJob?.cancel()
         activeDashboard = null
         loadedSessionKey = null
+        loadedBriefingKey = null
         _uiState.value = AthenaChatUiState()
+        _homeBriefing.value = AthenaHomeBriefingState()
     }
 
     private fun updateAssistantMessage(

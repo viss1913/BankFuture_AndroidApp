@@ -99,3 +99,19 @@ sealed interface AiChatStreamEvent {
     data object Completed : AiChatStreamEvent
     data class Error(val message: String, val httpCode: Int? = null) : AiChatStreamEvent
 }
+
+data class AthenaHomeBriefingPayload(
+    val text: String,
+    val headline: String? = null,
+    val ctaLabel: String? = null,
+    val ctaPrompt: String? = null
+)
+
+data class AthenaHomeBriefingState(
+    val isLoading: Boolean = false,
+    val isFromBackend: Boolean = false,
+    val headline: String? = null,
+    val text: String? = null,
+    val ctaLabel: String? = null,
+    val ctaPrompt: String? = null
+)

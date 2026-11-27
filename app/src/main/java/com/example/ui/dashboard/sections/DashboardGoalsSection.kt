@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -41,12 +47,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CalculatedGoalResultDto
 import com.example.ui.auth.components.InlineFeedbackBanner
+import com.example.ui.dashboard.GoalSemanticGroupKind
 import com.example.ui.dashboard.PortfolioAnalytics
+import com.example.ui.dashboard.SemanticGoalGroup
 import com.example.ui.onboarding.components.GoalTypeVisualBadge
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.IvoryOnPrimary
+import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.ParchmentGoldContainer
 import com.example.ui.theme.PureCardSurface
@@ -110,11 +119,14 @@ fun DashboardGoalsSection(
                 }
             }
         } else {
-            goals.forEachIndexed { idx, goal ->
-                FamilyOfficeGoalCard(
-                    index = idx,
-                    goal = goal,
-                    onEditClick = { onEditGoal(idx) }
+            val semanticGroups = remember(goals) {
+                PortfolioAnalytics.groupGoalsSemantically(goals)
+            }
+            semanticGroups.forEachIndexed { groupIdx, group ->
+                GoalSemanticSectionBlock(
+                    group = group,
+                    isFirst = groupIdx == 0,
+                    onEditGoal = onEditGoal
                 )
             }
         }
@@ -146,6 +158,99 @@ fun DashboardGoalsSection(
                     maxLines = 2
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun GoalSemanticSectionBlock(
+    group: SemanticGoalGroup,
+    isFirst: Boolean,
+    onEditGoal: (Int) -> Unit
+) {
+    val isInheritance = group.kind == GoalSemanticGroupKind.INHERITANCE
+    val groupIcon = when (group.kind) {
+        GoalSemanticGroupKind.RESERVE_AND_PROTECTION -> Icons.Outlined.Shield
+        GoalSemanticGroupKind.FUTURE_INCOME -> Icons.Outlined.Savings
+        GoalSemanticGroupKind.OTHER_GOALS -> Icons.Outlined.Flag
+        GoalSemanticGroupKind.INHERITANCE -> Icons.Outlined.WorkspacePremium
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (isFirst) 0.dp else 6.dp)
+            .testTag("pfp_goal_group_${group.kind.name.lowercase()}"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(if (isInheritance) ParchmentGoldContainer else MintSageContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = groupIcon,
+                    contentDescription = null,
+                    tint = if (isInheritance) BrassSecondary else EmeraldPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = group.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    ),
+                    color = if (isInheritance) BrassSecondary else EmeraldPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = group.subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    color = MutedSageOnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (isInheritance) ParchmentGoldContainer else WarmStoneSurfaceVariant,
+                border = BorderStroke(
+                    0.8.dp,
+                    if (isInheritance) BrassSecondary.copy(alpha = 0.45f) else SubtleHairlineOutline
+                )
+            ) {
+                Text(
+                    text = "${group.items.size}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isInheritance) BrassSecondary else EmeraldPrimary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        group.items.forEach { item ->
+            FamilyOfficeGoalCard(
+                index = item.originalIndex,
+                goal = item.goal,
+                onEditClick = { onEditGoal(item.originalIndex) }
+            )
         }
     }
 }
@@ -183,14 +288,16 @@ fun FamilyOfficeGoalCard(
     val pdsCofinancing = remember(goal) { PortfolioAnalytics.effectivePdsCofinancing(goal) }
     val benefitTotal = (taxDeduction + pdsCofinancing).coerceAtLeast(0.0)
 
-    val termMonths = goal.termMonths ?: summary?.targetMonths
-    val targetMonthYear = remember(termMonths, isReserveDone, isRent) {
-        when {
-            isReserveDone -> "Сформирован"
-            isRent -> "Бессрочно"
-            termMonths != null && termMonths > 0 -> PortfolioAnalytics.formatTargetMonthYearRu(termMonths)
-            else -> "По плану"
-        }
+    val displayTargetMonthYear = remember(goal.termMonths, goal.summary?.targetMonths, goal.goalType, goal.goalTypeId) {
+        PortfolioAnalytics.resolveTargetMonthYearForDisplay(goal)
+    }
+    val fourthMetricLabel = if (isReserve || isLife) "Статус" else "Срок"
+    val fourthMetricValue = when {
+        isReserveDone -> "Сформирован"
+        isReserve -> "Пополняется"
+        isLife -> "Полис активен"
+        !displayTargetMonthYear.isNullOrBlank() -> displayTargetMonthYear
+        else -> "По плану"
     }
 
     val hasError = !goal.error.isNullOrBlank()
@@ -392,9 +499,13 @@ fun FamilyOfficeGoalCard(
                             modifier = Modifier.weight(1f)
                         )
                         GoalMetricCell(
-                            label = "Срок",
-                            value = targetMonthYear,
-                            valueColor = CharcoalOnBackground,
+                            label = fourthMetricLabel,
+                            value = fourthMetricValue,
+                            valueColor = if (!isReserve && !isLife && !displayTargetMonthYear.isNullOrBlank()) {
+                                EmeraldPrimary
+                            } else {
+                                CharcoalOnBackground
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }

@@ -1,6 +1,12 @@
 package com.example.ui.dashboard
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -64,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AdvisorUiAction
+import com.example.data.model.AthenaHomeBriefingState
 import com.example.data.model.AuthMeResponse
 import com.example.ui.auth.components.InlineFeedbackBanner
 import com.example.ui.dashboard.budget.MonthlyCheckInCallbacks
@@ -91,6 +98,7 @@ import com.example.ui.dashboard.sections.DashboardMoreSection
 import com.example.ui.dashboard.sections.DashboardOverviewSection
 import com.example.ui.dashboard.sections.DashboardProductsSection
 import com.example.ui.dashboard.sections.DepositSelectorSection
+import com.example.ui.dashboard.sections.HomeAnimatedEntrance
 import com.example.ui.dashboard.sections.HomeAthenaTipBanner
 import com.example.ui.dashboard.sections.HomeCapitalSparklineCard
 import com.example.ui.dashboard.sections.HomeCashflowBalanceCard
@@ -169,7 +177,9 @@ fun ClientPfpDashboardScreen(
     chatState: AthenaChatUiState,
     chatCallbacks: AthenaChatCallbacks,
     checkInState: MonthlyCheckInUiState,
-    checkInCallbacks: MonthlyCheckInCallbacks
+    checkInCallbacks: MonthlyCheckInCallbacks,
+    homeBriefing: AthenaHomeBriefingState = AthenaHomeBriefingState(),
+    onRefreshHomeBriefing: (() -> Unit)? = null
 ) {
     val dashboard = state.dashboard
     val calculation = dashboard?.calculation
@@ -372,211 +382,237 @@ fun ClientPfpDashboardScreen(
                                         onDismissGoalEditSuccess = onDismissGoalEditSuccess
                                     )
 
-                                    when (state.selectedTab) {
-                                        DashboardBottomTab.HOME -> {
-                                            HomeCapitalSparklineCard(
-                                                totalInitialCapital = totalInitial,
-                                                projectedCapital = totalCapital,
-                                                netWorth = dashboard.netWorth,
-                                                avgYieldPercent = avgYield,
-                                                totalMonthlyReplenishment = totalMonthly,
-                                                onOpenPortfolio = {
-                                                    onSelectBottomTab(
-                                                        DashboardBottomTab.PORTFOLIO,
-                                                        PortfolioSubTab.STRUCTURE,
-                                                        null
-                                                    )
-                                                }
-                                            )
-
-                                            HomeFinancialPlanCard(
-                                                goals = goals,
-                                                onGoalClick = onEditGoal,
-                                                onOpenAllGoals = {
-                                                    onSelectBottomTab(
-                                                        DashboardBottomTab.PFP,
-                                                        null,
-                                                        null
-                                                    )
-                                                }
-                                            )
-
-                                            HomeCashflowBalanceCard(
-                                                dashboard = dashboard,
-                                                totalMonthlyReplenishment = totalMonthly,
-                                                checkInState = checkInState,
-                                                onOpenBudgetImport = {
-                                                    checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.IMPORT_EXPENSES)
-                                                },
-                                                onOpenBudgetReview = {
-                                                    checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.BUDGET_REVIEW)
-                                                }
-                                            )
-
-                                            HomeUpcomingEventsCard(
-                                                totalMonthlyReplenishment = totalMonthly,
-                                                stateBenefits = stateBenefits,
-                                                checkInState = checkInState,
-                                                rebalancePrompt = state.rebalancePrompt,
-                                                onOpenReplenishments = {
-                                                    checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
-                                                },
-                                                onOpenBudgetCheckIn = {
-                                                    checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.IMPORT_EXPENSES)
-                                                },
-                                                onOpenRebalance = onOpenRebalanceDialog,
-                                                onOpenTaxes = {
-                                                    onSelectBottomTab(
-                                                        DashboardBottomTab.MORE,
-                                                        null,
-                                                        MoreSubScreen.TAXES
-                                                    )
-                                                },
-                                                onOpenReports = {
-                                                    onSelectBottomTab(
-                                                        DashboardBottomTab.MORE,
-                                                        null,
-                                                        MoreSubScreen.TAXES
-                                                    )
-                                                }
-                                            )
-
-                                            HomeAthenaTipBanner(
-                                                dashboard = dashboard,
-                                                goals = goals,
-                                                stateBenefits = stateBenefits,
-                                                checkInState = checkInState,
-                                                onAskAthena = chatCallbacks.onOpenChatWithPrompt
-                                            )
-                                        }
-
-                                        DashboardBottomTab.PFP -> {
-                                            DashboardGoalsSection(
-                                                goals = goals,
-                                                onEditGoal = onEditGoal,
-                                                onAddGoal = onAddGoal,
-                                                onCreateNewPlan = onRecalculateOrEdit
-                                            )
-
-                                            val wizardStepCount = state.reviewWizard.totalGoalSteps
-                                            if (wizardStepCount > 0) {
-                                                AthenaReviewWizardLaunchBanner(
-                                                    stepsCount = wizardStepCount,
-                                                    onClick = onLaunchReviewWizard
-                                                )
-                                            }
-                                        }
-
-                                        DashboardBottomTab.PORTFOLIO -> {
-                                            TwoWaySegmentedBar(
-                                                leftLabel = PortfolioSubTab.STRUCTURE.title,
-                                                rightLabel = PortfolioSubTab.PRODUCTS.title,
-                                                isLeftSelected = state.selectedPortfolioTab == PortfolioSubTab.STRUCTURE,
-                                                leftTestTag = "portfolio_subtab_structure",
-                                                rightTestTag = "portfolio_subtab_products",
-                                                onSelectLeft = { onSelectPortfolioTab(PortfolioSubTab.STRUCTURE) },
-                                                onSelectRight = { onSelectPortfolioTab(PortfolioSubTab.PRODUCTS) }
-                                            )
-
-                                            when (state.selectedPortfolioTab) {
-                                                PortfolioSubTab.STRUCTURE -> Column(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                                                ) {
-                                                    DashboardBudgetHealthCard(
-                                                        dashboard = dashboard,
-                                                        totalPlanMonthly = totalMonthly
-                                                    )
-                                                    DashboardOverviewSection(
-                                                        dashboard = dashboard,
-                                                        calculation = calculation
-                                                    )
-                                                }
-
-                                                PortfolioSubTab.PRODUCTS -> DashboardProductsSection(
-                                                    dashboard = dashboard,
-                                                    wizardState = state.reviewWizard,
-                                                    agentProfile = agentProfile,
-                                                    onToggleProduct = reviewCallbacks.onToggleProduct,
-                                                    onOpenCheckout = reviewCallbacks.onOpenCheckout,
-                                                    onOpenReviewWizard = onLaunchReviewWizard
-                                                )
-                                            }
-                                        }
-
-                                        DashboardBottomTab.MORE -> {
-                                            val reserveCap = remember(goals) {
-                                                goals.filter(PortfolioAnalytics::isReserveGoal)
-                                                    .sumOf(PortfolioAnalytics::effectiveReserveCurrentAmount)
-                                            }
-                                            val totalDebt = remember(dashboard) {
-                                                dashboard.liabilities.sumOf { it.balance.coerceAtLeast(0.0) }
-                                                    .takeIf { it > 0.0 }
-                                                    ?: (dashboard.liabilitiesTotal ?: 0.0).coerceAtLeast(0.0)
-                                            }
-
-                                            when (state.activeMoreSubScreen) {
-                                                null -> DashboardMoreSection(
-                                                    clientName = dashboard.displayName,
-                                                    reserveCapital = reserveCap,
-                                                    creditsCount = dashboard.liabilities.size,
-                                                    totalDebt = totalDebt,
-                                                    totalStateBenefits = stateBenefits.total,
-                                                    hasReviewWizard = state.reviewWizard.totalGoalSteps > 0,
-                                                    isClientRole = isClientRole,
-                                                    canNavigateBackToClients = canNavigateBack,
-                                                    onOpenSubScreen = onOpenMoreSubScreen,
-                                                    onLaunchReviewWizard = onLaunchReviewWizard,
-                                                    onOpenBudgetReminders = {
-                                                        checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
-                                                    },
-                                                    onOpenProfile = onOpenProfile,
-                                                    onRecalculatePfp = onRecalculateOrEdit,
-                                                    onOpenClientsList = onBack,
-                                                    onOpenRawJsonInspector = { showRawJsonDialog = true }
-                                                )
-
-                                                MoreSubScreen.PORTFOLIO_AUDIT -> PortfolioAuditPreviewSection(
-                                                    dashboard = dashboard,
-                                                    totalInitialCapital = totalInitial,
-                                                    totalMonthlyReplenishment = totalMonthly,
-                                                    goalsCount = summary?.goalsCount ?: goals.size,
-                                                    riskLabel = riskLabel,
-                                                    onDiscussPortfolioWithAthena = chatCallbacks.onOpenChatWithPrompt,
-                                                    onOpenPfpPortfolio = {
-                                                        onSelectBottomTab(
-                                                            DashboardBottomTab.PORTFOLIO,
-                                                            PortfolioSubTab.STRUCTURE,
-                                                            null
+                                    AnimatedContent(
+                                        targetState = state.selectedTab to state.activeMoreSubScreen,
+                                        transitionSpec = {
+                                            fadeIn(tween(240, easing = FastOutSlowInEasing)) togetherWith
+                                                fadeOut(tween(150, easing = FastOutSlowInEasing))
+                                        },
+                                        label = "dashboard_tab_transition"
+                                    ) { (activeTab, activeMoreSub) ->
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            when (activeTab) {
+                                                DashboardBottomTab.HOME -> {
+                                                    HomeAnimatedEntrance(orderIndex = 0) {
+                                                        HomeCapitalSparklineCard(
+                                                            totalInitialCapital = totalInitial,
+                                                            projectedCapital = totalCapital,
+                                                            netWorth = dashboard.netWorth,
+                                                            avgYieldPercent = avgYield,
+                                                            totalMonthlyReplenishment = totalMonthly,
+                                                            onOpenPortfolio = {
+                                                                onSelectBottomTab(
+                                                                    DashboardBottomTab.PORTFOLIO,
+                                                                    PortfolioSubTab.STRUCTURE,
+                                                                    null
+                                                                )
+                                                            }
                                                         )
                                                     }
-                                                )
 
-                                                MoreSubScreen.DEPOSITS -> DepositSelectorSection(
-                                                    suggestedReserveAmount = reserveCap.takeIf { it > 0.0 } ?: totalInitial,
-                                                    onAskAthenaForDeposit = chatCallbacks.onOpenChatWithPrompt
-                                                )
+                                                    HomeAnimatedEntrance(orderIndex = 1) {
+                                                        HomeAthenaTipBanner(
+                                                            dashboard = dashboard,
+                                                            goals = goals,
+                                                            stateBenefits = stateBenefits,
+                                                            checkInState = checkInState,
+                                                            onAskAthena = chatCallbacks.onOpenChatWithPrompt,
+                                                            briefingState = homeBriefing,
+                                                            onRefreshBriefing = onRefreshHomeBriefing
+                                                        )
+                                                    }
 
-                                                MoreSubScreen.CREDITS -> CreditsSection(
-                                                    dashboard = dashboard,
-                                                    onAskAthenaForCredits = chatCallbacks.onOpenChatWithPrompt
-                                                )
+                                                    HomeAnimatedEntrance(orderIndex = 2) {
+                                                        HomeFinancialPlanCard(
+                                                            goals = goals,
+                                                            onGoalClick = onEditGoal,
+                                                            onOpenAllGoals = {
+                                                                onSelectBottomTab(
+                                                                    DashboardBottomTab.PFP,
+                                                                    null,
+                                                                    null
+                                                                )
+                                                            }
+                                                        )
+                                                    }
 
-                                                MoreSubScreen.TAXES -> DashboardBenefitsSection(
-                                                    dashboard = dashboard,
-                                                    calculation = calculation,
-                                                    reportState = state.report,
-                                                    canSendEmailToClient = !isClientRole,
-                                                    onToggleIncludeCover = onToggleIncludeCover,
-                                                    onToggleIncludeSummary = onToggleIncludeSummary,
-                                                    onOpenHtmlReport = onOpenHtmlReport,
-                                                    onOpenPdfReport = onOpenPdfReport,
-                                                    onSendPdfEmail = onSendPdfEmail
-                                                )
+                                                    HomeAnimatedEntrance(orderIndex = 3) {
+                                                        HomeCashflowBalanceCard(
+                                                            dashboard = dashboard,
+                                                            totalMonthlyReplenishment = totalMonthly,
+                                                            checkInState = checkInState,
+                                                            onOpenBudgetImport = {
+                                                                checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.IMPORT_EXPENSES)
+                                                            },
+                                                            onOpenBudgetReview = {
+                                                                checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.BUDGET_REVIEW)
+                                                            }
+                                                        )
+                                                    }
+
+                                                    HomeAnimatedEntrance(orderIndex = 4) {
+                                                        HomeUpcomingEventsCard(
+                                                            totalMonthlyReplenishment = totalMonthly,
+                                                            stateBenefits = stateBenefits,
+                                                            checkInState = checkInState,
+                                                            rebalancePrompt = state.rebalancePrompt,
+                                                            onOpenReplenishments = {
+                                                                checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
+                                                            },
+                                                            onOpenBudgetCheckIn = {
+                                                                checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.IMPORT_EXPENSES)
+                                                            },
+                                                            onOpenRebalance = onOpenRebalanceDialog,
+                                                            onOpenTaxes = {
+                                                                onSelectBottomTab(
+                                                                    DashboardBottomTab.MORE,
+                                                                    null,
+                                                                    MoreSubScreen.TAXES
+                                                                )
+                                                            },
+                                                            onOpenReports = {
+                                                                onSelectBottomTab(
+                                                                    DashboardBottomTab.MORE,
+                                                                    null,
+                                                                    MoreSubScreen.TAXES
+                                                                )
+                                                            }
+                                                        )
+                                                    }
+                                                }
+
+                                                DashboardBottomTab.PFP -> {
+                                                    DashboardGoalsSection(
+                                                        goals = goals,
+                                                        onEditGoal = onEditGoal,
+                                                        onAddGoal = onAddGoal,
+                                                        onCreateNewPlan = onRecalculateOrEdit
+                                                    )
+
+                                                    val wizardStepCount = state.reviewWizard.totalGoalSteps
+                                                    if (wizardStepCount > 0) {
+                                                        AthenaReviewWizardLaunchBanner(
+                                                            stepsCount = wizardStepCount,
+                                                            onClick = onLaunchReviewWizard
+                                                        )
+                                                    }
+                                                }
+
+                                                DashboardBottomTab.PORTFOLIO -> {
+                                                    TwoWaySegmentedBar(
+                                                        leftLabel = PortfolioSubTab.STRUCTURE.title,
+                                                        rightLabel = PortfolioSubTab.PRODUCTS.title,
+                                                        isLeftSelected = state.selectedPortfolioTab == PortfolioSubTab.STRUCTURE,
+                                                        leftTestTag = "portfolio_subtab_structure",
+                                                        rightTestTag = "portfolio_subtab_products",
+                                                        onSelectLeft = { onSelectPortfolioTab(PortfolioSubTab.STRUCTURE) },
+                                                        onSelectRight = { onSelectPortfolioTab(PortfolioSubTab.PRODUCTS) }
+                                                    )
+
+                                                    when (state.selectedPortfolioTab) {
+                                                        PortfolioSubTab.STRUCTURE -> Column(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                                        ) {
+                                                            DashboardBudgetHealthCard(
+                                                                dashboard = dashboard,
+                                                                totalPlanMonthly = totalMonthly
+                                                            )
+                                                            DashboardOverviewSection(
+                                                                dashboard = dashboard,
+                                                                calculation = calculation
+                                                            )
+                                                        }
+
+                                                        PortfolioSubTab.PRODUCTS -> DashboardProductsSection(
+                                                            dashboard = dashboard,
+                                                            wizardState = state.reviewWizard,
+                                                            agentProfile = agentProfile,
+                                                            onToggleProduct = reviewCallbacks.onToggleProduct,
+                                                            onOpenCheckout = reviewCallbacks.onOpenCheckout,
+                                                            onOpenReviewWizard = onLaunchReviewWizard
+                                                        )
+                                                    }
+                                                }
+
+                                                DashboardBottomTab.MORE -> {
+                                                    val reserveCap = remember(goals) {
+                                                        goals.filter(PortfolioAnalytics::isReserveGoal)
+                                                            .sumOf(PortfolioAnalytics::effectiveReserveCurrentAmount)
+                                                    }
+                                                    val totalDebt = remember(dashboard) {
+                                                        dashboard.liabilities.sumOf { it.balance.coerceAtLeast(0.0) }
+                                                            .takeIf { it > 0.0 }
+                                                            ?: (dashboard.liabilitiesTotal ?: 0.0).coerceAtLeast(0.0)
+                                                    }
+
+                                                    when (activeMoreSub) {
+                                                        null -> DashboardMoreSection(
+                                                            clientName = dashboard.displayName,
+                                                            reserveCapital = reserveCap,
+                                                            creditsCount = dashboard.liabilities.size,
+                                                            totalDebt = totalDebt,
+                                                            totalStateBenefits = stateBenefits.total,
+                                                            hasReviewWizard = state.reviewWizard.totalGoalSteps > 0,
+                                                            isClientRole = isClientRole,
+                                                            canNavigateBackToClients = canNavigateBack,
+                                                            onOpenSubScreen = onOpenMoreSubScreen,
+                                                            onLaunchReviewWizard = onLaunchReviewWizard,
+                                                            onOpenBudgetReminders = {
+                                                                checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
+                                                            },
+                                                            onOpenProfile = onOpenProfile,
+                                                            onRecalculatePfp = onRecalculateOrEdit,
+                                                            onOpenClientsList = onBack,
+                                                            onOpenRawJsonInspector = { showRawJsonDialog = true }
+                                                        )
+
+                                                        MoreSubScreen.PORTFOLIO_AUDIT -> PortfolioAuditPreviewSection(
+                                                            dashboard = dashboard,
+                                                            totalInitialCapital = totalInitial,
+                                                            totalMonthlyReplenishment = totalMonthly,
+                                                            goalsCount = summary?.goalsCount ?: goals.size,
+                                                            riskLabel = riskLabel,
+                                                            onDiscussPortfolioWithAthena = chatCallbacks.onOpenChatWithPrompt,
+                                                            onOpenPfpPortfolio = {
+                                                                onSelectBottomTab(
+                                                                    DashboardBottomTab.PORTFOLIO,
+                                                                    PortfolioSubTab.STRUCTURE,
+                                                                    null
+                                                                )
+                                                            }
+                                                        )
+
+                                                        MoreSubScreen.DEPOSITS -> DepositSelectorSection(
+                                                            suggestedReserveAmount = reserveCap.takeIf { it > 0.0 } ?: totalInitial,
+                                                            onAskAthenaForDeposit = chatCallbacks.onOpenChatWithPrompt
+                                                        )
+
+                                                        MoreSubScreen.CREDITS -> CreditsSection(
+                                                            dashboard = dashboard,
+                                                            onAskAthenaForCredits = chatCallbacks.onOpenChatWithPrompt
+                                                        )
+
+                                                        MoreSubScreen.TAXES -> DashboardBenefitsSection(
+                                                            dashboard = dashboard,
+                                                            calculation = calculation,
+                                                            reportState = state.report,
+                                                            canSendEmailToClient = !isClientRole,
+                                                            onToggleIncludeCover = onToggleIncludeCover,
+                                                            onToggleIncludeSummary = onToggleIncludeSummary,
+                                                            onOpenHtmlReport = onOpenHtmlReport,
+                                                            onOpenPdfReport = onOpenPdfReport,
+                                                            onSendPdfEmail = onSendPdfEmail
+                                                        )
+                                                    }
+                                                }
+
+                                                DashboardBottomTab.BUDGET -> Unit
                                             }
                                         }
-
-                                        DashboardBottomTab.BUDGET -> Unit
                                     }
                                 }
                             }

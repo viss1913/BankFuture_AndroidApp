@@ -9,6 +9,25 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
+enum class GoalSemanticGroupKind {
+    RESERVE_AND_PROTECTION,
+    FUTURE_INCOME,
+    OTHER_GOALS,
+    INHERITANCE
+}
+
+data class IndexedGoalItem(
+    val originalIndex: Int,
+    val goal: CalculatedGoalResultDto
+)
+
+data class SemanticGoalGroup(
+    val kind: GoalSemanticGroupKind,
+    val title: String,
+    val subtitle: String,
+    val items: List<IndexedGoalItem>
+)
+
 data class GoalPortfolioSummary(
     val goalName: String,
     val portfolioName: String,
@@ -101,7 +120,9 @@ object PortfolioAnalytics {
         goal.goalType.equals("FIN_RESERVE", ignoreCase = true) || goal.goalTypeId == 7
 
     fun isInheritanceGoal(goal: CalculatedGoalResultDto): Boolean =
-        goal.goalType.equals("INHERITANCE", ignoreCase = true) || goal.goalTypeId == 11
+        goal.goalType.equals("INHERITANCE", ignoreCase = true) ||
+            goal.goalTypeId == 11 ||
+            goal.goalName?.contains("наследств", ignoreCase = true) == true
 
     fun effectiveInitialCapital(goal: CalculatedGoalResultDto): Double {
         return (goal.summary?.initialCapital ?: goal.financials?.initialCapital ?: 0.0)
@@ -293,6 +314,120 @@ object PortfolioAnalytics {
         val monthName = monthNames[cal.get(java.util.Calendar.MONTH).coerceIn(0, 11)]
         val year = cal.get(java.util.Calendar.YEAR)
         return "$monthName $year"
+    }
+
+    /**
+     * Target month & year shown on Dashboard goal cards for every goal EXCEPT
+     * Liquid Reserve (FIN_RESERVE) and Life & Health Protection (LIFE).
+     */
+    fun resolveTargetMonthYearForDisplay(goal: CalculatedGoalResultDto): String? {
+        if (isReserveGoal(goal) || isLifeGoal(goal)) return null
+        val termMonths = goal.termMonths ?: goal.summary?.targetMonths
+        return when {
+            termMonths != null && termMonths > 0 -> formatTargetMonthYearRu(termMonths)
+            isRentGoal(goal) -> "Бессрочно"
+            else -> null
+        }
+    }
+
+    /**
+     * Groups plan goals into clear Private Banking semantic blocks:
+     * 1. Резерв и защита (финансовый резерв + защита жизни)
+     * 2. Достойная пенсия / Пассивный доход в будущем (динамическое название по составу)
+     * 3. Остальные цели
+     * 4. Наследство (отдельный блок при наличии)
+     */
+    fun groupGoalsSemantically(goals: List<CalculatedGoalResultDto>): List<SemanticGoalGroup> {
+        if (goals.isEmpty()) return emptyList()
+        val indexed = goals.mapIndexed { idx, goal -> IndexedGoalItem(idx, goal) }
+
+        val reserveAndLife = buildList {
+            indexed.filter { isReserveGoal(it.goal) }.forEach(::add)
+            indexed.filter { isLifeGoal(it.goal) && it !in this }.forEach(::add)
+        }
+        val futureIncome = buildList {
+            indexed.filter { isPensionGoal(it.goal) && it !in reserveAndLife }.forEach(::add)
+            indexed.filter {
+                (isPassiveIncomeGoal(it.goal) || isRentGoal(it.goal)) &&
+                    it !in reserveAndLife &&
+                    it !in this
+            }.forEach(::add)
+        }
+        val inheritance = indexed.filter {
+            isInheritanceGoal(it.goal) && it !in reserveAndLife && it !in futureIncome
+        }
+        val usedIndices = (reserveAndLife + futureIncome + inheritance).map { it.originalIndex }.toSet()
+        val others = indexed.filter { it.originalIndex !in usedIndices }
+
+        return buildList {
+            if (reserveAndLife.isNotEmpty()) {
+                val hasReserve = reserveAndLife.any { isReserveGoal(it.goal) }
+                val hasLife = reserveAndLife.any { isLifeGoal(it.goal) }
+                val title = when {
+                    hasReserve && hasLife -> "Резерв и защита"
+                    hasReserve -> "Резерв"
+                    else -> "Защита жизни"
+                }
+                val subtitle = when {
+                    hasReserve && hasLife -> "Финансовая подушка и страховая защита"
+                    hasReserve -> "Ликвидная финансовая подушка"
+                    else -> "Защита жизни и здоровья семьи"
+                }
+                add(
+                    SemanticGoalGroup(
+                        kind = GoalSemanticGroupKind.RESERVE_AND_PROTECTION,
+                        title = title,
+                        subtitle = subtitle,
+                        items = reserveAndLife
+                    )
+                )
+            }
+
+            if (futureIncome.isNotEmpty()) {
+                val hasPension = futureIncome.any { isPensionGoal(it.goal) }
+                val hasPassive = futureIncome.any { isPassiveIncomeGoal(it.goal) || isRentGoal(it.goal) }
+                val title = when {
+                    hasPension && hasPassive -> "Будущая пенсия и пассивный доход"
+                    hasPension -> "Достойная пенсия"
+                    else -> "Пассивный доход в будущем"
+                }
+                val subtitle = when {
+                    hasPension && hasPassive -> "Рентный капитал и пенсионное обеспечение"
+                    hasPension -> "Сохранение уровня жизни на пенсии"
+                    else -> "Капитал для регулярного дохода"
+                }
+                add(
+                    SemanticGoalGroup(
+                        kind = GoalSemanticGroupKind.FUTURE_INCOME,
+                        title = title,
+                        subtitle = subtitle,
+                        items = futureIncome
+                    )
+                )
+            }
+
+            if (others.isNotEmpty()) {
+                add(
+                    SemanticGoalGroup(
+                        kind = GoalSemanticGroupKind.OTHER_GOALS,
+                        title = "Остальные цели",
+                        subtitle = "Крупные покупки, капитал и жизненные задачи",
+                        items = others
+                    )
+                )
+            }
+
+            if (inheritance.isNotEmpty()) {
+                add(
+                    SemanticGoalGroup(
+                        kind = GoalSemanticGroupKind.INHERITANCE,
+                        title = "Наследство",
+                        subtitle = "Передача и сохранение капитала для семьи",
+                        items = inheritance
+                    )
+                )
+            }
+        }
     }
 
     fun effectiveGoalYieldPercent(goal: CalculatedGoalResultDto): Double? {

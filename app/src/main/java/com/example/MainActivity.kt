@@ -480,6 +480,23 @@ fun PfpAgentApp(
                         (profile != null && profile.agentId == null && role !in setOf("agent", "admin", "super_admin"))
                     val isLocalPreview = authenticated?.isLocalPreview == true
                     val canGoBack = !isClientRole || !dashboardState.openedAutoForClient
+                    val homeBriefing by athenaChatViewModel.homeBriefing.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(
+                        dashboardState.dashboard?.clientId,
+                        dashboardState.dashboard?.calculation?.goals?.size,
+                        isClientRole,
+                        isLocalPreview
+                    ) {
+                        dashboardState.dashboard?.let { dash ->
+                            athenaChatViewModel.ensureHomeBriefingLoaded(
+                                dashboard = dash,
+                                isClientRole = isClientRole,
+                                isLocalPreviewMode = isLocalPreview
+                            )
+                        }
+                    }
+
                     ClientPfpDashboardScreen(
                         state = dashboardState,
                         agentProfile = profile,
@@ -734,7 +751,18 @@ fun PfpAgentApp(
                                     portfolioTab = PortfolioSubTab.PRODUCTS
                                 )
                             }
-                        )
+                        ),
+                        homeBriefing = homeBriefing,
+                        onRefreshHomeBriefing = {
+                            dashboardState.dashboard?.let { dash ->
+                                athenaChatViewModel.ensureHomeBriefingLoaded(
+                                    dashboard = dash,
+                                    isClientRole = isClientRole,
+                                    isLocalPreviewMode = isLocalPreview,
+                                    forceRefresh = true
+                                )
+                            }
+                        }
                     )
                 }
 
