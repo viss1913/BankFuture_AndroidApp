@@ -10,7 +10,7 @@ import kotlin.math.roundToLong
 enum class ReviewWizardStep(val analyticsKey: String, val shortTitle: String) {
     INTRO("intro", "Обзор"),
     RESERVE("reserve", "Резерв"),
-    LIFE("life", "Защита"),
+    LIFE("life", "Защита семьи"),
     PENSION("pension", "Пенсия"),
     MAIN_GOAL("main_goal", "Цель"),
     FINAL("final", "Итоги"),
@@ -200,7 +200,7 @@ data class ReviewWizardState(
         }
         return when (nextStepOrNull()) {
             ReviewWizardStep.RESERVE -> "Финрезерв"
-            ReviewWizardStep.LIFE -> "Защита жизни"
+            ReviewWizardStep.LIFE -> "Защита семьи"
             ReviewWizardStep.PENSION -> "Пенсия и доход"
             ReviewWizardStep.MAIN_GOAL -> draftsByStep[ReviewWizardStep.MAIN_GOAL]?.goalName ?: "Главная цель"
             ReviewWizardStep.FINAL -> "Итоговая шпаргалка"
@@ -657,8 +657,7 @@ object ReviewWizardCalculator {
     fun computeFreeCashflowMonthly(dashboard: ClientDashboardData): Double {
         val householdIncome = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
             .coerceAtLeast(0.0)
-        val fixedExpenses = dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
-            dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0)
+        val fixedExpenses = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
         return (householdIncome - fixedExpenses).coerceAtLeast(0.0)
     }
 
@@ -676,8 +675,7 @@ object ReviewWizardCalculator {
     }
 
     fun reserveCoverageMonths(dashboard: ClientDashboardData, reserveCapital: Double): Double? {
-        val expenses = dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
-            dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0)
+        val expenses = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
         val baseMonthly = expenses.takeIf { it > 0.0 }
             ?: ((dashboard.avgMonthlyIncome ?: 0.0) * 0.6).takeIf { it > 0.0 }
             ?: return null
@@ -938,19 +936,25 @@ object ReviewWizardCalculator {
         val lower = clean.lowercase()
         return when (kind) {
             ReviewWizardStep.RESERVE -> "Резерв"
-            ReviewWizardStep.LIFE -> "Защита"
+            ReviewWizardStep.LIFE -> "Защита семьи"
             ReviewWizardStep.PENSION -> {
                 if (PortfolioAnalytics.isPensionGoal(goal) || "пенси" in lower) {
                     "Пенсия"
                 } else {
-                    "Доход"
+                    "Пассивный доход"
                 }
             }
             else -> when {
-                "первый взнос" in lower -> "Первый взнос"
+                PortfolioAnalytics.isRentGoal(goal) || "рент" in lower -> "Рентный доход"
+                PortfolioAnalytics.isInheritanceGoal(goal) || "наследств" in lower -> "Наследство"
+                goal.goalType.equals("INVESTMENT", true) || goal.goalTypeId == 3 ||
+                    "приумнож" in lower || "сохранить и приумнож" in lower -> "Рост капитала"
+                "первый взнос" in lower || "первоначальный взнос" in lower -> "Первый взнос"
+                "ипотек" in lower -> "Ипотека"
                 "образов" in lower || "вуз" in lower -> "Образование"
                 "квартир" in lower -> "Квартира"
-                "загородн" in lower || "дом" in lower -> "Дом"
+                "загородн" in lower -> "Загородный дом"
+                "дом" in lower -> "Дом"
                 "авто" in lower || "машин" in lower -> "Автомобиль"
                 "ремонт" in lower -> "Ремонт"
                 "путешеств" in lower || "отпуск" in lower -> "Путешествие"

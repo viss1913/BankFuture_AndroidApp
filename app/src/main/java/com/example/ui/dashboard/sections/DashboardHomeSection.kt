@@ -727,9 +727,7 @@ fun HomeCashflowBalanceCard(
         if (hasLoggedActuals) {
             checkInState.totalSpent.coerceAtLeast(0.0)
         } else {
-            (dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
-                dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0))
-                .coerceAtLeast(0.0)
+            PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
         }
     }
 

@@ -26,7 +26,11 @@ data class ReserveComparisonMetrics(
     val targetMonthsMin: Int = 3,
     val targetMonthsIdeal: Int = 6,
     val termMonths: Int,
-    val yieldPercent: Double
+    val yieldPercent: Double,
+    val monthlyContribution: Double = 0.0,
+    val monthlyExpensesBasis: Double? = null,
+    val threeMonthsTargetRub: Double? = null,
+    val gapToThreeMonthsRub: Double? = null
 )
 
 data class LifeLeverageMetrics(
@@ -202,9 +206,7 @@ object PresentationInsightsEngine {
         val rawIncome = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
             .coerceAtLeast(0.0)
         val householdIncome = rawIncome.takeIf { it > 0.0 }
-        val fixed = (dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
-            dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0))
-            .coerceAtLeast(0.0)
+        val fixed = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
         val freeBeforePlan = householdIncome?.let { it - fixed }
         val balanceAfterPlan = freeBeforePlan?.let { it - totalMonthly }
 
@@ -528,7 +530,12 @@ object PresentationInsightsEngine {
         }
         val plainProjected = (plainFvInit + plainFvMonthly).roundToLong().toDouble()
         val extraGain = (projected - plainProjected).coerceAtLeast(0.0)
-        val coverageMonths = ReviewWizardCalculator.reserveCoverageMonths(dashboard, init)
+        val expensesBasis = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
+            .takeIf { it > 0.0 }
+            ?: ((dashboard.avgMonthlyIncome ?: 0.0) * 0.6).takeIf { it > 0.0 }
+        val coverageMonths = expensesBasis?.let { (init / it).coerceAtLeast(0.0) }
+        val threeMonthsTarget = expensesBasis?.let { (it * 3.0).roundToLong().toDouble() }
+        val gapToThreeMonths = threeMonthsTarget?.let { (it - init).coerceAtLeast(0.0) }
 
         return ReserveComparisonMetrics(
             initialAmount = init,
@@ -537,7 +544,11 @@ object PresentationInsightsEngine {
             extraGainRub = extraGain,
             coverageMonths = coverageMonths,
             termMonths = months,
-            yieldPercent = draft.effectiveYieldPercent
+            yieldPercent = draft.effectiveYieldPercent,
+            monthlyContribution = monthly,
+            monthlyExpensesBasis = expensesBasis,
+            threeMonthsTargetRub = threeMonthsTarget,
+            gapToThreeMonthsRub = gapToThreeMonths
         )
     }
 
@@ -606,9 +617,7 @@ object PresentationInsightsEngine {
             .coerceAtLeast(0.0)
         if (income <= 0.0) return null
 
-        val fixed = (dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
-            dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0))
-            .coerceAtLeast(0.0)
+        val fixed = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
         val planMonthly = allDrafts.values
             .filter { it.step != ReviewWizardStep.RESERVE }
             .sumOf { it.monthlyReplenishment.coerceAtLeast(0.0) }
@@ -663,34 +672,42 @@ object PresentationInsightsEngine {
         draft: GoalTuningDraft
     ): List<AthenaQuickQuestion> {
         val metrics = computeReserveComparison(dashboard, draft)
-        val monthsText = metrics.coverageMonths?.let {
+        val months = metrics.coverageMonths
+        val monthsText = months?.let {
             val rounded = (it * 10.0).roundToInt() / 10.0
             "${String.format(java.util.Locale.US, "%.1f", rounded).replace('.', ',')} мес."
         }
+        val gapRub = metrics.gapToThreeMonthsRub ?: 0.0
+        val threeMonthTarget = metrics.threeMonthsTargetRub
+
+        val growAnswer = when {
+            months != null && months >= 3.0 -> {
+                "Ваш резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} уже закрывает $monthsText расходов — это золотой стандарт (3+ месяца). Дальше увеличивать подушку обязательно не нужно: свободные деньги выгоднее направлять на долгосрочные цели с более высокой доходностью."
+            }
+            threeMonthTarget != null && gapRub >= 1_000.0 -> {
+                val perMonthHalfYear = ((gapRub / 6.0) / 1_000.0).roundToLong().coerceAtLeast(1L) * 1_000.0
+                "Ориентир на 3 месяца расходов для вашей семьи — около ${OnboardingFormatters.formatRub(threeMonthTarget)}, то есть до него остаётся +${OnboardingFormatters.formatRub(gapRub)}. Удобнее всего добрать эту сумму без стресса: направить часть премии, налоговый вычет или откладывать по ${OnboardingFormatters.formatRub(perMonthHalfYear)}/мес после закрытия ближайшей цели."
+            }
+            else -> {
+                "Удобнее всего постепенно усиливать подушку за счёт премий, налоговых вычетов или свободного остатка после закрытия ближайшей крупной цели — без перегрузки ежемесячного бюджета."
+            }
+        }
+
         return listOf(
             AthenaQuickQuestion(
-                id = "reserve_urgent",
-                prompt = "Что такое фонд денежного рынка?",
-                answer = "Это биржевой аналог накопительного счёта: деньги работают под ставку, близкую к ключевой ставке ЦБ (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} годовых), а доход начисляется ежедневно. Забрать нужную сумму можно за 1 рабочий день без штрафов и без потери накопленных процентов."
+                id = "reserve_fast_withdraw",
+                prompt = "Как быстро можно снять деньги?",
+                answer = "Фонд денежного рынка продаётся на бирже в любой рабочий день, а деньги выводятся на банковскую карту за 1 рабочий день. Проценты начисляются ежедневно по ставке, близкой к ключевой (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} годовых), поэтому при снятии вы ничего не теряете."
             ),
             AthenaQuickQuestion(
                 id = "reserve_why_no_stocks",
                 prompt = "Почему резерв не в акциях?",
-                answer = "Акции отлично растут на горизонте 5–10 лет, но в любой отдельный месяц могут временно просесть на 15–25%. Если деньги понадобятся срочно, придётся фиксировать убыток. Резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} должен быть предсказуемым в любой день."
+                answer = "Акции отлично работают на горизонте 5–10 лет, но в любой отдельный месяц могут временно просесть на 15–25%. Если деньги понадобятся срочно, пришлось бы фиксировать убыток. Резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} должен быть спокойным и предсказуемым в любой день."
             ),
             AthenaQuickQuestion(
-                id = "reserve_enough",
-                prompt = "Достаточно ли моей суммы?",
-                answer = if (monthsText != null) {
-                    val advice = if ((metrics.coverageMonths ?: 0.0) < 3.0) {
-                        " Это ниже комфортного ориентира 3–4 мес. В базовом плане обязательная доплата не заложена (0 ₽/мес), чтобы не перегружать бюджет, но при появлении свободных денег лучше постепенно дополнить подушку."
-                    } else {
-                        " Это укладывается в комфортный стандарт финансового планирования 3–6 мес."
-                    }
-                    "Сейчас ваш резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} покрывает около $monthsText обязательных расходов.$advice К концу срока под ~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} он вырастет до ${OnboardingFormatters.formatRub(draft.projectedCapital)}."
-                } else {
-                    "Ориентир финансовой устойчивости — запас на 3–6 месяцев обязательных расходов семьи. За ${termLabelRu(draft.termMonths)} ваш резерв ${OnboardingFormatters.formatRub(draft.initialCapital)} подрастёт до ${OnboardingFormatters.formatRub(draft.projectedCapital)}."
-                }
+                id = "reserve_grow_to_3m",
+                prompt = "Как увеличить подушку до 3 месяцев?",
+                answer = growAnswer
             )
         )
     }
@@ -701,57 +718,98 @@ object PresentationInsightsEngine {
         allDrafts: Map<ReviewWizardStep, GoalTuningDraft>
     ): List<AthenaQuickQuestion> {
         val leverage = computeLifeLeverage(draft)
-        val reserveAmount = allDrafts[ReviewWizardStep.RESERVE]?.initialCapital ?: 0.0
-        val startNote = if (draft.initialCapital > 0.0) {
-            " Стартовая сумма ${OnboardingFormatters.formatRub(draft.initialCapital)} выделена из вашего стартового капитала как первый годовой взнос по программе."
+        val termYears = (draft.termMonths / 12.0).roundToInt().coerceAtLeast(1)
+        val yearsLabel = lifeYearsPhrase(termYears)
+        val income = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
+        val incomeShareNote = if (income > 0.0 && leverage.monthlyPremium > 0.0) {
+            val pct = ((leverage.monthlyPremium / income) * 100.0).coerceAtLeast(0.1)
+            val pctStr = String.format(java.util.Locale.US, "%.1f", pct).replace('.', ',')
+            " (всего ~$pctStr% дохода семьи)"
+        } else {
+            ""
+        }
+
+        val taxAnswer = if (leverage.taxBenefitTotal > 0.0) {
+            "По договорам страхования жизни сроком от 5 лет положен социальный налоговый вычет 13% НДФЛ со взносов до 150 000 ₽ в год. В вашем плане возврат составит около +${OnboardingFormatters.formatRub(leverage.taxBenefitTotal)} за весь срок — его можно оформить онлайн в личном кабинете ФНС (декларация 3-НДФЛ) или через работодателя."
+        } else {
+            "По долгосрочным договорам страхования жизни сроком от 5 лет государство возвращает 13% от годовых взносов (в пределах лимита 150 000 ₽ в год) через социальный налоговый вычет в личном кабинете ФНС или через работодателя."
+        }
+
+        return listOf(
+            AthenaQuickQuestion(
+                id = "life_nothing_happens",
+                prompt = "А если за $yearsLabel ничего не случится?",
+                answer = "Это самый лучший сценарий: значит, с вами всё в порядке и вы спокойно реализовали все финансовые цели. Рисковый полис работает как надёжная охрана: вы платите ${OnboardingFormatters.formatRub(leverage.monthlyPremium)}/мес$incomeShareNote за защиту семьи на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)}, но не переплачиваете за дорогую инвестиционную оболочку — основные деньги работают под высокую доходность в других целях плана."
+            ),
+            AthenaQuickQuestion(
+                id = "life_faster_than_inheritance",
+                prompt = "Почему выплата приходит быстрее наследства?",
+                answer = "Страховая выплата по полису жизни не входит в наследственную массу. По закону вступление в наследство занимает минимум 6 месяцев, а деньги по полису страховая компания переводит указанным выгодоприобретателям напрямую — обычно за 15–30 дней после подачи документов. Кроме того, эти средства защищены от раздела и притязаний кредиторов."
+            ),
+            AthenaQuickQuestion(
+                id = "life_tax_deduction",
+                prompt = "Как оформить налоговый вычет 13%?",
+                answer = taxAnswer
+            )
+        )
+    }
+
+    private fun lifeYearsPhrase(years: Int): String = when {
+        years % 100 in 11..14 -> "$years лет"
+        years % 10 == 1 -> "$years год"
+        years % 10 in 2..4 -> "$years года"
+        else -> "$years лет"
+    }
+
+    private fun buildPensionQuestions(draft: GoalTuningDraft): List<AthenaQuickQuestion> {
+        val isPassiveIncome = draft.goalTypeId == 2 ||
+            (!draft.goalName.contains("пенси", ignoreCase = true) && draft.goalTypeId != 1)
+        val breakdown = computeCompoundBreakdown(draft)
+        val annualContrib = (draft.monthlyReplenishment * 12.0).roundToLong().toDouble()
+
+        if (isPassiveIncome) {
+            val riskLabel = RiskProfileAdvisor.labelRu(draft.riskProfile)
+            val targetYear = targetYearForMonths(draft.termMonths)
+            val accumYield = OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)
+            return listOf(
+                AthenaQuickQuestion(
+                    id = "passive_early_exit",
+                    prompt = "Можно ли выйти на доход раньше срока?",
+                    answer = "Да, в этом и есть главная свобода этой цели: здесь нет привязки к пенсионному возрасту или законам. Как только капитал достигнет ориентира (или раньше — за счёт премий, допвзносов или высокой доходности рынка), вы можете перевести портфель в выплаты и начать жить на проценты хоть в 40 лет."
+                ),
+                AthenaQuickQuestion(
+                    id = "passive_risk_profile",
+                    prompt = "Как риск-профиль влияет на портфель?",
+                    answer = "Ваш профиль «$riskLabel» определяет баланс акций и облигаций на этапе накопления (прогноз ~$accumYield год.) и размер комфортного взноса ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес. Чем выше готовность к временным колебаниям рынка, тем быстрее растёт капитал, а к $targetYear году мы плавно переведём его в спокойные доходные инструменты."
+                ),
+                AthenaQuickQuestion(
+                    id = "passive_rebalancing_3m",
+                    prompt = "Как проходит пересмотр плана каждые 3 месяца?",
+                    answer = "Раз в квартал я сверяю фактическую доходность портфеля, ставки и реальную инфляцию с вашим маршрутом к финансовой свободе. Если рынок идёт с опережением — вы выйдете на пассивный доход раньше; если условия меняются — я заранее предложу мягкую настройку взноса (${OnboardingFormatters.formatRub(annualContrib)}/год) без стресса."
+                )
+            )
+        }
+
+        val stateSupportText = if (breakdown.stateSupport > 0.0) {
+            " В вашем плане государство и налоговые вычеты добавляют к капиталу около +${OnboardingFormatters.formatRub(breakdown.stateSupport)}."
         } else {
             ""
         }
         return listOf(
             AthenaQuickQuestion(
-                id = "life_nothing_happens",
-                prompt = "А если ничего не случится?",
-                answer = "В накопительном страховании жизни (НСЖ) ваши взносы не «сгорают», как в автостраховке. Если за ${termLabelRu(draft.termMonths)} страховой случай не наступит, вы получаете обратно накопленный капитал с консервативным доходом (~${OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)} год.) — при этом всё время семья под защитой на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)}.$startNote"
+                id = "pension_pds_cofinancing",
+                prompt = "Как работает софинансирование ПДС?",
+                answer = "По Программе долгосрочных сбережений государство доплачивает на ваш счёт до 36 000 ₽ в год в течение первых 10 лет (до 360 000 ₽ суммарно) в зависимости от вашего официального дохода, плюс вы можете ежегодно возвращать налоговый вычет 13–22% со взносов до 400 000 ₽ в год.$stateSupportText Все бонусы сразу работают на сложный процент."
             ),
             AthenaQuickQuestion(
-                id = "life_tax_deduction",
-                prompt = "Как вернуть налоговый вычет?",
-                answer = if (leverage.taxBenefitTotal > 0.0) {
-                    "По договорам страхования жизни от 5 лет положен социальный вычет 13% НДФЛ (с суммы до 150 000 ₽ взносов в год). В вашем плане за весь срок это около +${OnboardingFormatters.formatRub(leverage.taxBenefitTotal)} — возврат оформляется через ФНС или работодателя."
-                } else {
-                    "По долгосрочным договорам от 5 лет государство возвращает 13% от ежегодных взносов через социальный налоговый вычет по НДФЛ (при наличии официального налогооблагаемого дохода)."
-                }
+                id = "pension_rebalancing_3m",
+                prompt = "Как проходит пересмотр плана каждые 3 месяца?",
+                answer = "Раз в квартал я сравниваю фактическую доходность портфеля, ключевую ставку ЦБ и реальную инфляцию с вашим прогнозом. Если рынок дал больше — цель приблизится быстрее; если условия изменились — я заранее предложу мягкую корректировку взноса (сейчас ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес, или ${OnboardingFormatters.formatRub(annualContrib)}/год) без резких рывков для бюджета."
             ),
             AthenaQuickQuestion(
-                id = "life_vs_reserve",
-                prompt = "Зачем страховка, если есть резерв?",
-                answer = if (reserveAmount > 0.0) {
-                    "Резерв (${OnboardingFormatters.formatRub(reserveAmount)}) закрывает бытовые паузы на несколько месяцев. А полис НСЖ за ${OnboardingFormatters.formatRub(leverage.monthlyPremium)}/мес с первого дня открывает страховую защиту на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)} — это в ${leverage.leverageVsMonthly} раз больше одного ежемесячного взноса."
-                } else {
-                    "Резерв покрывает текущие расходы на несколько месяцев, а страховой щит за ${OnboardingFormatters.formatRub(leverage.monthlyPremium)}/мес мгновенно защищает семью на ${OnboardingFormatters.formatRub(leverage.insuranceLimit)} — сумму, которую иначе пришлось бы копить годами."
-                }
-            )
-        )
-    }
-
-    private fun buildPensionQuestions(draft: GoalTuningDraft): List<AthenaQuickQuestion> {
-        val breakdown = computeCompoundBreakdown(draft)
-        val riskLabel = RiskProfileAdvisor.labelRu(draft.riskProfile)
-        return listOf(
-            AthenaQuickQuestion(
-                id = "pension_how_much_mine",
-                prompt = "Сколько из итога я вложу сам?",
-                answer = "Из прогнозного капитала ${OnboardingFormatters.formatRub(breakdown.totalCapital)} ваши личные взносы составляют ${OnboardingFormatters.formatRub(breakdown.personalContributions)} (${breakdown.personalPct}%). Остальные ${100 - breakdown.personalPct}% — это инвестиционный доход (${OnboardingFormatters.formatRub(breakdown.investmentIncome)})${if (breakdown.stateSupport > 0.0) " и господдержка (${OnboardingFormatters.formatRub(breakdown.stateSupport)})" else ""}."
-            ),
-            AthenaQuickQuestion(
-                id = "pension_state_money",
-                prompt = "А если инфляция будет выше?",
-                answer = "В долгосрочный расчёт заложена базовая инфляция ниже текущих пиков, с расчётом на её постепенное снижение на горизонте ${termLabelRu(draft.termMonths)}. Мы не замораживаем цифры навсегда: каждые 3 месяца проводим ребалансировку плана и актуализируем инфляцию, доходность и размер взноса."
-            ),
-            AthenaQuickQuestion(
-                id = "pension_market_drop",
-                prompt = "А если рынок временно упадёт?",
-                answer = "На горизонте ${termLabelRu(draft.termMonths)} просадки работают на вас: каждый месяц ваш взнос ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)} покупает бумаги дешевле. Профиль «$riskLabel» подбирает доли акций и облигаций под ваш срок."
+                id = "pension_vs_passive_income",
+                prompt = "Чем пенсия отличается от цели «Пассивный доход»?",
+                answer = "«Достойная пенсия» — это ваш базовый защищённый фундамент на старший возраст: в расчёте учитывается государственная пенсия, используется консервативная стратегия с госгарантией АСВ до 2,8 млн ₽ и льготами ПДС. А цель «Пассивный доход» позволяет выйти на жизнь с капитала раньше пенсионного возраста — с гибким сроком и более рыночным портфелем."
             )
         )
     }
@@ -762,43 +820,105 @@ object PresentationInsightsEngine {
         allDrafts: Map<ReviewWizardStep, GoalTuningDraft>,
         overview: PlanMonthlyOverview?
     ): List<AthenaQuickQuestion> {
-        val budget = computeMonthlyBudgetBreakdown(dashboard, allDrafts)
-        val longerTerm = (draft.termMonths + 24).coerceAtLeast(draft.termMonths * 2)
-        val reducedMonthly = ReviewWizardCalculator.recalculateMonthlyForTerm(draft, longerTerm)
-        return listOf(
-            AthenaQuickQuestion(
-                id = "main_lower_payment_${draft.goalIndex}",
-                prompt = "Как уменьшить ежемесячный платёж?",
-                answer = if (draft.monthlyReplenishment > 0.0 && reducedMonthly < draft.monthlyReplenishment * 0.92) {
-                    "Самый мягкий рычаг — увеличить срок. Если сдвинуть цель «${draft.goalName}» с ${termLabelRu(draft.termMonths)} до ${termLabelRu(longerTerm)}, платёж снизится с ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)} до примерно ${OnboardingFormatters.formatRub(reducedMonthly)}/мес. Это можно легко пересчитать в дашборде."
-                } else {
-                    "Платёж по цели «${draft.goalName}» зависит от трёх вещей: срока, стартового капитала и желаемой суммы. В дашборде после презентации вы сможете сдвинуть срок или сумму и сразу увидеть новый платёж."
-                }
-            ),
-            AthenaQuickQuestion(
-                id = "main_inflation_${draft.goalIndex}",
-                prompt = "Почему итог выше сегодняшней цены?",
-                answer = if (draft.targetAmountInitial > 0.0 && draft.projectedCapital > draft.targetAmountInitial * 1.03) {
-                    "Сегодня «${draft.goalName}» стоит ${OnboardingFormatters.formatRub(draft.targetAmountInitial)}, но за ${termLabelRu(draft.termMonths)} базовая инфляция поднимет ориентир до ${OnboardingFormatters.formatRub(draft.projectedCapital)}. Каждые 3 месяца на ребалансировке мы сверяем реальные рыночные цены и корректируем план."
-                } else {
-                    "Мы закладываем базовую инфляцию на весь срок цели, чтобы через ${termLabelRu(draft.termMonths)} накопленная сумма ${OnboardingFormatters.formatRub(draft.projectedCapital)} сохранила реальную покупательную способность, и пересматриваем параметры каждые 3 месяца."
-                }
-            ),
-            AthenaQuickQuestion(
-                id = "main_budget_comfort_${draft.goalIndex}",
-                prompt = "Потяну ли я это с моим доходом?",
-                answer = when {
-                    overview?.budgetStatus == BudgetHealthStatus.DEFICIT && overview.cashflowBalanceAfterPlan != null ->
-                        "Честный ответ: сейчас суммарный платёж по всем целям (${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес) больше вашего свободного остатка (${OnboardingFormatters.formatRub(overview.freeBeforePlan ?: 0.0)}/мес) на ${OnboardingFormatters.formatRub(kotlin.math.abs(overview.cashflowBalanceAfterPlan))}/мес. После презентации в дашборде стоит увеличить срок самой тяжёлой цели или расставить приоритеты."
-                    overview?.cashflowBalanceAfterPlan != null ->
-                        "Да, по расчёту бюджет сходится: все цели вместе требуют ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес, и после всех расходов и взносов на руках остаётся ещё ${OnboardingFormatters.formatRub(overview.cashflowBalanceAfterPlan)}/мес."
-                    budget != null && budget.isOverloaded ->
-                        "Сейчас суммарные взносы (${OnboardingFormatters.formatRub(budget.planMonthlyContributions)}/мес) превышают свободный остаток. После презентации в дашборде мы сможем спокойно пересмотреть сроки или приоритеты целей."
-                    else ->
-                        "Взнос по этой цели — ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес. В дашборде вы всегда сможете скорректировать параметры под ваш комфортный платёж."
-                }
-            )
+        val category = MainGoalStoryFormatter.classifyCategory(
+            goalName = draft.goalName,
+            goalTypeId = draft.goalTypeId
         )
+        val riskLabel = RiskProfileAdvisor.labelRu(draft.riskProfile)
+        val targetYear = targetYearForMonths(draft.termMonths)
+        val yieldStr = OnboardingFormatters.formatPercent(draft.effectiveYieldPercent)
+
+        return when (category) {
+            MainGoalStoryCategory.INVESTMENT -> listOf(
+                AthenaQuickQuestion(
+                    id = "invest_risk_profile_${draft.goalIndex}",
+                    prompt = "Как риск-профиль влияет на рост капитала?",
+                    answer = "Ваш профиль «$riskLabel» определяет соотношение акций и облигаций (ориентир доходности ~$yieldStr год.). Чем выше допустимый риск, тем быстрее работает сложный процент к $targetYear году, а при более спокойном профиле колебания портфеля заметно мягче."
+                ),
+                AthenaQuickQuestion(
+                    id = "invest_early_withdraw_${draft.goalIndex}",
+                    prompt = "Можно ли забрать часть капитала раньше?",
+                    answer = "Да, капитал находится на вашем личном инвестиционном счёте. Вы можете вывести часть средств или изменить сумму пополнения в любой момент — а я сразу пересчитаю обновлённый прогноз к $targetYear году."
+                ),
+                AthenaQuickQuestion(
+                    id = "invest_rebalance_3m_${draft.goalIndex}",
+                    prompt = "Как проходит пересмотр плана каждые 3 месяца?",
+                    answer = "Раз в квартал я сверяю фактическую доходность портфеля и рыночные ставки с вашим маршрутом. Если рынок обгоняет прогноз — капитал ${OnboardingFormatters.formatRub(draft.projectedCapital)} соберётся быстрее; если условия меняются — я заранее предложу мягкую корректировку."
+                )
+            )
+
+            MainGoalStoryCategory.RENT -> listOf(
+                AthenaQuickQuestion(
+                    id = "rent_source_${draft.goalIndex}",
+                    prompt = "Откуда берётся ежемесячная рента?",
+                    answer = "Рентный поток формируется за счёт купонов по облигациям, дивидендов и процентного дохода вашего портфеля (прогноз ~$yieldStr год.). Мы подбираем инструменты так, чтобы выплаты поступали регулярно."
+                ),
+                AthenaQuickQuestion(
+                    id = "rent_preserve_principal_${draft.goalIndex}",
+                    prompt = "Сохраняется ли сам капитал при выплатах?",
+                    answer = "Да, ключевой принцип рентного портфеля — вы тратите доход, который генерируют активы, а тело капитала остаётся работать на вас и может при необходимости реинвестироваться для защиты от инфляции."
+                ),
+                AthenaQuickQuestion(
+                    id = "rent_grow_${draft.goalIndex}",
+                    prompt = "Как увеличить размер ренты?",
+                    answer = "Размер ежемесячной ренты растёт двумя путями: если добавить стартовый капитал или временно реинвестировать часть выплат обратно в портфель. В дашборде вы можете сразу смоделировать любой вариант."
+                )
+            )
+
+            MainGoalStoryCategory.INHERITANCE -> listOf(
+                AthenaQuickQuestion(
+                    id = "legacy_protection_${draft.goalIndex}",
+                    prompt = "Как защищён семейный капитал?",
+                    answer = "Капитал формируется в диверсифицированном портфеле под профиль «$riskLabel» с регулярным контролем каждые 3 месяца — это защищает деньги от инфляции и резких рыночных просадок на дистанции ${termLabelRu(draft.termMonths)}."
+                ),
+                AthenaQuickQuestion(
+                    id = "legacy_adjust_${draft.goalIndex}",
+                    prompt = "Можно ли изменить срок или сумму цели?",
+                    answer = "Да, после презентации в дашборде вы в любой момент сможете поменять целевую сумму ${OnboardingFormatters.formatRub(draft.projectedCapital)}, срок или размер ежемесячного взноса — план мгновенно пересчитает новый маршрут."
+                ),
+                AthenaQuickQuestion(
+                    id = "legacy_risk_${draft.goalIndex}",
+                    prompt = "Как риск-профиль влияет на портфель?",
+                    answer = "Профиль «$riskLabel» задаёт баланс защитных облигаций и акций роста (ориентир ~$yieldStr год.). Ближе к $targetYear году мы постепенно увеличиваем долю консервативных активов, чтобы зафиксировать накопленный результат."
+                )
+            )
+
+            else -> {
+                val budget = computeMonthlyBudgetBreakdown(dashboard, allDrafts)
+                val longerTerm = (draft.termMonths + 24).coerceAtLeast(draft.termMonths * 2)
+                val reducedMonthly = ReviewWizardCalculator.recalculateMonthlyForTerm(draft, longerTerm)
+                listOf(
+                    AthenaQuickQuestion(
+                        id = "main_lower_payment_${draft.goalIndex}",
+                        prompt = "Как уменьшить ежемесячный платёж?",
+                        answer = if (draft.monthlyReplenishment > 0.0 && reducedMonthly < draft.monthlyReplenishment * 0.92) {
+                            "Самый мягкий рычаг — немного сдвинуть срок. Если перенести «${draft.goalName}» с ${termLabelRu(draft.termMonths)} на ${termLabelRu(longerTerm)}, платёж снизится с ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)} до примерно ${OnboardingFormatters.formatRub(reducedMonthly)}/мес. Это легко пересчитать в дашборде."
+                        } else {
+                            "Платёж по цели «${draft.goalName}» зависит от срока, стартового капитала и бюджета покупки. В дашборде после презентации вы сможете подвинуть любой параметр и сразу увидеть обновлённый расчёт."
+                        }
+                    ),
+                    AthenaQuickQuestion(
+                        id = "main_market_drop_${draft.goalIndex}",
+                        prompt = "Что если к $targetYear году рынок просядет?",
+                        answer = "Именно для этого работает правило защитного спуска: за 6–12 месяцев до $targetYear года мы плавно переводим капитал из акций в облигации, вклады и фонды денежного рынка. Плюс я проверяю план каждые 3 месяца, чтобы к дате покупки нужная сумма ${OnboardingFormatters.formatRub(draft.projectedCapital)} была защищена от просадок."
+                    ),
+                    AthenaQuickQuestion(
+                        id = "main_budget_comfort_${draft.goalIndex}",
+                        prompt = "Потяну ли я это с моим доходом?",
+                        answer = when {
+                            overview?.budgetStatus == BudgetHealthStatus.DEFICIT && overview.cashflowBalanceAfterPlan != null ->
+                                "Честный ответ: сейчас суммарный платёж по всем целям (${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес) выше вашего свободного остатка (${OnboardingFormatters.formatRub(overview.freeBeforePlan ?: 0.0)}/мес) на ${OnboardingFormatters.formatRub(kotlin.math.abs(overview.cashflowBalanceAfterPlan))}/мес. После презентации в дашборде можно спокойно сбалансировать сроки целей."
+                            overview?.cashflowBalanceAfterPlan != null ->
+                                "Да, бюджет сходится комфортно: все цели вместе требуют ${OnboardingFormatters.formatRub(overview.totalMonthlyPayment)}/мес, и после всех расходов и взносов на руках остаётся ещё ${OnboardingFormatters.formatRub(overview.cashflowBalanceAfterPlan)}/мес."
+                            budget != null && budget.isOverloaded ->
+                                "Сейчас суммарные взносы (${OnboardingFormatters.formatRub(budget.planMonthlyContributions)}/мес) превышают свободный остаток. После презентации в дашборде мы сможем мягко раздвинуть сроки без потери главных целей."
+                            else ->
+                                "Взнос по цели «${draft.goalName}» — ${OnboardingFormatters.formatRub(draft.monthlyReplenishment)}/мес. В дашборде вы всегда сможете настроить комфортный темп пополнений."
+                        }
+                    )
+                )
+            }
+        }
     }
 
     private fun goalsCountWord(count: Int): String {

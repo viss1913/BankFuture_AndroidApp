@@ -1153,7 +1153,8 @@ fun MainGoalInflationAndBudgetCard(
 fun AthenaQuickQaSection(
     stepKey: String,
     questions: List<AthenaQuickQuestion>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    headerTitle: String = "Частые вопросы к Афине по этому этапу"
 ) {
     if (questions.isEmpty()) return
     var selectedQuestionId by remember(stepKey) { mutableStateOf<String?>(null) }
@@ -1182,7 +1183,7 @@ fun AthenaQuickQaSection(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Частые вопросы к Афине по этому этапу",
+                    text = headerTitle,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = EmeraldPrimary
                 )

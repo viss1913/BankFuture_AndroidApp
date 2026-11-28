@@ -638,17 +638,17 @@ class MonthlyCheckInViewModel(application: Application) : AndroidViewModel(appli
         dashboard.expenses.forEach { exp ->
             if (exp.amount > 0.0) {
                 val mapped = when (exp.category?.uppercase()) {
-                    "HOUSING" -> ExpenseCategoryKey.HOUSING
-                    "CREDITS" -> ExpenseCategoryKey.CREDITS
+                    "HOUSING", "MORTGAGE" -> ExpenseCategoryKey.HOUSING
+                    "CREDITS", "CREDIT", "LOANS", "LOAN" -> ExpenseCategoryKey.CREDITS
                     "CHILDREN" -> ExpenseCategoryKey.CHILDREN_HEALTH
                     else -> BankExpenseImportParser.mapToCategory(exp.name.orEmpty(), exp.category.orEmpty())
                 }
                 totals[mapped] = (totals[mapped] ?: 0.0) + exp.amount
             }
         }
-        val liabilitiesMonthly = dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0)
-        if (liabilitiesMonthly > 0.0 && (totals[ExpenseCategoryKey.CREDITS] ?: 0.0) <= 0.0) {
-            totals[ExpenseCategoryKey.CREDITS] = liabilitiesMonthly
+        val extraLiabilitiesMonthly = PortfolioAnalytics.extraMonthlyLiabilitiesNotInExpenses(dashboard)
+        if (extraLiabilitiesMonthly > 0.0) {
+            totals[ExpenseCategoryKey.CREDITS] = (totals[ExpenseCategoryKey.CREDITS] ?: 0.0) + extraLiabilitiesMonthly
         }
         return ExpenseCategoryKey.entries.map { cat ->
             val value = totals[cat]?.roundToLong()?.toDouble() ?: 0.0

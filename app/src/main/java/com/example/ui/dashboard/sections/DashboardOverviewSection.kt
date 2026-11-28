@@ -299,9 +299,7 @@ fun DashboardBudgetHealthCard(
         .coerceAtLeast(0.0)
     if (income <= 0.0 || totalPlanMonthly <= 0.0) return
 
-    val fixedExpenses = (dashboard.expenses.sumOf { it.amount }.coerceAtLeast(0.0) +
-        dashboard.liabilities.sumOf { it.monthlyPayment }.coerceAtLeast(0.0))
-        .coerceAtLeast(0.0)
+    val fixedExpenses = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
     val freeBeforePlan = income - fixedExpenses
     val balanceAfterPlan = freeBeforePlan - totalPlanMonthly
     val isDeficit = balanceAfterPlan < -1.0

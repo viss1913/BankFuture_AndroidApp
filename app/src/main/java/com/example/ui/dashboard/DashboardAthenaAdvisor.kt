@@ -38,8 +38,7 @@ object DashboardAthenaAdvisor {
 
         val householdIncome = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
             .coerceAtLeast(0.0)
-        val totalExpenses = (dashboard.expenses.sumOf { it.amount } +
-            dashboard.liabilities.sumOf { it.monthlyPayment }).coerceAtLeast(0.0)
+        val totalExpenses = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
         val freeCashflow = (householdIncome - totalExpenses).coerceAtLeast(0.0)
 
         val resolvedRiskCode = dashboard.riskProfileResult?.riskProfileExtended

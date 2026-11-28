@@ -11,7 +11,13 @@ import com.example.data.model.GoalCalculationSummary
 import com.example.data.model.GoalFinancialsDto
 import com.example.ui.dashboard.DashboardAthenaAdvisor
 import com.example.ui.dashboard.PortfolioAnalytics
+import com.example.ui.dashboard.review.GoalTuningDraft
+import com.example.ui.dashboard.review.LifeStoryFormatter
+import com.example.ui.dashboard.review.PensionStoryFormatter
+import com.example.ui.dashboard.review.PresentationGoalStep
+import com.example.ui.dashboard.review.PresentationInsightsEngine
 import com.example.ui.dashboard.review.ReserveInstrumentChoice
+import com.example.ui.dashboard.review.ReserveStoryFormatter
 import com.example.ui.dashboard.review.ReviewWizardCalculator
 import com.example.ui.dashboard.review.ReviewWizardStep
 import com.example.util.PfpAnalyticsTracker
@@ -465,4 +471,598 @@ class ReviewWizardCalculatorTest {
         )
         assertEquals(100, mix.bondsPct + mix.equitiesPct + mix.protectivePct)
     }
+
+    @Test
+    fun effectiveMonthlyFixedOutflowDoesNotDoubleCountSyncedMortgageOrCredits() {
+        // Exact scenario from user screenshots: 350k income, 70k mortgage + 15k children + 170k other = 255k,
+        // plus auto-synced MORTGAGE liability of 70k/mo -> must stay 255k (free cashflow 95k), NOT 325k!
+        val syncedDash = ClientDashboardData(
+            clientId = 99,
+            displayName = "Тест Клиент",
+            avgMonthlyIncome = 350_000.0,
+            expenses = listOf(
+                ClientExpenseItemDto(name = "Ипотека", category = "HOUSING", amount = 70_000.0),
+                ClientExpenseItemDto(name = "Обучение детей", category = "CHILDREN", amount = 15_000.0),
+                ClientExpenseItemDto(name = "Другое", category = "OTHER", amount = 170_000.0)
+            ),
+            liabilities = listOf(
+                ClientCreditItemDto(
+                    name = "Ипотека",
+                    type = "MORTGAGE",
+                    balance = 5_000_000.0,
+                    monthlyPayment = 70_000.0,
+                    rate = 12.0
+                )
+            )
+        )
+        assertEquals(255_000.0, PortfolioAnalytics.effectiveMonthlyFixedOutflow(syncedDash), 0.01)
+        assertEquals(95_000.0, ReviewWizardCalculator.computeFreeCashflowMonthly(syncedDash), 0.01)
+
+        // When user has pure rent (not mortgage) in expenses AND a separate mortgage liability, both are counted
+        val rentPlusMortgageDash = syncedDash.copy(
+            expenses = listOf(
+                ClientExpenseItemDto(name = "Аренда недвижимости", category = "HOUSING", amount = 40_000.0),
+                ClientExpenseItemDto(name = "Другое", category = "OTHER", amount = 100_000.0)
+            )
+        )
+        assertEquals(210_000.0, PortfolioAnalytics.effectiveMonthlyFixedOutflow(rentPlusMortgageDash), 0.01)
+
+        // When user adds a second consumer loan beyond what was listed in LOANS expense, only the delta is added
+        val extraLoanDash = syncedDash.copy(
+            expenses = syncedDash.expenses + ClientExpenseItemDto(name = "Кредиты", category = "LOANS", amount = 30_000.0),
+            liabilities = syncedDash.liabilities + listOf(
+                ClientCreditItemDto(name = "Кредит 1", type = "CONSUMER_LOAN", balance = 500_000.0, monthlyPayment = 30_000.0, rate = 18.0),
+                ClientCreditItemDto(name = "Автокредит", type = "AUTO_LOAN", balance = 600_000.0, monthlyPayment = 15_000.0, rate = 16.0)
+            )
+        )
+        assertEquals(300_000.0, PortfolioAnalytics.effectiveMonthlyFixedOutflow(extraLoanDash), 0.01)
+    }
+
+    @Test
+    fun storyIntroFormatterComputesGrowthMultiplierBudgetSplitAndPeakDrop() {
+        val overview = com.example.ui.dashboard.review.PlanMonthlyOverview(
+            totalMonthlyPayment = 73_017.0,
+            totalInitialCapital = 2_000_000.0,
+            totalTargetCapital = 64_608_850.0,
+            totalStateBenefit = 1_505_305.0,
+            weightedYieldPercent = 13.5,
+            maxHorizonMonths = 288,
+            goalsCount = 5,
+            householdIncome = 580_000.0,
+            fixedExpensesAndCredits = 255_000.0,
+            freeBeforePlan = 325_000.0,
+            cashflowBalanceAfterPlan = 251_983.0,
+            loadOfFreeCashflowPct = 22,
+            budgetStatus = com.example.ui.dashboard.review.BudgetHealthStatus.COMFORTABLE,
+            goalShares = listOf(
+                com.example.ui.dashboard.review.GoalMonthlyShareItem(
+                    goalIndex = 0,
+                    goalName = "Загородный дом",
+                    stepKind = ReviewWizardStep.MAIN_GOAL,
+                    monthlyAmount = 48_707.0,
+                    initialAmount = 1_000_000.0,
+                    projectedCapital = 12_000_000.0,
+                    termMonths = 84,
+                    targetYear = 2033,
+                    shareOfMonthlyPct = 67,
+                    isHeaviestBurden = true
+                ),
+                com.example.ui.dashboard.review.GoalMonthlyShareItem(
+                    goalIndex = 1,
+                    goalName = "Пенсия",
+                    stepKind = ReviewWizardStep.PENSION,
+                    monthlyAmount = 24_310.0,
+                    initialAmount = 600_000.0,
+                    projectedCapital = 52_000_000.0,
+                    termMonths = 288,
+                    targetYear = 2050,
+                    shareOfMonthlyPct = 33,
+                    isHeaviestBurden = false
+                )
+            ),
+            heaviestGoal = null,
+            paymentPhases = emptyList(),
+            hasReserveGoal = true,
+            reserveCoverageMonths = 1.6,
+            hasLifeGoal = true,
+            actionChecklist = emptyList()
+        )
+
+        val headline = com.example.ui.dashboard.review.StoryIntroFormatter.buildHeadline(overview)
+        assertTrue("Expected '32 раза' in headline: $headline", headline.contains("32 раза"))
+
+        val split = com.example.ui.dashboard.review.StoryIntroFormatter.computeBudgetSplit(overview)
+        assertEquals(13, split.goalsPct)
+        assertEquals(87, split.lifePct)
+        assertEquals(506_983.0, split.lifeAmount, 0.01)
+
+        val insight = com.example.ui.dashboard.review.StoryIntroFormatter.buildPeakDropInsight(overview)
+        assertTrue("Expected '7 лет' in insight: ${insight.text}", insight.text.contains("7 лет"))
+        assertTrue("Expected 'Загородный дом' in insight: ${insight.text}", insight.text.contains("Загородный дом"))
+        assertTrue("Expected 'втрое' in insight: ${insight.text}", insight.text.contains("втрое"))
+        assertTrue("Expected 24 310 in highlightAmount: ${insight.highlightAmount}", insight.highlightAmount?.contains("24") == true)
+    }
+
+    @Test
+    fun reserveStoryFormatterAndMetricsMatchSpecForZeroAndPositiveMonthly() {
+        val dashboard = ClientDashboardData(
+            clientId = 99,
+            displayName = "Иван",
+            avgMonthlyIncome = 350_000.0,
+            expenses = listOf(
+                ClientExpenseItemDto(name = "Расходы семьи", category = "OTHER", amount = 210_000.0)
+            )
+        )
+        val zeroMonthlyDraft = GoalTuningDraft(
+            goalIndex = 0,
+            goalId = 1,
+            goalTypeId = 7,
+            step = ReviewWizardStep.RESERVE,
+            goalName = "Ликвидный финансовый резерв",
+            initialCapital = 400_000.0,
+            monthlyReplenishment = 0.0,
+            termMonths = 12,
+            riskProfile = "CONSERVATIVE",
+            targetAmountInitial = 400_000.0,
+            originalInitialCapital = 400_000.0,
+            originalMonthlyReplenishment = 0.0,
+            originalTermMonths = 12,
+            originalRiskProfile = "CONSERVATIVE",
+            baseYieldPercent = 13.5,
+            baseProjectedCapital = 454_000.0,
+            baseInsuranceLimit = 0.0,
+            baseTaxBenefit = 0.0,
+            baseCofinancing = 0.0
+        )
+
+        val metrics = PresentationInsightsEngine.computeReserveComparison(dashboard, zeroMonthlyDraft)
+        assertEquals(630_000.0, metrics.threeMonthsTargetRub ?: 0.0, 1.0)
+        assertEquals(230_000.0, metrics.gapToThreeMonthsRub ?: 0.0, 1.0)
+        assertEquals("1,9", ReserveStoryFormatter.formatOneDecimal(metrics.coverageMonths!!))
+        assertEquals(41_834.0, metrics.extraGainRub, 5.0)
+
+        val headlineZero = ReserveStoryFormatter.buildHeadline(zeroMonthlyDraft)
+        assertTrue(headlineZero.contains("уже закрыт на старте"))
+
+        val positiveMonthlyDraft = zeroMonthlyDraft.copy(monthlyReplenishment = 15_000.0)
+        val headlinePos = ReserveStoryFormatter.buildHeadline(positiveMonthlyDraft)
+        assertTrue(headlinePos.contains("мягко доведём резерв"))
+
+        val bodyCopy = ReserveStoryFormatter.buildBodyCopy(zeroMonthlyDraft, metrics)
+        assertTrue(bodyCopy.prefix.contains("почти на"))
+        assertEquals("2 месяца", bodyCopy.boldHighlight)
+
+        val safetyInsight = ReserveStoryFormatter.buildSafetyInsight(metrics)
+        assertTrue(safetyInsight.prefix.contains("Подушка уже защищает"))
+        assertTrue(safetyInsight.boldAmount?.contains("230") == true)
+
+        val questions = PresentationInsightsEngine.buildQuickQuestionsForStep(
+            step = ReviewWizardStep.RESERVE,
+            dashboard = dashboard,
+            draft = zeroMonthlyDraft,
+            allDrafts = mapOf(ReviewWizardStep.RESERVE to zeroMonthlyDraft)
+        )
+        assertEquals(
+            listOf(
+                "Как быстро можно снять деньги?",
+                "Почему резерв не в акциях?",
+                "Как увеличить подушку до 3 месяцев?"
+            ),
+            questions.map { it.prompt }
+        )
+    }
+
+    @Test
+    fun lifeStoryFormatterAndQuestionsMatchRiskInsuranceSpec() {
+        val dashboard = ClientDashboardData(
+            clientId = 100,
+            displayName = "Иван",
+            avgMonthlyIncome = 350_000.0
+        )
+        val lifeDraft = GoalTuningDraft(
+            goalIndex = 1,
+            goalId = 2,
+            goalTypeId = 5,
+            step = ReviewWizardStep.LIFE,
+            goalName = "Защита жизни и здоровья",
+            initialCapital = 17_650.0,
+            monthlyReplenishment = 1_600.0,
+            termMonths = 228,
+            riskProfile = "CONSERVATIVE",
+            targetAmountInitial = 2_280_000.0,
+            originalInitialCapital = 17_650.0,
+            originalMonthlyReplenishment = 1_600.0,
+            originalTermMonths = 228,
+            originalRiskProfile = "CONSERVATIVE",
+            baseYieldPercent = 0.0,
+            baseProjectedCapital = 2_280_000.0,
+            baseInsuranceLimit = 2_280_000.0,
+            baseTaxBenefit = 43_596.0,
+            baseCofinancing = 0.0
+        )
+        val lifeDto = CalculatedGoalResultDto(
+            goalId = 2,
+            goalName = "Защита жизни и здоровья",
+            goalType = "LIFE",
+            goalTypeId = 5,
+            termMonths = 228,
+            summary = GoalCalculationSummary(
+                initialCapital = 17_650.0,
+                monthlyReplenishment = 1_600.0,
+                annualPremium = 17_650.0,
+                targetCoverage = 2_280_000.0,
+                totalTaxBenefit = 43_596.0
+            ),
+            details = GoalCalculationDetails(
+                insurerName = "СберСтрахование жизни",
+                annualPremium = 17_650.0
+            )
+        )
+
+        val details = LifeStoryFormatter.resolveDetails(lifeDraft, lifeDto)
+        assertEquals(1425, details.leverageMultiplier)
+        assertEquals(17_650.0, details.annualPremium, 0.01)
+        assertTrue(details.paidFromStart)
+        assertEquals(19, details.termYears)
+        assertEquals(43_596.0, details.taxBenefitTotal, 0.01)
+        assertEquals("Рисковое страхование жизни", details.programTitle)
+        assertEquals(3, details.coveredRisks.size)
+
+        val contribSub = LifeStoryFormatter.buildContributionSubcaption(details)
+        assertTrue(contribSub.contains("17") && contribSub.contains("оплачено из старта"))
+
+        val durationCap = LifeStoryFormatter.buildShieldDurationCaption(details)
+        assertTrue(durationCap.contains("на все 19 лет"))
+
+        val programSub = LifeStoryFormatter.buildProgramSubtitle(details)
+        assertTrue(programSub.contains("СберСтрахование жизни") && programSub.contains("выделен из стартового капитала"))
+
+        val questions = PresentationInsightsEngine.buildQuickQuestionsForStep(
+            step = ReviewWizardStep.LIFE,
+            dashboard = dashboard,
+            draft = lifeDraft,
+            allDrafts = mapOf(ReviewWizardStep.LIFE to lifeDraft)
+        )
+        assertEquals(
+            listOf(
+                "А если за 19 лет ничего не случится?",
+                "Почему выплата приходит быстрее наследства?",
+                "Как оформить налоговый вычет 13%?"
+            ),
+            questions.map { it.prompt }
+        )
+    }
+
+    @Test
+    fun pensionStoryFormatterAndQuestionsMatchSpec() {
+        val dashboard = ClientDashboardData(
+            clientId = 101,
+            displayName = "Иван",
+            avgMonthlyIncome = 350_000.0
+        )
+        val pensionDraft = GoalTuningDraft(
+            goalIndex = 2,
+            goalId = 3,
+            goalTypeId = 1,
+            step = ReviewWizardStep.PENSION,
+            goalName = "Достойная пенсия",
+            initialCapital = 136_082.0,
+            monthlyReplenishment = 18_269.0,
+            termMonths = 288,
+            riskProfile = "CONSERVATIVE",
+            targetAmountInitial = 210_000.0,
+            originalInitialCapital = 136_082.0,
+            originalMonthlyReplenishment = 18_269.0,
+            originalTermMonths = 288,
+            originalRiskProfile = "CONSERVATIVE",
+            baseYieldPercent = 11.0,
+            baseProjectedCapital = 44_866_897.0,
+            baseInsuranceLimit = 0.0,
+            baseTaxBenefit = 1_098_434.0,
+            baseCofinancing = 360_000.0,
+            hasPdsInstrument = true
+        )
+        val goalStep = PresentationGoalStep(
+            id = "goal_2_pension",
+            goalIndex = 2,
+            stepKind = ReviewWizardStep.PENSION,
+            draft = pensionDraft,
+            shortLabel = "Пенсия",
+            desiredMonthlyIncomeInitial = 210_000.0,
+            inflationRatePercent = 4.0,
+            payoutYieldPercent = 10.0,
+            statePensionMonthlyToday = 64_137.0,
+            pensionGapToday = 145_863.0,
+            pensionGapFuture = 373_891.0
+        )
+        val goalDto = CalculatedGoalResultDto(
+            goalId = 3,
+            goalName = "Достойная пенсия",
+            goalType = "PENSION",
+            goalTypeId = 1,
+            termMonths = 288,
+            summary = GoalCalculationSummary(
+                initialCapital = 136_082.0,
+                monthlyReplenishment = 18_269.0,
+                projectedCapitalAtEnd = 44_866_897.0,
+                accumulationYieldPercent = 11.0,
+                payoutYieldPercent = 10.0,
+                inflationRate = 4.0,
+                statePensionMonthlyToday = 64_137.0,
+                pensionGapToday = 145_863.0,
+                pensionGapFuture = 373_891.0,
+                totalTaxBenefit = 1_098_434.0,
+                totalCofinancing = 360_000.0
+            )
+        )
+
+        val details = PensionStoryFormatter.resolveDetails(dashboard, goalStep, goalDto)
+        assertTrue(details.isPension)
+        assertEquals(24, details.horizonYears)
+        assertEquals("24 года", details.horizonPhrase)
+        assertEquals(11.0, details.accumulationYieldPct, 0.01)
+        assertEquals(10.0, details.payoutYieldPct, 0.01)
+        assertEquals(4.0, details.inflationPct, 0.01)
+        assertEquals("ПДС • НПФ «Ренессанс Накопления»", details.partnerInstrumentTitle)
+        assertTrue(details.usesPdsPartnerCard)
+
+        val ladder = details.ladder
+        assertNotNull(ladder)
+        assertEquals(210_000.0, ladder!!.desiredNow, 1.0)
+        assertEquals(64_137.0, ladder.statePensionToday ?: 0.0, 1.0)
+        assertEquals(145_863.0, ladder.gapToday, 1.0)
+        assertEquals(373_891.0, ladder.gapFuture, 1.0)
+
+        assertEquals(12, details.breakdown.personalPct)
+        assertEquals(3, details.breakdown.statePct)
+        assertEquals(85, details.breakdown.marketPct)
+        assertEquals(88, details.nonWalletPct)
+
+        val questions = PresentationInsightsEngine.buildQuickQuestionsForStep(
+            step = ReviewWizardStep.PENSION,
+            dashboard = dashboard,
+            draft = pensionDraft,
+            allDrafts = mapOf(ReviewWizardStep.PENSION to pensionDraft)
+        )
+        assertEquals(
+            listOf(
+                "Как работает софинансирование ПДС?",
+                "Как проходит пересмотр плана каждые 3 месяца?",
+                "Чем пенсия отличается от цели «Пассивный доход»?"
+            ),
+            questions.map { it.prompt }
+        )
+    }
+
+    @Test
+    fun passiveIncomeStoryFormatterAndQuestionsMatchFreedomAndRiskProfile() {
+        val dashboard = ClientDashboardData(
+            clientId = 102,
+            displayName = "Иван",
+            avgMonthlyIncome = 350_000.0
+        )
+        val passiveDraft = GoalTuningDraft(
+            goalIndex = 3,
+            goalId = 4,
+            goalTypeId = 2,
+            step = ReviewWizardStep.PENSION,
+            goalName = "Пассивный доход",
+            initialCapital = 500_000.0,
+            monthlyReplenishment = 45_000.0,
+            termMonths = 144,
+            riskProfile = "BALANCED",
+            targetAmountInitial = 150_000.0,
+            originalInitialCapital = 500_000.0,
+            originalMonthlyReplenishment = 45_000.0,
+            originalTermMonths = 144,
+            originalRiskProfile = "BALANCED",
+            baseYieldPercent = 16.5,
+            baseProjectedCapital = 26_500_000.0,
+            baseInsuranceLimit = 0.0,
+            baseTaxBenefit = 0.0,
+            baseCofinancing = 0.0,
+            hasPdsInstrument = false
+        )
+        val goalStep = PresentationGoalStep(
+            id = "goal_3_passive_income",
+            goalIndex = 3,
+            stepKind = ReviewWizardStep.PENSION,
+            draft = passiveDraft,
+            shortLabel = "Пассивный доход",
+            desiredMonthlyIncomeInitial = 150_000.0,
+            inflationRatePercent = 4.0,
+            payoutYieldPercent = 11.0,
+            statePensionMonthlyToday = 64_137.0, // must be ignored for Passive Income
+            pensionGapToday = 150_000.0,
+            pensionGapFuture = 240_155.0
+        )
+        val goalDto = CalculatedGoalResultDto(
+            goalId = 4,
+            goalName = "Пассивный доход",
+            goalType = "PASSIVE_INCOME",
+            goalTypeId = 2,
+            termMonths = 144,
+            riskProfile = "BALANCED",
+            summary = GoalCalculationSummary(
+                initialCapital = 500_000.0,
+                monthlyReplenishment = 45_000.0,
+                projectedCapitalAtEnd = 26_500_000.0,
+                accumulationYieldPercent = 16.5,
+                payoutYieldPercent = 11.0,
+                inflationRate = 4.0
+            ),
+            details = GoalCalculationDetails(
+                portfolioName = "Портфель сбалансированный роста",
+                monthlyInstruments = listOf(
+                    com.example.data.model.PortfolioInstrumentLine(
+                        name = "Портфель акций РФ",
+                        productType = "STOCKS",
+                        share = 60.0,
+                        yield = 19.0
+                    ),
+                    com.example.data.model.PortfolioInstrumentLine(
+                        name = "Облигации федерального займа",
+                        productType = "BONDS",
+                        share = 40.0,
+                        yield = 13.0
+                    )
+                )
+            )
+        )
+
+        val details = PensionStoryFormatter.resolveDetails(dashboard, goalStep, goalDto)
+        assertFalse(details.isPension)
+        assertFalse(details.usesPdsPartnerCard)
+        assertEquals(12, details.horizonYears)
+        assertEquals("12 лет", details.horizonPhrase)
+        assertEquals("BALANCED", details.riskProfileCode)
+        assertEquals("Сбалансированный", details.riskProfileLabel)
+        assertEquals(2, details.portfolioInstruments.size)
+        assertEquals("Портфель сбалансированный роста", details.partnerInstrumentTitle)
+
+        // No state pension deduction in Passive Income ladder
+        val ladder = details.ladder
+        assertNotNull(ladder)
+        assertEquals(null, ladder!!.statePensionToday)
+        assertEquals(150_000.0, ladder.desiredNow, 1.0)
+        assertEquals(150_000.0, ladder.gapToday, 1.0)
+
+        // Distinct narratives per risk profile
+        val conservativeCopy = PensionStoryFormatter.buildPassiveIncomeRiskNarrative(
+            riskProfileCode = "CONSERVATIVE",
+            riskProfileLabel = "Консервативный",
+            horizonPhrase = "12 лет"
+        )
+        val balancedCopy = PensionStoryFormatter.buildPassiveIncomeRiskNarrative(
+            riskProfileCode = "BALANCED",
+            riskProfileLabel = "Сбалансированный",
+            horizonPhrase = "12 лет"
+        )
+        val aggressiveCopy = PensionStoryFormatter.buildPassiveIncomeRiskNarrative(
+            riskProfileCode = "AGGRESSIVE",
+            riskProfileLabel = "Агрессивный",
+            horizonPhrase = "12 лет"
+        )
+        assertTrue(conservativeCopy != balancedCopy && balancedCopy != aggressiveCopy)
+
+        val questions = PresentationInsightsEngine.buildQuickQuestionsForStep(
+            step = ReviewWizardStep.PENSION,
+            dashboard = dashboard,
+            draft = passiveDraft,
+            allDrafts = mapOf(ReviewWizardStep.PENSION to passiveDraft)
+        )
+        assertEquals(
+            listOf(
+                "Можно ли выйти на доход раньше срока?",
+                "Как риск-профиль влияет на портфель?",
+                "Как проходит пересмотр плана каждые 3 месяца?"
+            ),
+            questions.map { it.prompt }
+        )
+    }
+
+    @Test
+    fun mainGoalStoryFormatterCoversRealEstateInvestmentRentAndQuestions() {
+        val calc = sampleCalculation()
+        val dash = sampleDashboard(calc)
+        val wizard = ReviewWizardCalculator.buildInitialState(dash, calc, autoOpen = true)
+        val overview = PresentationInsightsEngine.computePlanMonthlyOverview(dash, calc, wizard)
+
+        // 1. Real Estate ("Загородный дом") with inflation bridge
+        val houseStep = wizard.presentationGoals.first { it.stepKind == ReviewWizardStep.MAIN_GOAL }
+        val houseDto = calc.goals[houseStep.goalIndex]
+        val houseDetails = com.example.ui.dashboard.review.MainGoalStoryFormatter.resolveDetails(
+            goalStep = houseStep,
+            goalDto = houseDto,
+            overview = overview
+        )
+        assertEquals(com.example.ui.dashboard.review.MainGoalStoryCategory.REAL_ESTATE, houseDetails.category)
+        assertEquals("АФИНА • СВОЯ НЕДВИЖИМОСТЬ", houseDetails.badgeTag)
+        assertTrue(houseDetails.hasInflationBridge)
+        assertEquals(4_000_000.0, houseDetails.todayCost, 1.0)
+        assertEquals(5_800_000.0, houseDetails.futureTarget, 1.0)
+        assertEquals(1_800_000.0, houseDetails.inflationDelta, 1.0)
+        assertTrue(houseDetails.portfolioTitle.contains("Основной"))
+
+        val houseQuestions = PresentationInsightsEngine.buildQuickQuestionsForStep(
+            step = ReviewWizardStep.MAIN_GOAL,
+            dashboard = dash,
+            draft = houseStep.draft,
+            allDrafts = wizard.draftsByStep,
+            overview = overview
+        )
+        assertEquals(3, houseQuestions.size)
+        assertEquals("Как уменьшить ежемесячный платёж?", houseQuestions[0].prompt)
+        assertTrue(houseQuestions[1].prompt.contains("рынок просядет"))
+
+        // 2. Investment Growth ("Сохранить и приумножить", goalTypeId = 3) — NO artificial inflation bridge
+        val investDraft = houseStep.draft.copy(
+            goalTypeId = 3,
+            goalName = "Сохранить и приумножить",
+            initialCapital = 1_000_000.0,
+            monthlyReplenishment = 25_000.0,
+            termMonths = 120,
+            riskProfile = "AGGRESSIVE",
+            baseProjectedCapital = 11_200_000.0,
+            targetAmountInitial = 1_000_000.0,
+            baseYieldPercent = 18.0
+        )
+        val investDetails = com.example.ui.dashboard.review.MainGoalStoryFormatter.resolveDetails(
+            goalStep = houseStep.copy(draft = investDraft),
+            goalDto = null,
+            overview = overview
+        )
+        assertEquals(com.example.ui.dashboard.review.MainGoalStoryCategory.INVESTMENT, investDetails.category)
+        assertFalse(investDetails.hasInflationBridge)
+        assertNotNull(investDetails.growthMultiplier)
+        assertTrue(investDetails.growthMultiplier!! > 2.0)
+
+        val investQuestions = PresentationInsightsEngine.buildQuickQuestionsForStep(
+            step = ReviewWizardStep.MAIN_GOAL,
+            dashboard = dash,
+            draft = investDraft,
+            allDrafts = wizard.draftsByStep,
+            overview = overview
+        )
+        assertEquals("Как риск-профиль влияет на рост капитала?", investQuestions[0].prompt)
+
+        // 3. Rent goal (goalTypeId = 8) computes monthly rent and tailored prompts
+        val rentDraft = houseStep.draft.copy(
+            goalTypeId = 8,
+            goalName = "Рентный доход",
+            initialCapital = 6_000_000.0,
+            monthlyReplenishment = 0.0,
+            termMonths = 60,
+            baseProjectedCapital = 6_000_000.0,
+            baseYieldPercent = 14.0
+        )
+        val rentDetails = com.example.ui.dashboard.review.MainGoalStoryFormatter.resolveDetails(
+            goalStep = houseStep.copy(draft = rentDraft),
+            goalDto = null,
+            overview = overview
+        )
+        assertEquals(com.example.ui.dashboard.review.MainGoalStoryCategory.RENT, rentDetails.category)
+        assertNotNull(rentDetails.estimatedMonthlyRent)
+        assertEquals(70_000.0, rentDetails.estimatedMonthlyRent ?: 0.0, 50.0)
+
+        // 4. Category classifier covers Auto, Education, Travel, Inheritance
+        assertEquals(
+            com.example.ui.dashboard.review.MainGoalStoryCategory.AUTO,
+            com.example.ui.dashboard.review.MainGoalStoryFormatter.classifyCategory("Новый автомобиль", 4)
+        )
+        assertEquals(
+            com.example.ui.dashboard.review.MainGoalStoryCategory.EDUCATION,
+            com.example.ui.dashboard.review.MainGoalStoryFormatter.classifyCategory("Образование ребёнка", 4)
+        )
+        assertEquals(
+            com.example.ui.dashboard.review.MainGoalStoryCategory.TRAVEL,
+            com.example.ui.dashboard.review.MainGoalStoryFormatter.classifyCategory("Семейное путешествие", 4)
+        )
+        assertEquals(
+            com.example.ui.dashboard.review.MainGoalStoryCategory.INHERITANCE,
+            com.example.ui.dashboard.review.MainGoalStoryFormatter.classifyCategory("Наследство детям", 11)
+        )
+    }
 }
+
+

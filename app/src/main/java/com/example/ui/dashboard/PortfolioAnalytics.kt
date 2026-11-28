@@ -2,6 +2,9 @@ package com.example.ui.dashboard
 
 import com.example.data.model.CalculatedGoalResultDto
 import com.example.data.model.CalculationSummary
+import com.example.data.model.ClientCreditItemDto
+import com.example.data.model.ClientDashboardData
+import com.example.data.model.ClientExpenseItemDto
 import com.example.data.model.PortfolioInstrumentLine
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.util.OnboardingFormatters
@@ -123,6 +126,68 @@ object PortfolioAnalytics {
         goal.goalType.equals("INHERITANCE", ignoreCase = true) ||
             goal.goalTypeId == 11 ||
             goal.goalName?.contains("наследств", ignoreCase = true) == true
+
+    /**
+     * Returns true if this expense item already includes mortgage payments
+     * (either explicit MORTGAGE category, name mentioning "ипотека", or a generic HOUSING bucket
+     * that is not explicitly rent-only).
+     */
+    fun isMortgageCoveringExpense(expense: ClientExpenseItemDto): Boolean {
+        val cat = expense.category.uppercase()
+        val name = expense.name.lowercase()
+        if (cat == "MORTGAGE" || "ипотек" in name || "mortgage" in name) return true
+        val isRentOnly = ("аренд" in name || "rent" in name) && "ипотек" !in name && "mortgage" !in name
+        return cat == "HOUSING" && !isRentOnly
+    }
+
+    fun isLoanExpense(expense: ClientExpenseItemDto): Boolean {
+        if (isMortgageCoveringExpense(expense)) return false
+        val cat = expense.category.uppercase()
+        val name = expense.name.lowercase()
+        return cat in setOf("LOANS", "LOAN", "CREDITS", "CREDIT", "DEBT") ||
+            "кредит" in name ||
+            "займ" in name ||
+            "loan" in name
+    }
+
+    fun isMortgageLiability(credit: ClientCreditItemDto): Boolean {
+        val type = credit.type.uppercase()
+        val name = credit.name.lowercase()
+        return type.contains("MORTGAGE") || "ипотек" in name || "mortgage" in name
+    }
+
+    /**
+     * Monthly debt payments from `dashboard.liabilities` that are NOT already accounted for
+     * inside `dashboard.expenses` — preventing double-counting when Mortgage or Loans were
+     * entered on Step 4 Expenses and auto-synced onto Step 5 Credits.
+     */
+    fun extraMonthlyLiabilitiesNotInExpenses(dashboard: ClientDashboardData): Double {
+        val mortgageCoveredInExpenses = dashboard.expenses
+            .filter(::isMortgageCoveringExpense)
+            .sumOf { it.amount.coerceAtLeast(0.0) }
+        val loansCoveredInExpenses = dashboard.expenses
+            .filter(::isLoanExpense)
+            .sumOf { it.amount.coerceAtLeast(0.0) }
+
+        val mortgageLiabilities = dashboard.liabilities
+            .filter(::isMortgageLiability)
+            .sumOf { it.monthlyPayment.coerceAtLeast(0.0) }
+        val otherLoanLiabilities = dashboard.liabilities
+            .filterNot(::isMortgageLiability)
+            .sumOf { it.monthlyPayment.coerceAtLeast(0.0) }
+
+        val extraMortgage = (mortgageLiabilities - mortgageCoveredInExpenses).coerceAtLeast(0.0)
+        val extraLoans = (otherLoanLiabilities - loansCoveredInExpenses).coerceAtLeast(0.0)
+        return (extraMortgage + extraLoans).coerceAtLeast(0.0)
+    }
+
+    /**
+     * Canonical monthly mandatory outflow across living expenses and non-duplicated debt payments.
+     */
+    fun effectiveMonthlyFixedOutflow(dashboard: ClientDashboardData): Double {
+        val expensesSum = dashboard.expenses.sumOf { it.amount.coerceAtLeast(0.0) }
+        return (expensesSum + extraMonthlyLiabilitiesNotInExpenses(dashboard)).coerceAtLeast(0.0)
+    }
 
     fun effectiveInitialCapital(goal: CalculatedGoalResultDto): Double {
         return (goal.summary?.initialCapital ?: goal.financials?.initialCapital ?: 0.0)
