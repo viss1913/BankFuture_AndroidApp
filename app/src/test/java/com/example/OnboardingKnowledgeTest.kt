@@ -144,4 +144,50 @@ class OnboardingKnowledgeTest {
         )
         assertEquals(listOf("Цели и риск-профиль"), status.missingLabels)
     }
+
+    @Test
+    fun syncCreditsFromExpenses_autoAddsUpdatesAndRespectsDismissals() {
+        var nextId = 10L
+        val dismissed = mutableMapOf<String, Double>()
+
+        // Initial sync from mortgage 100k + credits 30k
+        val firstPass = OnboardingViewModel.syncCreditsFromExpenses(
+            expenseMortgage = 100_000.0,
+            expenseCredits = 30_000.0,
+            existingCredits = emptyList(),
+            dismissedExpenseAmounts = dismissed,
+            allocateId = { nextId++ }
+        )
+        assertEquals(2, firstPass.size)
+        val mortgage = firstPass.first { it.type == "MORTGAGE" }
+        val consumer = firstPass.first { it.type == "CONSUMER_LOAN" }
+        assertEquals("Ипотека", mortgage.name)
+        assertEquals("100000", mortgage.monthlyPaymentText)
+        assertEquals("Кредит", consumer.name)
+        assertEquals("30000", consumer.monthlyPaymentText)
+
+        // User deletes consumer credit -> dismiss recorded at 30k; mortgage changed to 120k
+        dismissed[OnboardingViewModel.EXPENSE_SOURCE_CREDITS] = 30_000.0
+        val secondPass = OnboardingViewModel.syncCreditsFromExpenses(
+            expenseMortgage = 120_000.0,
+            expenseCredits = 30_000.0,
+            existingCredits = listOf(mortgage),
+            dismissedExpenseAmounts = dismissed,
+            allocateId = { nextId++ }
+        )
+        assertEquals(1, secondPass.size)
+        assertEquals("120000", secondPass.first().monthlyPaymentText)
+
+        // User clears mortgage to 0 while balance is empty -> untouched auto-draft is removed
+        val thirdPass = OnboardingViewModel.syncCreditsFromExpenses(
+            expenseMortgage = 0.0,
+            expenseCredits = 45_000.0,
+            existingCredits = secondPass,
+            dismissedExpenseAmounts = dismissed,
+            allocateId = { nextId++ }
+        )
+        assertEquals(1, thirdPass.size)
+        assertEquals("CONSUMER_LOAN", thirdPass.first().type)
+        assertEquals("45000", thirdPass.first().monthlyPaymentText)
+    }
 }

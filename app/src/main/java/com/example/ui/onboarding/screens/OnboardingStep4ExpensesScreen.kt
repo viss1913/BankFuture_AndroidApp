@@ -56,6 +56,7 @@ import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.SuccessGreenLight
+import com.example.ui.theme.TerracottaError
 import com.example.ui.theme.WarmCreamTop
 import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
@@ -165,40 +166,55 @@ fun OnboardingStep4ExpensesScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "Итого в месяц",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                            color = MutedSageOnSurfaceVariant
+                            color = MutedSageOnSurfaceVariant,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = OnboardingFormatters.formatRub(state.expenseCategoriesTotal),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = EmeraldPrimary
+                            color = EmeraldPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.End
                         )
                     }
                     if (state.householdMonthlyIncome > 0.0) {
                         val freeCashflow = state.householdMonthlyIncome - state.expenseCategoriesTotal
+                        val freeCashflowColor = when {
+                            freeCashflow > 0.0 -> SuccessGreenLight
+                            freeCashflow < 0.0 -> TerracottaError
+                            else -> BrassSecondary
+                        }
+                        HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.65f))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "Свободный остаток",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSageOnSurfaceVariant
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MutedSageOnSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "${OnboardingFormatters.formatRub(freeCashflow)}/мес",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (freeCashflow > 0.0) SuccessGreenLight else BrassSecondary
+                                text = OnboardingFormatters.formatRub(freeCashflow),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = freeCashflowColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.testTag("onboarding_expenses_free_cashflow")
                             )
                         }
                     }

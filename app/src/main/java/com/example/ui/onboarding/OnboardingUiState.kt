@@ -64,7 +64,8 @@ data class DraftCredit(
     val name: String = "Ипотека",
     val balanceText: String = "",
     val monthlyPaymentText: String = "",
-    val rateText: String = "14"
+    val rateText: String = "14",
+    val sourceExpenseKey: String? = null
 ) {
     val balance: Double get() = balanceText.replace(" ", "").toDoubleOrNull() ?: 0.0
     val monthlyPayment: Double get() = monthlyPaymentText.replace(" ", "").toDoubleOrNull() ?: 0.0

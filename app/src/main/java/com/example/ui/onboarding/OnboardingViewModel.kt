@@ -116,6 +116,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     private val localPreviewClients = mutableListOf<AgentClientRow>()
     private val localPreviewDashboards = mutableMapOf<Int, ClientDashboardData>()
     private val syncedMortgageCreditIds = mutableSetOf<Long>()
+    private val dismissedExpenseCreditAmounts = mutableMapOf<String, Double>()
     private var nextLocalClientId: Int = 1001
     private var nextDraftId: Long = 100L
     private var lastSubmittedFirstRunRequest: FullClientRequest? = null
@@ -226,6 +227,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         voluntary: Boolean
     ) {
         syncedMortgageCreditIds.clear()
+        dismissedExpenseCreditAmounts.clear()
         if (voluntary) {
             _formState.value = OnboardingFormState(
                 step = 1,
@@ -488,6 +490,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     fun removeCredit(creditId: Long) {
         syncedMortgageCreditIds.remove(creditId)
         _formState.update { state ->
+            val removed = state.credits.firstOrNull { it.id == creditId }
+            when (removed?.sourceExpenseKey) {
+                EXPENSE_SOURCE_MORTGAGE -> dismissedExpenseCreditAmounts[EXPENSE_SOURCE_MORTGAGE] = state.expenseMortgage
+                EXPENSE_SOURCE_CREDITS -> dismissedExpenseCreditAmounts[EXPENSE_SOURCE_CREDITS] = state.expenseCredits
+            }
             state.copy(
                 credits = state.credits.filterNot { it.id == creditId },
                 assets = state.assets.filterNot {
@@ -1282,10 +1289,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             if (state.step !in setOf(4, 5, 6, 8, 9, 10) || state.step >= state.totalSteps) {
                 return@update state
             }
-            val cleanedCredits = if (state.step == 5) {
-                state.credits.filter { it.balance > 0.0 && it.monthlyPayment > 0.0 }
-            } else {
-                state.credits
+            val cleanedCredits = when (state.step) {
+                4 -> state.credits.filterNot { it.sourceExpenseKey != null && it.balanceText.isBlank() }
+                5 -> state.credits.filter { it.balance > 0.0 && it.monthlyPayment > 0.0 }
+                else -> state.credits
             }
             val cleanedAssets = if (state.step == 6) {
                 state.assets.filter { it.amount > 0.0 }
@@ -1348,6 +1355,17 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         if (state.step < state.totalSteps) {
+            val nextCredits = if (state.step == 4) {
+                syncCreditsFromExpenses(
+                    expenseMortgage = state.expenseMortgage,
+                    expenseCredits = state.expenseCredits,
+                    existingCredits = state.credits,
+                    dismissedExpenseAmounts = dismissedExpenseCreditAmounts,
+                    allocateId = ::allocateDraftId
+                )
+            } else {
+                state.credits
+            }
             val nextAssets = if (state.step == 5) {
                 syncMortgageAssetsFromCredits(
                     credits = state.credits,
@@ -1361,6 +1379,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             _formState.update { current ->
                 val targetStep = nextStepAfterStep(current, fromStep = current.step)
                 val updated = current.copy(
+                    credits = nextCredits,
                     assets = nextAssets,
                     errorMessage = null
                 )
@@ -4410,6 +4429,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         localPreviewClients.clear()
         localPreviewDashboards.clear()
         syncedMortgageCreditIds.clear()
+        dismissedExpenseCreditAmounts.clear()
         _dashboardState.value = DashboardUiState()
         _workspaceState.value = WorkspaceLoadState.Idle
         _formState.value = OnboardingFormState()
@@ -4417,6 +4437,85 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     companion object {
+        const val EXPENSE_SOURCE_MORTGAGE = "MORTGAGE"
+        const val EXPENSE_SOURCE_CREDITS = "CREDITS"
+
+        fun syncCreditsFromExpenses(
+            expenseMortgage: Double,
+            expenseCredits: Double,
+            existingCredits: List<DraftCredit>,
+            dismissedExpenseAmounts: MutableMap<String, Double>,
+            allocateId: () -> Long
+        ): List<DraftCredit> {
+            val result = existingCredits.toMutableList()
+
+            fun syncCategory(
+                sourceKey: String,
+                amount: Double,
+                creditType: String,
+                defaultName: String,
+                defaultRate: String,
+                matchesExistingType: (DraftCredit) -> Boolean
+            ) {
+                val existingSyncedIdx = result.indexOfFirst { it.sourceExpenseKey == sourceKey }
+                if (amount <= 0.0) {
+                    dismissedExpenseAmounts.remove(sourceKey)
+                    if (existingSyncedIdx >= 0 && result[existingSyncedIdx].balanceText.isBlank()) {
+                        result.removeAt(existingSyncedIdx)
+                    }
+                    return
+                }
+
+                val paymentDigits = amount.roundToLong().toString()
+                if (existingSyncedIdx >= 0) {
+                    dismissedExpenseAmounts.remove(sourceKey)
+                    val existing = result[existingSyncedIdx]
+                    result[existingSyncedIdx] = existing.copy(monthlyPaymentText = paymentDigits)
+                    return
+                }
+
+                val dismissedAmount = dismissedExpenseAmounts[sourceKey]
+                if (dismissedAmount != null && kotlin.math.abs(dismissedAmount - amount) < 1.0) {
+                    return
+                }
+                dismissedExpenseAmounts.remove(sourceKey)
+
+                // Do not duplicate if the user already added a matching credit manually
+                if (result.any(matchesExistingType)) return
+
+                result.add(
+                    DraftCredit(
+                        id = allocateId(),
+                        type = creditType,
+                        name = defaultName,
+                        balanceText = "",
+                        monthlyPaymentText = paymentDigits,
+                        rateText = defaultRate,
+                        sourceExpenseKey = sourceKey
+                    )
+                )
+            }
+
+            syncCategory(
+                sourceKey = EXPENSE_SOURCE_MORTGAGE,
+                amount = expenseMortgage,
+                creditType = "MORTGAGE",
+                defaultName = "Ипотека",
+                defaultRate = "12",
+                matchesExistingType = { it.type == "MORTGAGE" }
+            )
+            syncCategory(
+                sourceKey = EXPENSE_SOURCE_CREDITS,
+                amount = expenseCredits,
+                creditType = "CONSUMER_LOAN",
+                defaultName = "Кредит",
+                defaultRate = "21",
+                matchesExistingType = { it.type != "MORTGAGE" }
+            )
+
+            return result
+        }
+
         fun syncMortgageAssetsFromCredits(
             credits: List<DraftCredit>,
             existingAssets: List<DraftAsset>,

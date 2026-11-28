@@ -204,4 +204,46 @@ class OnboardingFlowRoutingTest {
         assertEquals("Первый взнос на ипотеку", calcGoals.first().goalName)
         assertTrue(calcGoals.none { it.goalTypeId == 7 || it.goalTypeId == 5 })
     }
+
+    @Test
+    fun step4Expenses_autoCreatesPrefilledCreditsOnStep5_andRespectsEditsAndDeletion() {
+        val vm = createPreviewViewModel()
+        vm.updateForm {
+            it.copy(
+                step = 4,
+                firstName = "Иван",
+                lastName = "Петров",
+                gender = "male",
+                maritalStatus = "single",
+                avgMonthlyIncomeText = "550000",
+                expenseMortgageText = "100000",
+                expenseCreditsText = "30000",
+                expenseOtherText = "150000"
+            )
+        }
+
+        // Step 4 -> Step 5 auto-creates both Mortgage and Credit with monthly payments prefilled
+        vm.goToNextStep()
+        assertEquals(5, vm.formState.value.step)
+        assertEquals(2, vm.formState.value.credits.size)
+
+        val mortgage = vm.formState.value.credits.first { it.type == "MORTGAGE" }
+        val consumer = vm.formState.value.credits.first { it.type == "CONSUMER_LOAN" }
+        assertEquals("Ипотека", mortgage.name)
+        assertEquals("100000", mortgage.monthlyPaymentText)
+        assertEquals("Кредит", consumer.name)
+        assertEquals("30000", consumer.monthlyPaymentText)
+
+        // Delete consumer credit, go back to Step 4, change mortgage to 120000, go next again
+        vm.removeCredit(consumer.id)
+        vm.goToPreviousStep()
+        assertEquals(4, vm.formState.value.step)
+        vm.updateForm { it.copy(expenseMortgageText = "120000") }
+        vm.goToNextStep()
+
+        assertEquals(5, vm.formState.value.step)
+        assertEquals(1, vm.formState.value.credits.size)
+        assertEquals("MORTGAGE", vm.formState.value.credits.first().type)
+        assertEquals("120000", vm.formState.value.credits.first().monthlyPaymentText)
+    }
 }
