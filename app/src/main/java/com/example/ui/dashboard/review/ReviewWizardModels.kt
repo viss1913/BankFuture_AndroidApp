@@ -13,7 +13,8 @@ enum class ReviewWizardStep(val analyticsKey: String, val shortTitle: String) {
     LIFE("life", "Защита"),
     PENSION("pension", "Пенсия"),
     MAIN_GOAL("main_goal", "Цель"),
-    FINAL("final", "Итоги")
+    FINAL("final", "Итоги"),
+    ACTION_STEPS("action_steps", "Шаги")
 }
 
 enum class PartnerProvider(val code: String, val displayName: String) {
@@ -118,7 +119,10 @@ data class ReviewWizardState(
     val syncNotice: String? = null,
     val checkoutOffer: PartnerProductOffer? = null,
     val submittedCheckoutIds: Set<String> = emptySet(),
-    val budgetBalancer: BudgetBalancerUiState = BudgetBalancerUiState()
+    val budgetBalancer: BudgetBalancerUiState = BudgetBalancerUiState(),
+    val autofollowStrategies: List<ReportHtmlAutofollowStrategy> = emptyList(),
+    val isLoadingAutofollowHtml: Boolean = false,
+    val autofollowHtmlLoaded: Boolean = false
 ) {
     val stepIndexInPyramid: Int
         get() = if (presentationGoals.isNotEmpty()) {
@@ -137,6 +141,7 @@ data class ReviewWizardState(
         get() = when (currentStep) {
             ReviewWizardStep.INTRO -> "intro"
             ReviewWizardStep.FINAL -> "final"
+            ReviewWizardStep.ACTION_STEPS -> "action_steps"
             else -> currentPresentationGoal?.id ?: currentStep.analyticsKey
         }
 
@@ -145,6 +150,7 @@ data class ReviewWizardState(
             add(ReviewWizardStep.INTRO)
             addAll(activePyramidSteps)
             add(ReviewWizardStep.FINAL)
+            add(ReviewWizardStep.ACTION_STEPS)
         }
 
     fun nextStepOrNull(): ReviewWizardStep? {
@@ -152,7 +158,8 @@ data class ReviewWizardState(
             return when {
                 currentStep == ReviewWizardStep.INTRO ->
                     presentationGoals.firstOrNull()?.stepKind ?: ReviewWizardStep.FINAL
-                currentStep == ReviewWizardStep.FINAL -> null
+                currentStep == ReviewWizardStep.FINAL -> ReviewWizardStep.ACTION_STEPS
+                currentStep == ReviewWizardStep.ACTION_STEPS -> null
                 currentGoalStepIndex in 0 until presentationGoals.lastIndex ->
                     presentationGoals[currentGoalStepIndex + 1].stepKind
                 else -> ReviewWizardStep.FINAL
@@ -167,6 +174,7 @@ data class ReviewWizardState(
         if (presentationGoals.isNotEmpty()) {
             return when {
                 currentStep == ReviewWizardStep.INTRO -> null
+                currentStep == ReviewWizardStep.ACTION_STEPS -> ReviewWizardStep.FINAL
                 currentStep == ReviewWizardStep.FINAL ->
                     presentationGoals.lastOrNull()?.stepKind ?: ReviewWizardStep.INTRO
                 currentGoalStepIndex > 0 ->
@@ -183,10 +191,11 @@ data class ReviewWizardState(
         if (presentationGoals.isNotEmpty()) {
             return when {
                 currentStep == ReviewWizardStep.INTRO -> presentationGoals.firstOrNull()?.shortLabel
-                currentStep == ReviewWizardStep.FINAL -> null
+                currentStep == ReviewWizardStep.FINAL -> "Конкретные шаги"
+                currentStep == ReviewWizardStep.ACTION_STEPS -> null
                 currentGoalStepIndex in 0 until presentationGoals.lastIndex ->
                     presentationGoals[currentGoalStepIndex + 1].shortLabel
-                else -> "Итоги и план действий"
+                else -> "Итоговая шпаргалка"
             }
         }
         return when (nextStepOrNull()) {
@@ -194,7 +203,8 @@ data class ReviewWizardState(
             ReviewWizardStep.LIFE -> "Защита жизни"
             ReviewWizardStep.PENSION -> "Пенсия и доход"
             ReviewWizardStep.MAIN_GOAL -> draftsByStep[ReviewWizardStep.MAIN_GOAL]?.goalName ?: "Главная цель"
-            ReviewWizardStep.FINAL -> "Итоги и план действий"
+            ReviewWizardStep.FINAL -> "Итоговая шпаргалка"
+            ReviewWizardStep.ACTION_STEPS -> "Конкретные шаги"
             else -> null
         }
     }
@@ -219,7 +229,11 @@ data class ReviewWizardState(
         }
         return when {
             currentStep == ReviewWizardStep.INTRO -> startPresentation()
-            currentStep == ReviewWizardStep.FINAL -> null
+            currentStep == ReviewWizardStep.FINAL -> copy(
+                currentStep = ReviewWizardStep.ACTION_STEPS,
+                currentGoalStepIndex = presentationGoals.size + 1
+            )
+            currentStep == ReviewWizardStep.ACTION_STEPS -> null
             currentGoalStepIndex in 0 until presentationGoals.lastIndex -> {
                 val nextIdx = currentGoalStepIndex + 1
                 copy(
@@ -241,6 +255,11 @@ data class ReviewWizardState(
         }
         return when {
             currentStep == ReviewWizardStep.INTRO -> null
+            currentStep == ReviewWizardStep.ACTION_STEPS -> copy(
+                currentStep = ReviewWizardStep.FINAL,
+                currentGoalStepIndex = presentationGoals.size,
+                syncNotice = null
+            )
             currentStep == ReviewWizardStep.FINAL -> {
                 val lastIdx = presentationGoals.lastIndex
                 if (lastIdx >= 0) {

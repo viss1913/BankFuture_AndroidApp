@@ -176,6 +176,7 @@ data class OnboardingFormState(
 
     // Submit & result
     val isSubmitting: Boolean = false,
+    val submittingDurationMs: Long = 5000L,
     val errorMessage: String? = null,
     val firstRunResult: FirstRunResponse? = null,
     val currentAgentProfile: AuthMeResponse? = null

@@ -19,10 +19,57 @@ object PartnerReferralLinkBuilder {
     const val DEFAULT_SBER_LIFE_URL = "https://sberbank-insurance.ru/podushka-bezopasnosti"
     const val DEFAULT_NPF_PDS_URL = "https://www.finam.ru/landings/pds/"
     const val DEFAULT_DEPOSIT_URL = "https://www.finam.ru/services/promo/"
+    const val DEFAULT_FALLBACK_PARTNER_ID = "10001"
 
     fun resolvePartnerAgentId(profile: AuthMeResponse?): String? {
         return profile?.effectivePartnerAgentId?.trim()?.takeIf { it.isNotBlank() }
             ?: profile?.partnerAgentId?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    fun resolvePartnerAgentIdOrFallback(profile: AuthMeResponse?): String {
+        return resolvePartnerAgentId(profile) ?: DEFAULT_FALLBACK_PARTNER_ID
+    }
+
+    fun buildDirectSberLifeUrl(profile: AuthMeResponse?): ResolvedReferralLink {
+        val partnerId = resolvePartnerAgentIdOrFallback(profile)
+        val finalUrl = appendQueryParams(
+            DEFAULT_SBER_LIFE_URL,
+            linkedMapOf(
+                "utm_source" to "pfp_app",
+                "utm_medium" to "mobile_app",
+                "utm_campaign" to "pfp_action_steps",
+                "utm_content" to "sber_life_nsj",
+                "partner_agent_id" to partnerId
+            )
+        )
+        return ResolvedReferralLink(
+            url = finalUrl,
+            partnerAgentId = partnerId,
+            hasReferralAttribution = true,
+            attributionBadge = "Персональная ссылка защиты • ID: $partnerId",
+            supportsServerEmailDispatch = true
+        )
+    }
+
+    fun buildDirectFinamUrl(profile: AuthMeResponse?, contentTag: String = "finam_broker_account"): ResolvedReferralLink {
+        val partnerId = resolvePartnerAgentIdOrFallback(profile)
+        val finalUrl = appendQueryParams(
+            DEFAULT_FINAM_OPEN_URL,
+            linkedMapOf(
+                "utm_source" to "pfp_app",
+                "utm_medium" to "mobile_app",
+                "utm_campaign" to "pfp_action_steps",
+                "utm_content" to contentTag,
+                "utm_partner_finam" to partnerId
+            )
+        )
+        return ResolvedReferralLink(
+            url = finalUrl,
+            partnerAgentId = partnerId,
+            hasReferralAttribution = true,
+            attributionBadge = "Партнёрская ссылка Финам • ID: $partnerId",
+            supportsServerEmailDispatch = true
+        )
     }
 
     fun buildOfferReferralLink(

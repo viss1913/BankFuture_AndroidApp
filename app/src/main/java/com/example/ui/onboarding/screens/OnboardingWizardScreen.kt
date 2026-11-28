@@ -77,6 +77,7 @@ import com.example.ui.onboarding.DraftChild
 import com.example.ui.onboarding.DraftCredit
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.AthenaAdvisorCard
+import com.example.ui.onboarding.components.AthenaPlanCalculationLoader
 import com.example.ui.onboarding.components.AthenaScripts
 import com.example.ui.onboarding.components.rememberAthenaChoreography
 import com.example.ui.onboarding.goals.GoalFlowSubStep
@@ -523,6 +524,21 @@ fun OnboardingWizardScreen(
                     }
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = state.isSubmitting,
+            enter = fadeIn(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            AthenaPlanCalculationLoader(
+                firstName = state.firstName,
+                goalsCount = state.goals.size,
+                hasReserve = !state.reserveDeclined && state.reserveAmount > 0.0,
+                hasLifeProtection = !state.lifeProtectionDeclined && state.lifeProtectionAmount > 0.0,
+                expectedDurationMs = state.submittingDurationMs
+            )
         }
     }
 }

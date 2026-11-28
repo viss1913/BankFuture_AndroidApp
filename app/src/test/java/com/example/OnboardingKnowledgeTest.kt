@@ -190,4 +190,23 @@ class OnboardingKnowledgeTest {
         assertEquals("CONSUMER_LOAN", thirdPass.first().type)
         assertEquals("45000", thirdPass.first().monthlyPaymentText)
     }
+
+    @Test
+    fun randomCalculationDuration_alwaysWithin4To6Seconds_andPhasesPersonalizeCopy() {
+        val rng = kotlin.random.Random(42)
+        repeat(50) {
+            val ms = OnboardingViewModel.randomCalculationMinimumDurationMs(rng)
+            assertTrue("Expected $ms in 4000..6000", ms in 4_000L..6_000L)
+        }
+
+        val phases = com.example.ui.onboarding.components.AthenaPlanCalculationPhases.buildPhases(
+            firstName = "Алексей",
+            goalsCount = 3,
+            hasReserve = true,
+            hasLifeProtection = true
+        )
+        assertEquals(4, phases.size)
+        assertTrue(phases.first().narration.contains("Алексей"))
+        assertTrue(phases.first().narration.contains("3"))
+    }
 }

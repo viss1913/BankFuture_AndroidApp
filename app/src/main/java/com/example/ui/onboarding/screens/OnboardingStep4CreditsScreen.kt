@@ -108,7 +108,7 @@ fun OnboardingStep4CreditsScreen(
                                 it.copy(balanceText = raw.filter { c -> c.isDigit() })
                             }
                         },
-                        label = { Text("Сумма") },
+                        label = { Text("Остаток задолженности") },
                         placeholder = { Text("Например, 4 500 000") },
                         suffix = { Text("₽") },
                         visualTransformation = thousandMask,

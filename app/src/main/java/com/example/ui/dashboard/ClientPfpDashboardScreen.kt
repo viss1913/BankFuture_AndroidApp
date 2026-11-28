@@ -208,7 +208,8 @@ fun ClientPfpDashboardScreen(
             wizardState = state.reviewWizard,
             reportState = state.report,
             canSendEmail = !isClientRole,
-            callbacks = reviewCallbacks
+            callbacks = reviewCallbacks,
+            agentProfile = agentProfile
         )
         if (state.report.activeViewerMode != null) {
             ReportViewerDialog(

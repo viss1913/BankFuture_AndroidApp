@@ -158,7 +158,8 @@ class ReviewWizardCalculatorTest {
                 ReviewWizardStep.LIFE,
                 ReviewWizardStep.PENSION,
                 ReviewWizardStep.MAIN_GOAL,
-                ReviewWizardStep.FINAL
+                ReviewWizardStep.FINAL,
+                ReviewWizardStep.ACTION_STEPS
             ),
             state.orderedFlow
         )
@@ -384,5 +385,84 @@ class ReviewWizardCalculatorTest {
         val offers = ReviewWizardCalculator.buildPartnerOffers(dash, wizard.draftsByStep)
         assertFalse(offers.any { it.id == ReviewWizardCalculator.PRODUCT_NPF_PDS })
         assertFalse(offers.any { it.id == ReviewWizardCalculator.PRODUCT_FINAM_IIS })
+    }
+
+    @Test
+    fun finalStepAdvancesToActionStepsAndStepsBackCleanly() {
+        val calc = sampleCalculation()
+        val dash = sampleDashboard(calc)
+        var state = ReviewWizardCalculator.buildInitialState(dash, calc, autoOpen = true)
+
+        // Step through INTRO + all 4 goals -> FINAL
+        state = state.startPresentation()
+        repeat(state.presentationGoals.size) {
+            state = state.advanceToNext()!!
+        }
+        assertEquals(ReviewWizardStep.FINAL, state.currentStep)
+        assertEquals("final", state.currentFlowKey)
+        assertEquals(ReviewWizardStep.ACTION_STEPS, state.nextStepOrNull())
+        assertEquals("Конкретные шаги", state.nextGoalStepLabel())
+
+        // FINAL -> ACTION_STEPS
+        val actionState = state.advanceToNext()!!
+        assertEquals(ReviewWizardStep.ACTION_STEPS, actionState.currentStep)
+        assertEquals("action_steps", actionState.currentFlowKey)
+        assertEquals(null, actionState.nextStepOrNull())
+        assertEquals(ReviewWizardStep.FINAL, actionState.previousStepOrNull())
+
+        // ACTION_STEPS -> FINAL on back
+        val backToFinal = actionState.stepBack()!!
+        assertEquals(ReviewWizardStep.FINAL, backToFinal.currentStep)
+    }
+
+    @Test
+    fun reportHtmlStrategyParserExtractsFinamAutofollowStrategiesAndAssetMix() {
+        val sampleHtml = """
+            <html><body>
+            <section>
+              <h2>Стратегии автоследования Финам</h2>
+              <table>
+                <tr><th>Стратегия</th><th>Доходность</th><th>Описание</th></tr>
+                <tr>
+                  <td><a href="https://www.comon.ru/strategies/101/">Облигационный Рантье</a></td>
+                  <td>+18,4% год.</td>
+                  <td>Надёжные ОФЗ и корпоративные облигации с ежемесячным купоном</td>
+                </tr>
+                <tr>
+                  <td><a href="https://www.comon.ru/strategies/202/">Дивидендная Россия</a></td>
+                  <td>+24,5% год.</td>
+                  <td>Портфель крупнейших дивидендных акций РФ</td>
+                </tr>
+              </table>
+            </section>
+            </body></html>
+        """.trimIndent()
+
+        val strategies = com.example.ui.dashboard.review.ReportHtmlStrategyParser
+            .parseAutofollowStrategies(sampleHtml)
+
+        assertEquals(2, strategies.size)
+        assertEquals("Облигационный Рантье", strategies[0].title)
+        assertTrue(strategies[0].yieldText?.contains("18,4%") == true)
+        assertEquals("Облигации", strategies[0].categoryTag)
+        assertEquals("https://www.comon.ru/strategies/101/", strategies[0].url)
+        assertTrue(strategies[0].isFromReportHtml)
+
+        assertEquals("Дивидендная Россия", strategies[1].title)
+        assertEquals("Акции", strategies[1].categoryTag)
+
+        // Verify direct partner links always include partner IDs even without agent profile
+        val lifeLink = com.example.ui.dashboard.PartnerReferralLinkBuilder.buildDirectSberLifeUrl(null)
+        assertTrue(lifeLink.url.contains("partner_agent_id=10001"))
+        val finamLink = com.example.ui.dashboard.PartnerReferralLinkBuilder.buildDirectFinamUrl(null)
+        assertTrue(finamLink.url.contains("utm_partner_finam=10001"))
+
+        // Verify asset-class balance sums to 100%
+        val mix = com.example.ui.dashboard.review.ReportHtmlStrategyParser.computeAssetClassMix(
+            summary = null,
+            goals = emptyList(),
+            riskProfileCode = "BALANCED"
+        )
+        assertEquals(100, mix.bondsPct + mix.equitiesPct + mix.protectivePct)
     }
 }

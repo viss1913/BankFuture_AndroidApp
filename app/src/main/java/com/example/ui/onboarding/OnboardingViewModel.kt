@@ -2048,7 +2048,15 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         }
 
         viewModelScope.launch {
-            _formState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            val minCalculationDurationMs = randomCalculationMinimumDurationMs()
+            val startedAtMs = System.currentTimeMillis()
+            _formState.update {
+                it.copy(
+                    isSubmitting = true,
+                    submittingDurationMs = minCalculationDurationMs,
+                    errorMessage = null
+                )
+            }
             when (
                 val res = repository.submitFirstRun(
                     request = request,
@@ -2154,6 +2162,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                             goalsCount = builtDashboard.calculation?.goals?.size ?: 0
                         )
                     }
+                    val elapsedMs = System.currentTimeMillis() - startedAtMs
+                    val remainingMs = (minCalculationDurationMs - elapsedMs).coerceAtLeast(0L)
+                    if (remainingMs > 0L) {
+                        delay(remainingMs)
+                    }
+
                     _dashboardState.value = DashboardUiState(
                         isOpen = true,
                         openedFromFirstRun = true,
@@ -2528,6 +2542,106 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         if (shouldSync) {
             syncModifiedDraftsToBackend()
         }
+        if (nextWizard.currentStep == ReviewWizardStep.FINAL ||
+            nextWizard.currentStep == ReviewWizardStep.ACTION_STEPS
+        ) {
+            loadAutofollowStrategiesFromHtmlIfNeeded()
+        }
+    }
+
+    fun loadAutofollowStrategiesFromHtmlIfNeeded() {
+        val state = _dashboardState.value
+        val wizard = state.reviewWizard
+        if (wizard.autofollowHtmlLoaded || wizard.isLoadingAutofollowHtml) return
+
+        // Reuse already downloaded HTML report if present
+        val cachedHtml = state.report.htmlContent
+        if (!cachedHtml.isNullOrBlank()) {
+            val parsed = com.example.ui.dashboard.review.ReportHtmlStrategyParser.parseAutofollowStrategies(cachedHtml)
+            _dashboardState.update { current ->
+                current.copy(
+                    reviewWizard = current.reviewWizard.copy(
+                        autofollowStrategies = parsed,
+                        isLoadingAutofollowHtml = false,
+                        autofollowHtmlLoaded = true
+                    )
+                )
+            }
+            return
+        }
+
+        val dash = state.dashboard ?: return
+        val clientId = state.clientId ?: dash.clientId
+        if (isLocalPreviewMode || clientId <= 0) {
+            _dashboardState.update { current ->
+                current.copy(
+                    reviewWizard = current.reviewWizard.copy(
+                        isLoadingAutofollowHtml = false,
+                        autofollowHtmlLoaded = true
+                    )
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _dashboardState.update { current ->
+                current.copy(
+                    reviewWizard = current.reviewWizard.copy(isLoadingAutofollowHtml = true)
+                )
+            }
+            val isClientRole = isCurrentUserClientRole(_formState.value.currentAgentProfile)
+            when (
+                val res = repository.fetchReportHtml(
+                    clientId = clientId,
+                    includeCover = false,
+                    includeSummary = true,
+                    isClientRole = isClientRole
+                )
+            ) {
+                is ApiResult.Success -> {
+                    val parsed = com.example.ui.dashboard.review.ReportHtmlStrategyParser.parseAutofollowStrategies(
+                        res.data.html
+                    )
+                    _dashboardState.update { current ->
+                        current.copy(
+                            report = current.report.copy(
+                                htmlContent = current.report.htmlContent ?: res.data.html,
+                                htmlBaseUrl = current.report.htmlBaseUrl ?: res.data.baseUrl
+                            ),
+                            reviewWizard = current.reviewWizard.copy(
+                                autofollowStrategies = parsed,
+                                isLoadingAutofollowHtml = false,
+                                autofollowHtmlLoaded = true
+                            )
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update { current ->
+                        current.copy(
+                            reviewWizard = current.reviewWizard.copy(
+                                isLoadingAutofollowHtml = false,
+                                autofollowHtmlLoaded = true
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun openDepositAgentFromWizard() {
+        _dashboardState.update { state ->
+            state.copy(
+                selectedTab = DashboardBottomTab.MORE,
+                activeMoreSubScreen = MoreSubScreen.DEPOSITS,
+                reviewWizard = state.reviewWizard.copy(
+                    isActive = false,
+                    checkoutOffer = null
+                )
+            )
+        }
     }
 
     fun previousReviewWizardStep() {
@@ -2709,7 +2823,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun finishReviewWizardToDashboard() {
         PfpAnalyticsTracker.trackStepCompleted(
-            stepName = ReviewWizardStep.FINAL.analyticsKey,
+            stepName = ReviewWizardStep.ACTION_STEPS.analyticsKey,
             wasModified = _dashboardState.value.reviewWizard.draftsByStep.values.any { it.modified }
         )
         _dashboardState.update { state ->
@@ -4123,6 +4237,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             ) {
                 is ApiResult.Success -> {
+                    val parsedStrategies = com.example.ui.dashboard.review.ReportHtmlStrategyParser
+                        .parseAutofollowStrategies(res.data.html)
                     _dashboardState.update {
                         it.copy(
                             report = it.report.copy(
@@ -4130,6 +4246,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                                 htmlContent = res.data.html,
                                 htmlBaseUrl = res.data.baseUrl,
                                 errorMessage = null
+                            ),
+                            reviewWizard = it.reviewWizard.copy(
+                                autofollowStrategies = parsedStrategies.ifEmpty { it.reviewWizard.autofollowStrategies },
+                                isLoadingAutofollowHtml = false,
+                                autofollowHtmlLoaded = true
                             )
                         )
                     }
@@ -4437,8 +4558,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     companion object {
+        const val MIN_PLAN_CALC_DURATION_MS = 4_000L
+        const val MAX_PLAN_CALC_DURATION_MS = 6_000L
         const val EXPENSE_SOURCE_MORTGAGE = "MORTGAGE"
         const val EXPENSE_SOURCE_CREDITS = "CREDITS"
+
+        fun randomCalculationMinimumDurationMs(
+            random: kotlin.random.Random = kotlin.random.Random
+        ): Long = random.nextLong(MIN_PLAN_CALC_DURATION_MS, MAX_PLAN_CALC_DURATION_MS + 1L)
 
         fun syncCreditsFromExpenses(
             expenseMortgage: Double,

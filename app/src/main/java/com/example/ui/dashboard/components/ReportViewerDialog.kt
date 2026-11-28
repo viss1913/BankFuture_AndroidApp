@@ -249,25 +249,11 @@ fun ReportViewerDialog(
 
                     when {
                         isLoading -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(24.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = if (mode == ReportViewerMode.HTML) {
-                                        "Загружаем интерактивный HTML-отчёт с сервера..."
-                                    } else {
-                                        "Генерируем и загружаем PDF-отчёт с сервера..."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            AthenaPdfReportLoader(
+                                clientName = clientName,
+                                isPdfMode = mode == ReportViewerMode.PDF,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
 
                         !reportState.errorMessage.isNullOrBlank() -> {

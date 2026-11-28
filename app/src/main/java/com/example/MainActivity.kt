@@ -575,7 +575,9 @@ fun PfpAgentApp(
                             onOpenBudgetBalancer = onboardingViewModel::openBudgetBalancer,
                             onDismissBudgetBalancer = onboardingViewModel::dismissBudgetBalancer,
                             onRetryBudgetBalancer = onboardingViewModel::retryBudgetBalancer,
-                            onApplyBudgetBalancerScenario = onboardingViewModel::applyBudgetBalancerScenario
+                            onApplyBudgetBalancerScenario = onboardingViewModel::applyBudgetBalancerScenario,
+                            onOpenDepositAgent = onboardingViewModel::openDepositAgentFromWizard,
+                            onOpenHtmlReport = onboardingViewModel::openHtmlReport
                         ),
                         chatState = chatState,
                         chatCallbacks = AthenaChatCallbacks(
