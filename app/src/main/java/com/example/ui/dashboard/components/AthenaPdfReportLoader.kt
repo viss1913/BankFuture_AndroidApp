@@ -95,10 +95,14 @@ private data class PdfLoaderStage(
 fun AthenaPdfReportLoader(
     clientName: String,
     isPdfMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    clientFirstName: String? = null
 ) {
-    val cleanName = remember(clientName) {
-        clientName.trim().substringBefore(" ").takeIf { it.isNotBlank() }
+    val cleanName = remember(clientName, clientFirstName) {
+        com.example.util.ClientNameResolver.extractFirstName(
+            firstName = clientFirstName,
+            displayName = clientName
+        )
     }
     val stages = remember(cleanName, isPdfMode) {
         if (isPdfMode) {

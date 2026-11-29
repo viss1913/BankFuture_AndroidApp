@@ -12,16 +12,16 @@ import org.junit.Test
 class AthenaOnboardingTest {
 
     @Test
-    fun maritalOptionsForGender_adaptsLabelsToMaleAndFemale() {
-        val maleLabels = maritalOptionsForGender("male").toMap()
-        assertEquals("Женат", maleLabels["married"])
-        assertEquals("Холост", maleLabels["single"])
-        assertEquals("Вдовец", maleLabels["widowed"])
-
-        val femaleLabels = maritalOptionsForGender("female").toMap()
-        assertEquals("Замужем", femaleLabels["married"])
-        assertEquals("Не замужем", femaleLabels["single"])
-        assertEquals("Вдова", femaleLabels["widowed"])
+    fun maritalOptionsForGender_usesInclusiveGenderNeutralLabels() {
+        val expected = listOf(
+            "married" to "В браке",
+            "single" to "Не в браке",
+            "civil_union" to "Гражданский брак",
+            "divorced" to "В разводе"
+        )
+        assertEquals(expected, maritalOptionsForGender("male"))
+        assertEquals(expected, maritalOptionsForGender("female"))
+        assertEquals(expected, maritalOptionsForGender(null))
     }
 
     @Test
@@ -66,7 +66,22 @@ class AthenaOnboardingTest {
             )
         )
         assertTrue(step3WithSpouse.contains("супруги"))
-        assertTrue(step3WithSpouse.contains("доход", ignoreCase = true))
+        assertTrue(step3WithSpouse.contains("семейного бюджета"))
+
+        val step3Single = AthenaScripts.messageForStep(
+            OnboardingFormState(
+                step = 3,
+                firstName = "Максим",
+                gender = "male",
+                maritalStatus = "single"
+            )
+        )
+        assertTrue(step3Single.contains("комфортных накоплений"))
+        assertFalse(step3Single.contains("супруги"))
+
+        assertEquals("Доход супруги", com.example.ui.onboarding.screens.partnerIncomeCardTitle("male"))
+        assertEquals("Доход супруга", com.example.ui.onboarding.screens.partnerIncomeCardTitle("female"))
+        assertEquals("Доход супруга или супруги", com.example.ui.onboarding.screens.partnerIncomeCardTitle(null))
 
         val step4 = AthenaScripts.messageForStep(OnboardingFormState(step = 4))
         assertTrue(step4.contains("расход", ignoreCase = true))

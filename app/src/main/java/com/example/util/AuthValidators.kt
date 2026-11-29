@@ -39,16 +39,14 @@ object AuthValidators {
     }
 
     /**
-     * Extracts the `token` query parameter if the user pastes a full activation magic-link URL,
-     * otherwise returns the trimmed token directly.
+     * Extracts the `invite` or `token` query parameter if the user pastes or opens an activation
+     * magic-link URL, otherwise returns the trimmed token directly.
      */
     fun extractInviteToken(input: String): String {
         val trimmed = input.trim()
-        if (trimmed.contains("token=")) {
-            val match = Regex("[?&]token=([^&#\\s]+)").find(trimmed)
-            if (match != null) {
-                return match.groupValues[1]
-            }
+        val match = Regex("[?&](?:invite|token)=([^&#\\s]+)", RegexOption.IGNORE_CASE).find(trimmed)
+        if (match != null) {
+            return match.groupValues[1]
         }
         return trimmed
     }

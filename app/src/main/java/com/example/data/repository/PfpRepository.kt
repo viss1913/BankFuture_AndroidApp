@@ -262,6 +262,9 @@ class PfpRepository(
                     ClientDashboardData(
                         clientId = fallbackRow.id,
                         displayName = fallbackRow.displayName,
+                        firstName = fallbackRow.firstName,
+                        lastName = fallbackRow.lastName,
+                        middleName = fallbackRow.middleName,
                         email = fallbackRow.email,
                         phone = fallbackRow.phone,
                         birthDate = fallbackRow.birthDate,

@@ -1063,6 +1063,61 @@ class ReviewWizardCalculatorTest {
             com.example.ui.dashboard.review.MainGoalStoryFormatter.classifyCategory("Наследство детям", 11)
         )
     }
+
+    @Test
+    fun clientNameResolverExtractsFirstNameNeverSurname() {
+        // Explicit firstName always wins
+        assertEquals(
+            "Александр",
+            com.example.util.ClientNameResolver.extractFirstName(
+                firstName = "Александр",
+                lastName = "Витте",
+                displayName = "Витте Александр"
+            )
+        )
+        // Standard Russian "Фамилия Имя" displayName (e.g. PDF loader / dashboard)
+        assertEquals(
+            "Александр",
+            com.example.util.ClientNameResolver.extractFirstName(displayName = "Витте Александр")
+        )
+        assertEquals(
+            "Алексей",
+            com.example.util.ClientNameResolver.extractFirstName(displayName = "Иванов Алексей")
+        )
+        // Standard Russian "Фамилия Имя Отчество"
+        assertEquals(
+            "Ирина",
+            com.example.util.ClientNameResolver.extractFirstName(displayName = "Петрова Ирина Сергеевна")
+        )
+        // Reversed "Имя Фамилия" when second word is clearly a Russian surname
+        assertEquals(
+            "Алексей",
+            com.example.util.ClientNameResolver.extractFirstName(displayName = "Алексей Иванов")
+        )
+        assertEquals(
+            "Ирина",
+            com.example.util.ClientNameResolver.extractFirstName(displayName = "Ирина Петрова")
+        )
+        // Placeholder or email returns null
+        assertEquals(
+            null,
+            com.example.util.ClientNameResolver.extractFirstName(displayName = "Клиент #42")
+        )
+        assertEquals(
+            null,
+            com.example.util.ClientNameResolver.extractFirstName(displayName = "user@example.com")
+        )
+
+        // Dashboard greetingFirstName uses explicit firstName when present
+        val dash = ClientDashboardData(
+            clientId = 1,
+            displayName = "Витте Александр",
+            firstName = "Александр",
+            lastName = "Витте"
+        )
+        assertEquals("Александр", dash.greetingFirstName)
+    }
 }
+
 
 

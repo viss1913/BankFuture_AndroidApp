@@ -135,9 +135,10 @@ fun GoalHeroBanner(
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.45f to Color.Transparent,
-                            0.72f to Color(0xFF0E1411).copy(alpha = 0.36f),
-                            1.0f to Color(0xFF0E1411).copy(alpha = 0.64f)
+                            0.34f to Color(0xFF0B1410).copy(alpha = 0.08f),
+                            0.58f to Color(0xFF0B1410).copy(alpha = 0.50f),
+                            0.82f to Color(0xFF0B1410).copy(alpha = 0.80f),
+                            1.0f to Color(0xFF0B1410).copy(alpha = 0.90f)
                         )
                     )
             )
@@ -146,7 +147,7 @@ fun GoalHeroBanner(
         if (!badgeText.isNullOrBlank()) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color(0xFF0E1411).copy(alpha = 0.42f),
+                color = Color(0xFF0E1411).copy(alpha = 0.56f),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(14.dp)

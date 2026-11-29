@@ -27,11 +27,22 @@ data class ServerConfigUiState(
 }
 
 data class LoginFormState(
-    val email: String = "test3@test.ru",
-    val password: String = "test1234",
+    val email: String = "",
+    val password: String = "",
     val isPasswordVisible: Boolean = false,
     val isLoading: Boolean = false,
+    val emailError: String? = null,
+    val passwordError: String? = null,
     val errorMessage: String? = null
+)
+
+data class ForgotPasswordFormState(
+    val isOpen: Boolean = false,
+    val email: String = "",
+    val emailError: String? = null,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val successMessage: String? = null
 )
 
 data class AgentRegisterFormState(

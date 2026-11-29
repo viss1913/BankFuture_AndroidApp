@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,9 +29,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.OnboardingFormState
+import com.example.ui.onboarding.components.AthenaLeafSeal
+import com.example.ui.onboarding.components.AthenaScripts
+import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintSageContainer
@@ -45,80 +50,170 @@ fun OnboardingStep8CapitalScreen(
     state: OnboardingFormState,
     onUpdateForm: ((OnboardingFormState) -> OnboardingFormState) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
-        modifier = Modifier.fillMaxWidth()
+    val athenaMessage = remember(
+        state.firstName,
+        state.lastName,
+        state.currentAgentProfile?.displayName,
+        state.isVoluntaryLaunch
     ) {
+        AthenaScripts.messageForStep(state)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        // Unified Athena Header Block (matching Steps 1-7)
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("athena_step8_header_block"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Денежный капитал сейчас",
-                style = MaterialTheme.typography.titleMedium,
-                color = CharcoalOnBackground
+                text = "Денежный капитал",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 29.sp,
+                    lineHeight = 35.sp
+                ),
+                color = EmeraldPrimary,
+                modifier = Modifier.testTag("onboarding_step8_headline")
             )
 
-            CapitalCategoryRow(
-                icon = Icons.Outlined.Payments,
-                title = "Кэш",
-                subtitle = "Наличные и карты",
-                value = state.capitalCashText,
-                onValueChange = { digits -> onUpdateForm { it.copy(capitalCashText = digits) } },
-                imeAction = ImeAction.Next,
-                testTag = "onboarding_capital_cash_input"
-            )
-
-            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
-
-            CapitalCategoryRow(
-                icon = Icons.Outlined.AccountBalance,
-                title = "Вклады и депозиты",
-                subtitle = "Накопительные счета",
-                value = state.capitalDepositsText,
-                onValueChange = { digits -> onUpdateForm { it.copy(capitalDepositsText = digits) } },
-                imeAction = ImeAction.Next,
-                testTag = "onboarding_capital_deposits_input"
-            )
-
-            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
-
-            CapitalCategoryRow(
-                icon = Icons.AutoMirrored.Outlined.TrendingUp,
-                title = "Инвестиции",
-                subtitle = "Акции, облигации, ИИС, ПДС",
-                value = state.capitalInvestmentsText,
-                onValueChange = { digits -> onUpdateForm { it.copy(capitalInvestmentsText = digits) } },
-                imeAction = ImeAction.Done,
-                testTag = "onboarding_capital_investments_input"
-            )
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = WarmStoneSurfaceVariant.copy(alpha = 0.6f),
-                border = BorderStroke(1.dp, SubtleHairlineOutline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                AthenaLeafSeal(size = 22.dp)
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = "Итого капитал",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MutedSageOnSurfaceVariant
+                        text = "АФИНА",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = EmeraldPrimary
                     )
                     Text(
-                        text = OnboardingFormatters.formatRub(state.monetaryCapitalTotal),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = EmeraldPrimary,
-                        modifier = Modifier.testTag("onboarding_capital_total_text")
+                        text = "·",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BrassSecondary
                     )
+                    Text(
+                        text = "ФИНАНСОВЫЙ СОВЕТНИК",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = MutedSageOnSurfaceVariant
+                    )
+                }
+            }
+
+            Text(
+                text = athenaMessage,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp
+                ),
+                color = CharcoalOnBackground.copy(alpha = 0.82f)
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = PureCardSurface,
+            tonalElevation = 1.dp,
+            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("onboarding_capital_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Денежный капитал сейчас",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = CharcoalOnBackground
+                )
+
+                CapitalCategoryRow(
+                    icon = Icons.Outlined.Payments,
+                    title = "Кэш",
+                    subtitle = "Наличные и карты",
+                    value = state.capitalCashText,
+                    onValueChange = { digits -> onUpdateForm { it.copy(capitalCashText = digits) } },
+                    imeAction = ImeAction.Next,
+                    testTag = "onboarding_capital_cash_input"
+                )
+
+                HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
+
+                CapitalCategoryRow(
+                    icon = Icons.Outlined.AccountBalance,
+                    title = "Вклады и депозиты",
+                    subtitle = "Накопительные счета",
+                    value = state.capitalDepositsText,
+                    onValueChange = { digits -> onUpdateForm { it.copy(capitalDepositsText = digits) } },
+                    imeAction = ImeAction.Next,
+                    testTag = "onboarding_capital_deposits_input"
+                )
+
+                HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
+
+                CapitalCategoryRow(
+                    icon = Icons.AutoMirrored.Outlined.TrendingUp,
+                    title = "Инвестиции",
+                    subtitle = "Акции, облигации, ИИС, ПДС",
+                    value = state.capitalInvestmentsText,
+                    onValueChange = { digits -> onUpdateForm { it.copy(capitalInvestmentsText = digits) } },
+                    imeAction = ImeAction.Done,
+                    testTag = "onboarding_capital_investments_input"
+                )
+
+                // Unified real-time total footer (matching Step 4 Expenses)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MintSageContainer.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .testTag("onboarding_capital_total_summary")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Итого капитал",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp
+                            ),
+                            color = CharcoalOnBackground,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = OnboardingFormatters.formatRub(state.monetaryCapitalTotal),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            ),
+                            color = EmeraldPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.testTag("onboarding_capital_total_text")
+                        )
+                    }
                 }
             }
         }
@@ -146,10 +241,10 @@ private fun CapitalCategoryRow(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(
-                    if (hasValue) MintSageContainer else WarmStoneSurfaceVariant.copy(alpha = 0.65f)
+                    if (hasValue) MintSageContainer else WarmStoneSurfaceVariant.copy(alpha = 0.7f)
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -168,8 +263,8 @@ private fun CapitalCategoryRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 14.5.sp,
+                    lineHeight = 19.sp,
                     fontWeight = if (hasValue) FontWeight.SemiBold else FontWeight.Medium
                 ),
                 color = CharcoalOnBackground
@@ -177,8 +272,8 @@ private fun CapitalCategoryRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
                 ),
                 color = MutedSageOnSurfaceVariant
             )

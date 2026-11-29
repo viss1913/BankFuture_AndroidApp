@@ -104,13 +104,12 @@ object AuthRoutes {
 
 class MainActivity : ComponentActivity() {
     private val openMonthlyCheckInRequest = mutableStateOf(false)
+    private val pendingInviteTokenRequest = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
-        if (intent?.getBooleanExtra(MonthlyCheckInNotifier.EXTRA_OPEN_MONTHLY_CHECKIN, false) == true) {
-            openMonthlyCheckInRequest.value = true
-        }
+        handleIncomingIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -125,7 +124,9 @@ class MainActivity : ComponentActivity() {
             PfpAgentTheme {
                 PfpAgentApp(
                     pendingOpenMonthlyCheckIn = openMonthlyCheckInRequest.value,
-                    onConsumeOpenMonthlyCheckIn = { openMonthlyCheckInRequest.value = false }
+                    onConsumeOpenMonthlyCheckIn = { openMonthlyCheckInRequest.value = false },
+                    pendingInviteToken = pendingInviteTokenRequest.value,
+                    onConsumePendingInviteToken = { pendingInviteTokenRequest.value = null }
                 )
             }
         }
@@ -133,8 +134,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
         if (intent.getBooleanExtra(MonthlyCheckInNotifier.EXTRA_OPEN_MONTHLY_CHECKIN, false)) {
             openMonthlyCheckInRequest.value = true
+        }
+        val uri = intent.data
+        val tokenFromUri = uri?.getQueryParameter("invite")?.takeIf { it.isNotBlank() }
+            ?: uri?.getQueryParameter("token")?.takeIf { it.isNotBlank() }
+        val tokenFromExtra = intent.getStringExtra("invite_token")?.takeIf { it.isNotBlank() }
+        val resolvedToken = tokenFromUri ?: tokenFromExtra
+        if (!resolvedToken.isNullOrBlank()) {
+            pendingInviteTokenRequest.value = resolvedToken
         }
     }
 }
@@ -143,6 +157,8 @@ class MainActivity : ComponentActivity() {
 fun PfpAgentApp(
     pendingOpenMonthlyCheckIn: Boolean = false,
     onConsumeOpenMonthlyCheckIn: () -> Unit = {},
+    pendingInviteToken: String? = null,
+    onConsumePendingInviteToken: () -> Unit = {},
     authViewModel: AuthViewModel = viewModel(),
     onboardingViewModel: OnboardingViewModel = viewModel(),
     athenaChatViewModel: AthenaChatViewModel = viewModel(),
@@ -152,6 +168,7 @@ fun PfpAgentApp(
     val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
     val serverConfig by authViewModel.serverConfig.collectAsStateWithLifecycle()
     val loginForm by authViewModel.loginForm.collectAsStateWithLifecycle()
+    val forgotPasswordForm by authViewModel.forgotPasswordForm.collectAsStateWithLifecycle()
     val agentRegForm by authViewModel.agentRegisterForm.collectAsStateWithLifecycle()
     val foRegForm by authViewModel.foRegisterForm.collectAsStateWithLifecycle()
     val inviteForm by authViewModel.inviteForm.collectAsStateWithLifecycle()
@@ -191,7 +208,7 @@ fun PfpAgentApp(
         }
     }
 
-    LaunchedEffect(sessionState, workspaceState, dashboardState.isOpen) {
+    LaunchedEffect(sessionState, workspaceState, dashboardState.isOpen, pendingInviteToken) {
         val currentRoute = navController.currentBackStackEntry?.destination?.route
         when (sessionState) {
             SessionState.Loading,
@@ -204,16 +221,25 @@ fun PfpAgentApp(
                 }
             }
             SessionState.Unauthenticated -> {
-                val authFlowRoutes = setOf(
-                    AuthRoutes.ROUTE_LOGIN,
-                    AuthRoutes.ROUTE_REGISTER_AGENT,
-                    AuthRoutes.ROUTE_REGISTER_FO,
-                    AuthRoutes.ROUTE_ACTIVATE_INVITE
-                )
-                if (currentRoute !in authFlowRoutes) {
-                    navController.navigate(AuthRoutes.ROUTE_LOGIN) {
+                if (!pendingInviteToken.isNullOrBlank()) {
+                    authViewModel.applyIncomingInviteToken(pendingInviteToken)
+                    onConsumePendingInviteToken()
+                    navController.navigate(AuthRoutes.ROUTE_ACTIVATE_INVITE) {
                         popUpTo(0) { inclusive = true }
                         launchSingleTop = true
+                    }
+                } else {
+                    val authFlowRoutes = setOf(
+                        AuthRoutes.ROUTE_LOGIN,
+                        AuthRoutes.ROUTE_REGISTER_AGENT,
+                        AuthRoutes.ROUTE_REGISTER_FO,
+                        AuthRoutes.ROUTE_ACTIVATE_INVITE
+                    )
+                    if (currentRoute !in authFlowRoutes) {
+                        navController.navigate(AuthRoutes.ROUTE_LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
                     }
                 }
             }
@@ -270,24 +296,24 @@ fun PfpAgentApp(
                         sessionState = sessionState,
                         onRetry = authViewModel::bootstrapSession,
                         onOpenServerConfig = authViewModel::openServerConfigSheet,
-                        onProceedToLogin = authViewModel::proceedToLoginFromBootstrapError,
-                        onContinueWithoutAuth = authViewModel::enterWithoutAuthPreview
+                        onProceedToLogin = authViewModel::proceedToLoginFromBootstrapError
                     )
                 }
 
                 composable(AuthRoutes.ROUTE_LOGIN) {
                     LoginScreen(
                         loginState = loginForm,
+                        forgotPasswordState = forgotPasswordForm,
                         serverConfig = serverConfig,
                         onEmailChange = authViewModel::onLoginEmailChanged,
                         onPasswordChange = authViewModel::onLoginPasswordChanged,
                         onTogglePasswordVisibility = authViewModel::toggleLoginPasswordVisibility,
                         onLoginClick = authViewModel::submitLogin,
-                        onContinueWithoutAuth = authViewModel::enterWithoutAuthPreview,
+                        onOpenForgotPassword = authViewModel::openForgotPasswordSheet,
+                        onDismissForgotPassword = authViewModel::closeForgotPasswordSheet,
+                        onForgotPasswordEmailChange = authViewModel::onForgotPasswordEmailChanged,
+                        onSubmitForgotPassword = authViewModel::submitForgotPassword,
                         onOpenServerConfig = authViewModel::openServerConfigSheet,
-                        onNavigateRegisterAgent = {
-                            navController.navigate(AuthRoutes.ROUTE_REGISTER_AGENT)
-                        },
                         onNavigateRegisterFamilyOffice = {
                             navController.navigate(AuthRoutes.ROUTE_REGISTER_FO)
                         },
@@ -332,7 +358,14 @@ fun PfpAgentApp(
                         onCheckInvite = authViewModel::checkInvitePreview,
                         onActivateInvite = authViewModel::activateInvite,
                         onOpenServerConfig = authViewModel::openServerConfigSheet,
-                        onBack = { navController.popBackStack() }
+                        onBack = {
+                            if (!navController.popBackStack()) {
+                                navController.navigate(AuthRoutes.ROUTE_LOGIN) {
+                                    popUpTo(0) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
                     )
                 }
 
@@ -399,6 +432,7 @@ fun PfpAgentApp(
                         goalsCallbacks = GoalsFlowCallbacks(
                             onToggleEditSuggestionInline = onboardingViewModel::toggleEditSuggestionInline,
                             onUpdateCurrentSuggestionGoal = onboardingViewModel::updateCurrentSuggestionGoal,
+                            onUpdateCurrentSuggestionChildGoal = onboardingViewModel::updateCurrentSuggestionChildGoal,
                             onAcceptCurrentSuggestion = onboardingViewModel::acceptCurrentSuggestion,
                             onDeclineCurrentSuggestion = onboardingViewModel::declineCurrentSuggestion,
                             onJumpToCatalog = onboardingViewModel::jumpToGoalCatalog,
@@ -408,6 +442,7 @@ fun PfpAgentApp(
                             onAddFromCatalog = { type ->
                                 onboardingViewModel.addGoalFromCatalog(type = type, openEditor = true)
                             },
+                            onAddConfiguredGoal = onboardingViewModel::addConfiguredGoal,
                             onOpenGoalEditor = onboardingViewModel::openGoalEditor,
                             onUpdateGoal = onboardingViewModel::updateGoal,
                             onFinishGoalEditor = onboardingViewModel::finishGoalEditor,
@@ -945,8 +980,7 @@ private fun SessionBootstrapScreen(
     sessionState: SessionState,
     onRetry: () -> Unit,
     onOpenServerConfig: () -> Unit,
-    onProceedToLogin: () -> Unit,
-    onContinueWithoutAuth: () -> Unit
+    onProceedToLogin: () -> Unit
 ) {
     com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -995,22 +1029,11 @@ private fun SessionBootstrapScreen(
                             InlineFeedbackBanner(message = sessionState.message)
 
                             Button(
-                                onClick = onContinueWithoutAuth,
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .testTag("bootstrap_guest_preview_button")
-                            ) {
-                                Text("Пройти без авторизации (Новый клиент)")
-                            }
-
-                            OutlinedButton(
                                 onClick = onRetry,
                                 shape = RoundedCornerShape(999.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .height(50.dp)
                                     .testTag("bootstrap_retry_button")
                             ) {
                                 Text(stringResource(R.string.action_retry))

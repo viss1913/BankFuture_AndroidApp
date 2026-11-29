@@ -8,6 +8,8 @@ import com.example.data.model.AgentInvitePreviewResponse
 import com.example.data.model.AgentRegisterStep1Request
 import com.example.data.model.AuthMeResponse
 import com.example.data.model.FamilyOfficeRegisterStep1Request
+import com.example.data.model.ForgotPasswordRequest
+import com.example.data.model.ForgotPasswordResponse
 import com.example.data.model.LoginRequest
 import com.example.data.model.ParsePartnerAgentRequest
 import com.example.data.model.ParsePartnerAgentResponse
@@ -71,6 +73,20 @@ class AuthRepository(
             }
         }
         return result
+    }
+
+    suspend fun requestPasswordReset(
+        email: String,
+        projectKey: String?
+    ): ApiResult<ForgotPasswordResponse> {
+        return executeApiCall { api ->
+            api.forgotPassword(
+                ForgotPasswordRequest(
+                    email = email.trim(),
+                    projectKey = projectKey?.trim()?.takeIf { it.isNotBlank() }
+                )
+            )
+        }
     }
 
     suspend fun registerAgentStep1(request: AgentRegisterStep1Request): ApiResult<VerificationCodeSentResponse> {

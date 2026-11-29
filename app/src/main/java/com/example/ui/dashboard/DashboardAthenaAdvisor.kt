@@ -33,7 +33,7 @@ object DashboardAthenaAdvisor {
         val stateBenefits = PortfolioAnalytics.effectivePlanStateBenefits(summary, goals)
         val totalBenefit = stateBenefits.total
 
-        val firstName = extractFirstName(dashboard.displayName)
+        val firstName = dashboard.greetingFirstName
         val greeting = if (firstName != null) "$firstName, " else ""
 
         val householdIncome = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
@@ -180,13 +180,6 @@ object DashboardAthenaAdvisor {
         )
     }
 
-    private fun extractFirstName(displayName: String): String? {
-        val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (parts.isEmpty()) return null
-        // displayName is usually "Фамилия Имя Отчество"
-        val candidate = if (parts.size >= 2) parts[1] else parts[0]
-        return candidate.takeIf { !it.startsWith("Клиент", ignoreCase = true) && !it.contains("@") }
-    }
 
     private fun goalsCountPhrase(count: Int): String {
         val mod100 = count % 100

@@ -27,6 +27,7 @@ val WarmStoneSurfaceVariant = Color(0xFFECEAE1)
 val MutedSageOnSurfaceVariant = Color(0xFF5D6660)
 val StoneOutline = Color(0xFFD4D0C5)
 val SubtleHairlineOutline = Color(0xFFE4E1D6)
+val InputUnfocusedOutline = Color(0xFFD2D8D0)
 
 // Harmonized Dark Palette (optional explicit override)
 val JadePrimaryDark = Color(0xFF6ED9B6)

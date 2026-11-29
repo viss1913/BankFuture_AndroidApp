@@ -97,7 +97,7 @@ object AthenaPlanCalculationPhases {
         hasReserve: Boolean,
         hasLifeProtection: Boolean
     ): List<AthenaCalcPhase> {
-        val cleanName = firstName?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanName = com.example.util.ClientNameResolver.extractFirstName(firstName = firstName)
         val greetingPrefix = if (cleanName != null) "$cleanName, уже " else "Уже "
         val goalsPhrase = when {
             goalsCount <= 0 -> "ваши финансовые ориентиры"

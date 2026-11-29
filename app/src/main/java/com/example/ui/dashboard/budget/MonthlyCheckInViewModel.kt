@@ -152,7 +152,7 @@ class MonthlyCheckInViewModel(application: Application) : AndroidViewModel(appli
             _uiState.update { prev ->
                 prev.copy(
                     clientId = dashboard.clientId,
-                    clientName = dashboard.displayName,
+                    clientName = dashboard.greetingFirstName ?: dashboard.displayName,
                     yearMonth = yearMonth,
                     currentMonthLabel = currentLabel,
                     previousMonthLabel = previousLabel,

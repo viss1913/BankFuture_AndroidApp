@@ -245,5 +245,48 @@ class OnboardingFlowRoutingTest {
         assertEquals(1, vm.formState.value.credits.size)
         assertEquals("MORTGAGE", vm.formState.value.credits.first().type)
         assertEquals("120000", vm.formState.value.credits.first().monthlyPaymentText)
+
+        // Go back to Step 4, clear both mortgage and credits -> jumps straight to Step 6 and clears stale credits
+        vm.goToPreviousStep()
+        assertEquals(4, vm.formState.value.step)
+        vm.updateForm { it.copy(expenseMortgageText = "", expenseCreditsText = "") }
+        vm.goToNextStep()
+        assertEquals(6, vm.formState.value.step)
+        assertTrue(vm.formState.value.credits.isEmpty())
+    }
+
+    @Test
+    fun step4Expenses_withoutCreditOrMortgagePayments_skipsStep5DirectlyToRealEstate_andBackToExpenses() {
+        val vm = createPreviewViewModel()
+        vm.updateForm {
+            it.copy(
+                step = 4,
+                firstName = "Ольга",
+                lastName = "Смирнова",
+                gender = "female",
+                maritalStatus = "single",
+                avgMonthlyIncomeText = "350000",
+                expenseCreditsText = "",
+                expenseMortgageText = "",
+                expenseRentText = "75000",
+                expenseOtherText = "100000"
+            )
+        }
+
+        // No credit/mortgage payments -> Step 4 jumps directly to Step 6 (Real Estate)
+        vm.goToNextStep()
+        assertEquals(6, vm.formState.value.step)
+        assertTrue(vm.formState.value.credits.isEmpty())
+
+        // Back from Step 6 jumps directly back to Step 4 (Expenses)
+        vm.goToPreviousStep()
+        assertEquals(4, vm.formState.value.step)
+
+        // Entering only consumer credit payment -> Step 4 routes to Step 5 (Credits)
+        vm.updateForm { it.copy(expenseCreditsText = "25000") }
+        vm.goToNextStep()
+        assertEquals(5, vm.formState.value.step)
+        assertEquals(1, vm.formState.value.credits.size)
+        assertEquals("25000", vm.formState.value.credits.first().monthlyPaymentText)
     }
 }

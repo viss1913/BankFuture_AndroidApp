@@ -27,24 +27,26 @@
     <string name="action_hide_password">Скрыть пароль</string>
 
     <!-- Login screen -->
-    <string name="login_badge">FAMILY OFFICE • PFP</string>
-    <string name="login_title">Финансовое планирование</string>
-    <string name="login_subtitle">Персональная стратегия капитала, цели семьи и аналитика инвестиционных решений.</string>
-    <string name="login_pillar_plan">Финплан ПФП</string>
-    <string name="login_pillar_goals">Цели и активы</string>
-    <string name="login_pillar_tax">Налоги и защита</string>
-    <string name="login_card_heading">Вход в кабинет</string>
+    <string name="login_badge">BANKFUTURE • FAMILY OFFICE</string>
+    <string name="login_title">Вход в кабинет</string>
+    <string name="login_subtitle">Продолжите работу с финансовым планом и ИИ-консультантом</string>
     <string name="login_email_label">Электронная почта</string>
+    <string name="login_email_placeholder">pochta@example.ru</string>
     <string name="login_password_label">Пароль</string>
-    <string name="login_submit_button">Войти в Family Office</string>
-    <string name="login_divider_other">Регистрация и подключение</string>
-    <string name="login_card_register_fo_badge">НОВЫЙ КАБИНЕТ</string>
-    <string name="login_card_register_fo_title">Открыть Family Office</string>
-    <string name="login_card_register_fo_desc">Создайте персональный офис управления капиталом и финансового планирования</string>
-    <string name="login_card_register_agent_title">Подключение советника</string>
-    <string name="login_card_register_agent_desc">Регистрация финансового консультанта с подтверждением по коду и Finam ID</string>
-    <string name="login_card_activate_invite_title">Активировать приглашение</string>
-    <string name="login_card_activate_invite_desc">Вход по персональной ссылке или одноразовому токену</string>
+    <string name="login_password_placeholder">Введите пароль</string>
+    <string name="login_forgot_password">Забыли пароль?</string>
+    <string name="login_submit_button">Войти</string>
+    <string name="login_submitting">Входим…</string>
+    <string name="login_create_account_title">Создать кабинет</string>
+    <string name="login_create_account_desc">Если вы ещё не регистрировались в BankFuture</string>
+    <string name="login_invite_link">У меня есть приглашение или код доступа</string>
+    <string name="login_legal_footer">Продолжая, вы соглашаетесь с условиями сервиса и политикой конфиденциальности</string>
+
+    <!-- Forgot password -->
+    <string name="forgot_password_title">Восстановление пароля</string>
+    <string name="forgot_password_subtitle">Укажите почту, на которую зарегистрирован кабинет — мы отправим инструкцию по смене пароля.</string>
+    <string name="forgot_password_submit">Отправить инструкцию</string>
+    <string name="forgot_password_back_to_login">Вернуться ко входу</string>
 
     <!-- Validation errors -->
     <string name="error_invalid_email">Введите корректный адрес электронной почты</string>
@@ -79,14 +81,14 @@
     <string name="reg_agent_change_email_btn">Изменить email или отправить код снова</string>
 
     <!-- Family Office registration -->
-    <string name="reg_fo_badge">PRIVATE WEALTH</string>
-    <string name="reg_fo_title">Открыть Family Office</string>
-    <string name="reg_fo_subtitle">Регистрация руководителя Family Office. Подтвердите email кодом и задайте пароль.</string>
+    <string name="reg_fo_badge">BANKFUTURE • РЕГИСТРАЦИЯ</string>
+    <string name="reg_fo_title">Создать кабинет</string>
+    <string name="reg_fo_subtitle">Заполните короткую анкету, подтвердите почту кодом и задайте пароль.</string>
     <string name="reg_fo_middle_name_label">Отчество (опционально)</string>
     <string name="reg_fo_gender_label">Обращение / пол *</string>
     <string name="gender_male">Мужской</string>
     <string name="gender_female">Женский</string>
-    <string name="reg_fo_finish_btn">Создать Family Office</string>
+    <string name="reg_fo_finish_btn">Создать кабинет</string>
 
     <!-- Invite activation -->
     <string name="invite_badge">INVITATION</string>

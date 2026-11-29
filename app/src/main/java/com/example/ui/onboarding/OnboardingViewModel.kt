@@ -76,6 +76,8 @@ import com.example.ui.onboarding.goals.GoalSuggestion
 import com.example.ui.onboarding.goals.LifeProtectionAdvisor
 import com.example.ui.onboarding.goals.SmartGoalAdvisorEngine
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
+import com.example.util.BirthDateValidation
+import com.example.util.ClientNameResolver
 import com.example.util.OnboardingFormatters
 import com.example.util.PfpAnalyticsTracker
 import com.example.ui.onboarding.screens.normalizeOnboardingGender
@@ -250,6 +252,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             ?.toString()
             .orEmpty()
 
+        val (normalizedFirst, normalizedLast) = ClientNameResolver.normalizeNamePair(
+            firstName = draftClient?.firstName ?: profile?.firstName,
+            lastName = draftClient?.lastName ?: profile?.lastName
+        )
         val status = buildClientKnowledgeStatus(profile = profile, draftClient = draftClient)
 
         _formState.value = OnboardingFormState(
@@ -260,8 +266,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             age = resolvedAge,
             birthDateIso = resolvedBirthIso,
             birthDateInput = resolvedBirthDisplay,
-            firstName = (draftClient?.firstName ?: profile?.firstName).orEmpty(),
-            lastName = (draftClient?.lastName ?: profile?.lastName).orEmpty(),
+            firstName = normalizedFirst,
+            lastName = normalizedLast,
             middleName = (draftClient?.middleName ?: profile?.middleName).orEmpty(),
             phone = (draftClient?.phone ?: profile?.phone).orEmpty(),
             email = (draftClient?.email ?: profile?.email).orEmpty(),
@@ -328,10 +334,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         val profile = _formState.value.currentAgentProfile ?: return
         val profileBirthIso = profile.birthDate?.let { OnboardingFormatters.parseDisplayOrIsoToIso(it) }
         val profileAge = profileBirthIso?.let { OnboardingFormatters.calculateAgeFromIso(it) }
+        val (normalizedFirst, normalizedLast) = ClientNameResolver.normalizeNamePair(
+            firstName = profile.firstName,
+            lastName = profile.lastName
+        )
         _formState.update {
             it.copy(
-                firstName = profile.firstName.orEmpty().ifBlank { it.firstName },
-                lastName = profile.lastName.orEmpty().ifBlank { it.lastName },
+                firstName = normalizedFirst.ifBlank { it.firstName },
+                lastName = normalizedLast.ifBlank { it.lastName },
                 middleName = profile.middleName.orEmpty().ifBlank { it.middleName },
                 phone = profile.phone.orEmpty().ifBlank { it.phone },
                 email = profile.email.orEmpty().ifBlank { it.email },
@@ -345,7 +355,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onBirthDateInputChanged(raw: String) {
-        if (raw.isBlank()) {
+        val clean = raw.trim()
+        if (clean.isEmpty()) {
             _formState.update {
                 it.copy(
                     birthDateInput = "",
@@ -356,13 +367,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             }
             return
         }
-        val parsedIso = OnboardingFormatters.parseDisplayOrIsoToIso(raw)
-        val calculatedAge = parsedIso?.let { OnboardingFormatters.calculateAgeFromIso(it) }
+        val validation = OnboardingFormatters.validateClientBirthDate(clean)
+        val validResult = validation as? BirthDateValidation.Valid
         _formState.update {
             it.copy(
-                birthDateInput = raw,
-                birthDateIso = parsedIso,
-                age = calculatedAge,
+                birthDateInput = clean,
+                birthDateIso = validResult?.isoDate,
+                age = validResult?.age,
                 errorMessage = null
             )
         }
@@ -387,20 +398,18 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onChildBirthDateChanged(childId: Long, raw: String) {
-        val parsedIso = if (raw.isBlank()) {
-            null
-        } else {
-            OnboardingFormatters.parseDisplayOrIsoToIso(raw)
-        }
-        val calculatedAge = parsedIso?.let { OnboardingFormatters.calculateAgeFromIso(it) }
+        val clean = raw.filter { it.isDigit() }.take(8)
+        val validation = OnboardingFormatters.validateChildBirthDate(clean)
+        val validResult = validation as? BirthDateValidation.Valid
         _formState.update { state ->
             state.copy(
                 children = state.children.map { child ->
                     if (child.id == childId) {
                         child.copy(
-                            birthDateInput = raw,
-                            birthDateIso = parsedIso,
-                            age = calculatedAge
+                            birthDateInput = clean,
+                            birthDateIso = validResult?.isoDate,
+                            age = validResult?.age,
+                            showBirthDateError = false
                         )
                     } else {
                         child
@@ -415,7 +424,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _formState.update { state ->
             state.copy(
                 children = state.children.map { child ->
-                    if (child.id == childId) transform(child) else child
+                    if (child.id == childId) {
+                        val updated = transform(child)
+                        updated.copy(name = OnboardingFormatters.capitalizeFirstLetter(updated.name))
+                    } else {
+                        child
+                    }
                 },
                 errorMessage = null
             )
@@ -424,7 +438,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun removeChild(childId: Long) {
         _formState.update { state ->
-            state.copy(children = state.children.filterNot { it.id == childId })
+            val remaining = state.children.filterNot { it.id == childId }
+            state.copy(
+                children = remaining,
+                expenseChildrenEducationText = if (remaining.isEmpty()) "" else state.expenseChildrenEducationText
+            )
         }
     }
 
@@ -547,11 +565,46 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun toggleEditSuggestionInline() {
-        _formState.update {
-            it.copy(
-                isEditingSuggestionInline = !it.isEditingSuggestionInline,
-                errorMessage = null
-            )
+        _formState.update { state ->
+            val idx = state.currentSuggestionIndex
+            val current = state.goalSuggestions.getOrNull(idx)
+            if (state.isEditingSuggestionInline) {
+                val backup = state.editingSuggestionBackup
+                val childBackups = state.editingSuggestionChildGoalsBackup
+                val restoredSuggestions = if (current != null && backup != null && current.previewGoal.id == backup.id) {
+                    val restoredChildGoals = if (childBackups.isNotEmpty() && current.childGoals.isNotEmpty()) {
+                        childBackups
+                    } else {
+                        current.childGoals
+                    }
+                    state.goalSuggestions.mapIndexed { i, item ->
+                        if (i == idx) {
+                            item.copy(
+                                previewGoal = backup,
+                                childGoals = restoredChildGoals
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                } else {
+                    state.goalSuggestions
+                }
+                state.copy(
+                    goalSuggestions = restoredSuggestions,
+                    isEditingSuggestionInline = false,
+                    editingSuggestionBackup = null,
+                    editingSuggestionChildGoalsBackup = emptyList(),
+                    errorMessage = null
+                )
+            } else {
+                state.copy(
+                    isEditingSuggestionInline = true,
+                    editingSuggestionBackup = current?.previewGoal,
+                    editingSuggestionChildGoalsBackup = current?.childGoals.orEmpty(),
+                    errorMessage = null
+                )
+            }
         }
     }
 
@@ -559,7 +612,41 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _formState.update { state ->
             val idx = state.currentSuggestionIndex
             val current = state.goalSuggestions.getOrNull(idx) ?: return@update state
-            val updated = current.copy(previewGoal = transform(current.previewGoal))
+            val updatedPreview = transform(current.previewGoal)
+            val updatedChildGoals = if (current.childGoals.isNotEmpty()) {
+                current.childGoals.map { childGoal ->
+                    if (childGoal.id == updatedPreview.id) updatedPreview else childGoal
+                }
+            } else {
+                current.childGoals
+            }
+            val updated = current.copy(
+                previewGoal = updatedPreview,
+                childGoals = updatedChildGoals
+            )
+            state.copy(
+                goalSuggestions = state.goalSuggestions.mapIndexed { i, item ->
+                    if (i == idx) updated else item
+                },
+                errorMessage = null
+            )
+        }
+    }
+
+    fun updateCurrentSuggestionChildGoal(childGoalId: Long, transform: (DraftGoal) -> DraftGoal) {
+        _formState.update { state ->
+            val idx = state.currentSuggestionIndex
+            val current = state.goalSuggestions.getOrNull(idx) ?: return@update state
+            if (current.childGoals.isEmpty()) {
+                return@update state
+            }
+            val updatedChildGoals = current.childGoals.map { childGoal ->
+                if (childGoal.id == childGoalId) transform(childGoal) else childGoal
+            }
+            val updated = current.copy(
+                previewGoal = updatedChildGoals.first(),
+                childGoals = updatedChildGoals
+            )
             state.copy(
                 goalSuggestions = state.goalSuggestions.mapIndexed { i, item ->
                     if (i == idx) updated else item
@@ -573,6 +660,28 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _formState.update { state ->
             val idx = state.currentSuggestionIndex
             val current = state.goalSuggestions.getOrNull(idx) ?: return@update state
+
+            if (current.isMultiChildEducation) {
+                val invalidChild = current.childGoals.firstOrNull { !SmartGoalAdvisorEngine.isGoalValid(it) }
+                if (invalidChild != null) {
+                    return@update state.copy(errorMessage = "Укажите корректную стоимость и срок обучения для каждого ребёнка")
+                }
+                val newGoals = current.childGoals.filter { candidate ->
+                    state.goals.none { existing ->
+                        existing.id == candidate.id ||
+                            (existing.goalCategory == GoalCategoryType.CHILD_EDUCATION &&
+                                existing.details.childId != null &&
+                                existing.details.childId == candidate.details.childId)
+                    }
+                }
+                val updatedState = state.copy(
+                    goals = state.goals + newGoals,
+                    editingSuggestionBackup = null,
+                    editingSuggestionChildGoalsBackup = emptyList()
+                )
+                return@update advanceSuggestionOrToCatalog(updatedState)
+            }
+
             val goal = current.previewGoal
             val alreadyExists = if (goal.goalCategory == GoalCategoryType.PASSIVE_INCOME ||
                 goal.goalCategory == GoalCategoryType.RETIREMENT
@@ -595,13 +704,19 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     previousGoalSubStep = GoalFlowSubStep.AI_SUGGESTIONS,
                     goalFlowSubStep = GoalFlowSubStep.EDIT_GOAL,
                     isEditingSuggestionInline = false,
+                    editingSuggestionBackup = null,
+                    editingSuggestionChildGoalsBackup = emptyList(),
                     errorMessage = null
                 )
             }
             if (!SmartGoalAdvisorEngine.isGoalValid(goal)) {
                 return@update state.copy(errorMessage = "Укажите корректные параметры цели больше 0")
             }
-            val updatedState = state.copy(goals = updatedGoals)
+            val updatedState = state.copy(
+                goals = updatedGoals,
+                editingSuggestionBackup = null,
+                editingSuggestionChildGoalsBackup = emptyList()
+            )
             if (goal.goalCategory == GoalCategoryType.CAPITAL_PRESERVE) {
                 maybeOfferLegacyAfterCapitalPreserve(updatedState, goal)?.let { return@update it }
             }
@@ -613,12 +728,32 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _formState.update { state ->
             val idx = state.currentSuggestionIndex
             val current = state.goalSuggestions.getOrNull(idx) ?: return@update state
-            val updatedDeclined = if (state.declinedSuggestions.any { it.id == current.id }) {
+            val backup = state.editingSuggestionBackup
+            val childBackups = state.editingSuggestionChildGoalsBackup
+            val restoredCurrent = if (state.isEditingSuggestionInline && backup != null && current.previewGoal.id == backup.id) {
+                current.copy(
+                    previewGoal = backup,
+                    childGoals = if (childBackups.isNotEmpty() && current.childGoals.isNotEmpty()) childBackups else current.childGoals
+                )
+            } else {
+                current
+            }
+            val restoredSuggestions = state.goalSuggestions.mapIndexed { i, item ->
+                if (i == idx) restoredCurrent else item
+            }
+            val updatedDeclined = if (state.declinedSuggestions.any { it.id == restoredCurrent.id }) {
                 state.declinedSuggestions
             } else {
-                state.declinedSuggestions + current
+                state.declinedSuggestions + restoredCurrent
             }
-            advanceSuggestionOrToCatalog(state.copy(declinedSuggestions = updatedDeclined))
+            advanceSuggestionOrToCatalog(
+                state.copy(
+                    goalSuggestions = restoredSuggestions,
+                    declinedSuggestions = updatedDeclined,
+                    editingSuggestionBackup = null,
+                    editingSuggestionChildGoalsBackup = emptyList()
+                )
+            )
         }
     }
 
@@ -628,12 +763,16 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             state.copy(
                 currentSuggestionIndex = nextIndex,
                 isEditingSuggestionInline = false,
+                editingSuggestionBackup = null,
+                editingSuggestionChildGoalsBackup = emptyList(),
                 errorMessage = null
             )
         } else {
             state.copy(
                 currentSuggestionIndex = nextIndex,
                 isEditingSuggestionInline = false,
+                editingSuggestionBackup = null,
+                editingSuggestionChildGoalsBackup = emptyList(),
                 goalFlowSubStep = GoalFlowSubStep.CATALOG,
                 errorMessage = null
             )
@@ -645,6 +784,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 goalFlowSubStep = GoalFlowSubStep.CATALOG,
                 isEditingSuggestionInline = false,
+                editingSuggestionBackup = null,
+                editingSuggestionChildGoalsBackup = emptyList(),
                 errorMessage = null
             )
         }
@@ -655,6 +796,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 goalFlowSubStep = subStep,
                 isEditingSuggestionInline = false,
+                editingSuggestionBackup = null,
+                editingSuggestionChildGoalsBackup = emptyList(),
                 errorMessage = null
             )
         }
@@ -662,6 +805,30 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun updateFreeTextGoalQuery(query: String) {
         _formState.update { it.copy(freeTextGoalQuery = query, errorMessage = null) }
+    }
+
+    fun addConfiguredGoal(draft: DraftGoal) {
+        if (!SmartGoalAdvisorEngine.isGoalValid(draft)) {
+            _formState.update { it.copy(errorMessage = "Укажите корректные параметры цели больше 0") }
+            return
+        }
+        val allocatedId = allocateDraftId()
+        _formState.update { state ->
+            if (state.goals.size >= SmartGoalAdvisorEngine.config.maxActiveGoals) {
+                return@update state.copy(
+                    errorMessage = "Максимум ${SmartGoalAdvisorEngine.config.maxActiveGoals} целей. Объедините или удалите лишние."
+                )
+            }
+            val finalGoal = draft.copy(
+                id = allocatedId,
+                name = draft.name.trim().ifBlank { draft.goalCategory.title }
+            )
+            state.copy(
+                goals = state.goals + finalGoal,
+                declinedSuggestions = state.declinedSuggestions.filterNot { it.type == finalGoal.goalCategory },
+                errorMessage = null
+            )
+        }
     }
 
     fun addGoalFromCatalog(type: GoalCategoryType, openEditor: Boolean = true, customTitle: String? = null) {
@@ -850,7 +1017,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 ?: return@update state
             val alreadyExists = !suggestion.type.repeatable &&
                 state.goals.any { it.goalCategory == suggestion.type }
-            val nextGoals = if (alreadyExists) state.goals else state.goals + suggestion.previewGoal
+            val nextGoals = if (alreadyExists) {
+                state.goals
+            } else {
+                val toAdd = suggestion.effectiveGoals.filter { candidate ->
+                    state.goals.none { it.id == candidate.id }
+                }
+                state.goals + toAdd
+            }
             state.copy(
                 goals = nextGoals,
                 declinedSuggestions = state.declinedSuggestions.filterNot { it.id == suggestionId },
@@ -1290,12 +1464,17 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 return@update state
             }
             val cleanedCredits = when (state.step) {
-                4 -> state.credits.filterNot { it.sourceExpenseKey != null && it.balanceText.isBlank() }
+                4 -> {
+                    syncedMortgageCreditIds.clear()
+                    emptyList()
+                }
                 5 -> state.credits.filter { it.balance > 0.0 && it.monthlyPayment > 0.0 }
                 else -> state.credits
             }
             val cleanedAssets = if (state.step == 6) {
                 state.assets.filter { it.amount > 0.0 }
+            } else if (state.step == 4) {
+                state.assets.filterNot { it.linkedCreditId != null && it.amountText.isBlank() }
             } else if (state.step == 5) {
                 syncMortgageAssetsFromCredits(
                     credits = cleanedCredits,
@@ -1349,24 +1528,60 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 GoalFlowSubStep.CATALOG, GoalFlowSubStep.SUMMARY -> Unit
             }
         }
+        if (state.step == 2 && !state.maritalStatus.isNullOrBlank()) {
+            val childValidity = state.children.map { child ->
+                OnboardingFormatters.validateChildBirthDate(
+                    child.birthDateInput.ifBlank { child.birthDateIso.orEmpty() }
+                ) is BirthDateValidation.Valid
+            }
+            if (childValidity.any { !it }) {
+                _formState.update { current ->
+                    current.copy(
+                        children = current.children.mapIndexed { index, child ->
+                            child.copy(showBirthDateError = !(childValidity.getOrNull(index) ?: false))
+                        },
+                        errorMessage = null
+                    )
+                }
+                return
+            }
+        }
+        if (state.step == 3 && state.avgMonthlyIncome <= 0.0) {
+            _formState.update { current ->
+                current.copy(
+                    showStep3IncomeError = true,
+                    errorMessage = null
+                )
+            }
+            return
+        }
         val validationError = validateStep(state)
         if (validationError != null) {
             _formState.update { it.copy(errorMessage = validationError) }
             return
         }
         if (state.step < state.totalSteps) {
+            val hasCreditExpenses = shouldShowCreditsStep(state)
             val nextCredits = if (state.step == 4) {
-                syncCreditsFromExpenses(
-                    expenseMortgage = state.expenseMortgage,
-                    expenseCredits = state.expenseCredits,
-                    existingCredits = state.credits,
-                    dismissedExpenseAmounts = dismissedExpenseCreditAmounts,
-                    allocateId = ::allocateDraftId
-                )
+                if (hasCreditExpenses) {
+                    syncCreditsFromExpenses(
+                        expenseMortgage = state.expenseMortgage,
+                        expenseCredits = state.expenseCredits,
+                        existingCredits = state.credits,
+                        dismissedExpenseAmounts = dismissedExpenseCreditAmounts,
+                        allocateId = ::allocateDraftId
+                    )
+                } else {
+                    syncedMortgageCreditIds.clear()
+                    dismissedExpenseCreditAmounts.clear()
+                    emptyList()
+                }
             } else {
                 state.credits
             }
-            val nextAssets = if (state.step == 5) {
+            val nextAssets = if (state.step == 4 && !hasCreditExpenses) {
+                state.assets.filterNot { it.linkedCreditId != null && it.amountText.isBlank() }
+            } else if (state.step == 5) {
                 syncMortgageAssetsFromCredits(
                     credits = state.credits,
                     existingAssets = state.assets,
@@ -1388,6 +1603,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun shouldShowCreditsStep(state: OnboardingFormState): Boolean {
+        return state.expenseCredits > 0.0 || state.expenseMortgage > 0.0
+    }
+
     private fun shouldOfferFinancialReserve(state: OnboardingFormState): Boolean {
         return !SmartGoalAdvisorEngine.isElderlyClient(state.gender, state.age) &&
             state.assetsTotal >= LifeProtectionAdvisor.MIN_ASSETS_RUB &&
@@ -1396,6 +1615,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun nextStepAfterStep(state: OnboardingFormState, fromStep: Int = state.step): Int {
         return when (fromStep) {
+            4 -> if (shouldShowCreditsStep(state)) 5 else 6
             7 -> {
                 if (state.hasCapitalPreserveGoal) {
                     when {
@@ -1423,6 +1643,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun previousStepBeforeStep(state: OnboardingFormState): Int {
         return when (state.step) {
+            6 -> if (shouldShowCreditsStep(state)) 5 else 4
             11 -> {
                 when {
                     LifeProtectionAdvisor.calculateRecommendation(state).isEligible -> 10
@@ -1444,7 +1665,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun transitionToStep(state: OnboardingFormState, targetStep: Int): OnboardingFormState {
-        val stepped = state.copy(step = targetStep, errorMessage = null)
+        val stepped = state.copy(
+            step = targetStep,
+            errorMessage = null,
+            showStep3IncomeError = false
+        )
         return when (stepped.step) {
             7 -> initializeGoalFlowIfNeeded(stepped)
             9 -> initializeReserveIfNeeded(stepped)
@@ -1498,17 +1723,17 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     private fun validateStep(state: OnboardingFormState): String? {
         return when (state.step) {
             1 -> {
-                val validBirthIso = OnboardingFormatters.parseDisplayOrIsoToIso(state.birthDateInput)
-                    ?: state.birthDateIso
-                val validAge = validBirthIso?.let { OnboardingFormatters.calculateAgeFromIso(it) }
                 when {
                     state.firstName.isBlank() || state.lastName.isBlank() ->
                         "Укажите имя и фамилию"
                     state.gender != "male" && state.gender != "female" ->
                         "Укажите ваш пол"
-                    validBirthIso == null || validAge == null ->
-                        "Укажите корректную дату рождения (ДД.ММ.ГГГГ)"
-                    else -> null
+                    else -> when (val validation = state.birthDateValidation) {
+                        is BirthDateValidation.Valid -> null
+                        is BirthDateValidation.Error -> validation.message
+                        BirthDateValidation.Empty,
+                        BirthDateValidation.Incomplete -> OnboardingFormatters.BIRTHDATE_ERROR_TYPO
+                    }
                 }
             }
             2 -> {
@@ -1516,16 +1741,16 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     state.maritalStatus.isNullOrBlank() ->
                         "Выберите семейное положение"
                     state.children.any { child ->
-                        val childIso = OnboardingFormatters.parseDisplayOrIsoToIso(child.birthDateInput)
-                            ?: child.birthDateIso
-                        child.name.isBlank() || childIso == null
-                    } -> "Укажите имя и дату рождения (ДД.ММ.ГГГГ) для каждого добавленного ребёнка"
+                        OnboardingFormatters.validateChildBirthDate(
+                            child.birthDateInput.ifBlank { child.birthDateIso.orEmpty() }
+                        ) !is BirthDateValidation.Valid
+                    } -> OnboardingFormatters.CHILD_BIRTHDATE_ERROR_REQUIRED
                     else -> null
                 }
             }
             3 -> {
                 if (state.avgMonthlyIncome <= 0.0) {
-                    "Укажите ваш ориентировочный доход в месяц"
+                    "Укажите ежемесячный доход, чтобы мы могли собрать план"
                 } else {
                     null
                 }
@@ -2251,6 +2476,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         val immediateDashboard = ClientDashboardData(
             clientId = clientRow.id,
             displayName = clientRow.displayName,
+            firstName = clientRow.firstName,
+            lastName = clientRow.lastName,
+            middleName = clientRow.middleName,
             email = clientRow.email,
             phone = clientRow.phone,
             birthDate = clientRow.birthDate,
@@ -2291,16 +2519,28 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             ) {
                 is ApiResult.Success -> {
+                    val enrichedDashboard = if (isClientRole && profile != null) {
+                        res.data.copy(
+                            firstName = res.data.firstName?.takeIf { it.isNotBlank() }
+                                ?: profile.firstName?.takeIf { it.isNotBlank() },
+                            lastName = res.data.lastName?.takeIf { it.isNotBlank() }
+                                ?: profile.lastName?.takeIf { it.isNotBlank() },
+                            middleName = res.data.middleName?.takeIf { it.isNotBlank() }
+                                ?: profile.middleName?.takeIf { it.isNotBlank() }
+                        )
+                    } else {
+                        res.data
+                    }
                     _dashboardState.update { current ->
                         if (current.clientId == clientRow.id && current.isOpen) {
                             val builtWizard = ReviewWizardCalculator.buildInitialState(
-                                dashboard = res.data,
-                                calculation = res.data.calculation,
+                                dashboard = enrichedDashboard,
+                                calculation = enrichedDashboard.calculation,
                                 autoOpen = false
                             )
                             current.copy(
                                 isLoading = false,
-                                dashboard = res.data,
+                                dashboard = enrichedDashboard,
                                 reviewWizard = builtWizard.copy(
                                     selectedProductIds = current.reviewWizard.selectedProductIds
                                         .ifEmpty { builtWizard.selectedProductIds },
@@ -2348,15 +2588,27 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             ) {
                 is ApiResult.Success -> {
+                    val enrichedDashboard = if (isClientRole && profile != null) {
+                        res.data.copy(
+                            firstName = res.data.firstName?.takeIf { it.isNotBlank() }
+                                ?: profile.firstName?.takeIf { it.isNotBlank() },
+                            lastName = res.data.lastName?.takeIf { it.isNotBlank() }
+                                ?: profile.lastName?.takeIf { it.isNotBlank() },
+                            middleName = res.data.middleName?.takeIf { it.isNotBlank() }
+                                ?: profile.middleName?.takeIf { it.isNotBlank() }
+                        )
+                    } else {
+                        res.data
+                    }
                     _dashboardState.update { state ->
                         val refreshedWizard = ReviewWizardCalculator.buildInitialState(
-                            dashboard = res.data,
-                            calculation = res.data.calculation,
+                            dashboard = enrichedDashboard,
+                            calculation = enrichedDashboard.calculation,
                             autoOpen = state.reviewWizard.isActive
                         )
                         state.copy(
                             isLoading = false,
-                            dashboard = res.data,
+                            dashboard = enrichedDashboard,
                             reviewWizard = refreshedWizard.copy(
                                 currentStep = if (state.reviewWizard.isActive) {
                                     state.reviewWizard.currentStep
@@ -4123,13 +4375,19 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _dashboardState.value = DashboardUiState()
         prepareFreshOnboarding(profile = profile, draftClient = null, voluntary = true)
         if (existing != null) {
-            val parts = existing.displayName.split(" ").filter { it.isNotBlank() }
+            val parts = existing.displayName.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val resolvedFirst = existing.firstName?.trim()?.takeIf { it.isNotBlank() }
+                ?: existing.greetingFirstName
+            val resolvedLast = existing.lastName?.trim()?.takeIf { it.isNotBlank() }
+                ?: parts.firstOrNull { !it.equals(resolvedFirst, ignoreCase = true) }
+            val resolvedMiddle = existing.middleName?.trim()?.takeIf { it.isNotBlank() }
+                ?: parts.getOrNull(2)
             val birthIso = existing.birthDate?.let { OnboardingFormatters.parseDisplayOrIsoToIso(it) }
             _formState.update { f ->
                 f.copy(
-                    lastName = parts.getOrNull(0) ?: f.lastName,
-                    firstName = parts.getOrNull(1) ?: f.firstName,
-                    middleName = parts.getOrNull(2) ?: f.middleName,
+                    lastName = resolvedLast ?: f.lastName,
+                    firstName = resolvedFirst ?: f.firstName,
+                    middleName = resolvedMiddle ?: f.middleName,
                     email = existing.email ?: f.email,
                     phone = existing.phone ?: f.phone,
                     gender = existing.gender ?: f.gender,
@@ -4436,6 +4694,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         return ClientDashboardData(
             clientId = clientId,
             displayName = fullName,
+            firstName = state.firstName.trim().takeIf { it.isNotBlank() },
+            lastName = state.lastName.trim().takeIf { it.isNotBlank() },
+            middleName = state.middleName.trim().takeIf { it.isNotBlank() },
             email = request.client.email,
             phone = request.client.phone,
             birthDate = request.client.birthDate,

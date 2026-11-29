@@ -214,6 +214,7 @@ fun ClientPfpDashboardScreen(
         if (state.report.activeViewerMode != null) {
             ReportViewerDialog(
                 clientName = dashboard.displayName,
+                clientFirstName = dashboard.greetingFirstName,
                 reportState = state.report,
                 onDismiss = onDismissReportViewer,
                 onToggleIncludeCover = onToggleIncludeCover,
@@ -607,6 +608,7 @@ fun ClientPfpDashboardScreen(
     if (state.report.activeViewerMode != null && dashboard != null) {
         ReportViewerDialog(
             clientName = dashboard.displayName,
+            clientFirstName = dashboard.greetingFirstName,
             reportState = state.report,
             onDismiss = onDismissReportViewer,
             onToggleIncludeCover = onToggleIncludeCover,

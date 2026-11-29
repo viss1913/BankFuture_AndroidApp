@@ -605,6 +605,9 @@ data class ClientRawGoalDto(
 data class ClientDashboardData(
     val clientId: Int,
     val displayName: String,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val middleName: String? = null,
     val email: String? = null,
     val phone: String? = null,
     val birthDate: String? = null,
@@ -624,7 +627,14 @@ data class ClientDashboardData(
     val expenses: List<ClientExpenseItemDto> = emptyList(),
     val rawGoals: List<ClientRawGoalDto> = emptyList(),
     val rawDebugExchange: String? = null
-)
+) {
+    val greetingFirstName: String?
+        get() = com.example.util.ClientNameResolver.extractFirstName(
+            firstName = firstName,
+            lastName = lastName,
+            displayName = displayName
+        )
+}
 
 @JsonClass(generateAdapter = true)
 data class SendReportEmailRequest(

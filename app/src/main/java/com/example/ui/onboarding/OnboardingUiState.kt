@@ -13,6 +13,9 @@ import com.example.ui.onboarding.goals.GoalDetails
 import com.example.ui.onboarding.goals.GoalFlowSubStep
 import com.example.ui.onboarding.goals.GoalPriority
 import com.example.ui.onboarding.goals.GoalSuggestion
+import com.example.util.BirthDateValidation
+import com.example.util.ClientNameResolver
+import com.example.util.OnboardingFormatters
 
 sealed interface WorkspaceLoadState {
     data object Idle : WorkspaceLoadState
@@ -42,7 +45,8 @@ data class DraftChild(
     val birthDateInput: String = "",
     val birthDateIso: String? = null,
     val age: Int? = null,
-    val isFullTimeStudent: Boolean = false
+    val isFullTimeStudent: Boolean = false,
+    val showBirthDateError: Boolean = false
 )
 
 data class DraftAsset(
@@ -120,6 +124,7 @@ data class OnboardingFormState(
     val employmentType: String? = null,
     val avgMonthlyIncomeText: String = "",
     val spouseIncomeText: String = "",
+    val showStep3IncomeError: Boolean = false,
     val expenseCreditsText: String = "",
     val expenseMortgageText: String = "",
     val expenseRentText: String = "",
@@ -140,6 +145,8 @@ data class OnboardingFormState(
     val currentSuggestionIndex: Int = 0,
     val declinedSuggestions: List<GoalSuggestion> = emptyList(),
     val isEditingSuggestionInline: Boolean = false,
+    val editingSuggestionBackup: DraftGoal? = null,
+    val editingSuggestionChildGoalsBackup: List<DraftGoal> = emptyList(),
     val editingGoalId: Long? = null,
     val previousGoalSubStep: GoalFlowSubStep = GoalFlowSubStep.SUMMARY,
     val freeTextGoalQuery: String = "",
@@ -181,6 +188,32 @@ data class OnboardingFormState(
     val firstRunResult: FirstRunResponse? = null,
     val currentAgentProfile: AuthMeResponse? = null
 ) {
+    val greetingFirstName: String?
+        get() = ClientNameResolver.extractFirstName(
+            firstName = firstName,
+            lastName = lastName,
+            displayName = if (!isVoluntaryLaunch) currentAgentProfile?.displayName else null
+        )
+
+    val birthDateValidation: BirthDateValidation
+        get() = OnboardingFormatters.validateClientBirthDate(
+            birthDateInput.ifBlank { birthDateIso.orEmpty() }
+        )
+
+    val isStep1Ready: Boolean
+        get() {
+            val hasNames = firstName.isNotBlank() && lastName.isNotBlank()
+            val hasGender = gender == "male" || gender == "female"
+            val hasValidBirthDate = birthDateValidation is BirthDateValidation.Valid
+            return hasNames && hasGender && hasValidBirthDate
+        }
+
+    val isStep2Ready: Boolean
+        get() = !maritalStatus.isNullOrBlank()
+
+    val isStep3Ready: Boolean
+        get() = avgMonthlyIncome > 0.0
+
     val hasSpouse: Boolean get() = maritalStatus == "married" || maritalStatus == "civil_union"
     val avgMonthlyIncome: Double get() = avgMonthlyIncomeText.replace(" ", "").toDoubleOrNull() ?: 0.0
     val spouseMonthlyIncome: Double get() = spouseIncomeText.replace(" ", "").toDoubleOrNull() ?: 0.0

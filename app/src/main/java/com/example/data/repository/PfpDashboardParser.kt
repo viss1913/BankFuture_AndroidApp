@@ -105,9 +105,9 @@ object PfpDashboardParser {
             id = id,
             projectId = optInt(obj, "project_id"),
             agentId = optInt(obj, "agent_id"),
-            firstName = optString(obj, "first_name"),
-            lastName = optString(obj, "last_name"),
-            middleName = optString(obj, "middle_name"),
+            firstName = optString(obj, "first_name") ?: optString(obj, "firstName"),
+            lastName = optString(obj, "last_name") ?: optString(obj, "lastName"),
+            middleName = optString(obj, "middle_name") ?: optString(obj, "middleName"),
             email = optString(obj, "email"),
             phone = optString(obj, "phone"),
             birthDate = optString(obj, "birth_date"),
@@ -204,16 +204,23 @@ object PfpDashboardParser {
         val spouseMonthly = optDouble(obj, "spouse_avg_monthly_income")
             ?: familyObj?.optJSONObject("spouse")?.let { optDouble(it, "monthly_income") }
 
+        val resolvedFirstName = (row?.firstName ?: fallbackRow?.firstName)?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedLastName = (row?.lastName ?: fallbackRow?.lastName)?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedMiddleName = (row?.middleName ?: fallbackRow?.middleName)?.trim()?.takeIf { it.isNotEmpty() }
+
         val fullName = listOfNotNull(
-            row?.lastName ?: fallbackRow?.lastName,
-            row?.firstName ?: fallbackRow?.firstName,
-            row?.middleName ?: fallbackRow?.middleName
-        ).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+            resolvedLastName,
+            resolvedFirstName,
+            resolvedMiddleName
+        ).joinToString(" ")
             .ifBlank { optString(obj, "fio") ?: row?.displayName ?: fallbackRow?.displayName ?: "Клиент #$clientId" }
 
         return ClientDashboardData(
             clientId = clientId,
             displayName = fullName,
+            firstName = resolvedFirstName,
+            lastName = resolvedLastName,
+            middleName = resolvedMiddleName,
             email = row?.email ?: fallbackRow?.email,
             phone = row?.phone ?: fallbackRow?.phone,
             birthDate = row?.birthDate ?: fallbackRow?.birthDate,

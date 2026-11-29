@@ -29,6 +29,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val _loginForm = MutableStateFlow(LoginFormState())
     val loginForm: StateFlow<LoginFormState> = _loginForm.asStateFlow()
 
+    private val _forgotPasswordForm = MutableStateFlow(ForgotPasswordFormState())
+    val forgotPasswordForm: StateFlow<ForgotPasswordFormState> = _forgotPasswordForm.asStateFlow()
+
     private val _agentRegisterForm = MutableStateFlow(AgentRegisterFormState())
     val agentRegisterForm: StateFlow<AgentRegisterFormState> = _agentRegisterForm.asStateFlow()
 
@@ -59,9 +62,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     savedBaseUrl = stored.baseUrl,
                     savedProjectKey = stored.projectKey
                 )
-            }
-            if (stored.lastEmail.isNotBlank() && _loginForm.value.email.isBlank()) {
-                _loginForm.update { it.copy(email = stored.lastEmail) }
             }
             if (stored.projectKey.isNotBlank()) {
                 _agentRegisterForm.update {
@@ -153,14 +153,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==================== LOGIN ====================
+    // ==================== LOGIN & PASSWORD RECOVERY ====================
 
     fun onLoginEmailChanged(value: String) {
-        _loginForm.update { it.copy(email = value, errorMessage = null) }
+        _loginForm.update { it.copy(email = value, emailError = null, errorMessage = null) }
     }
 
     fun onLoginPasswordChanged(value: String) {
-        _loginForm.update { it.copy(password = value, errorMessage = null) }
+        _loginForm.update { it.copy(password = value, passwordError = null, errorMessage = null) }
     }
 
     fun toggleLoginPasswordVisibility() {
@@ -168,32 +168,136 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun submitLogin() {
+        if (_loginForm.value.isLoading) return
         if (!_serverConfig.value.isConfigured) {
             _loginForm.update { it.copy(errorMessage = "Сначала укажите базовый URL сервера API") }
             openServerConfigSheet()
             return
         }
         val state = _loginForm.value
-        if (!AuthValidators.isValidEmail(state.email)) {
-            _loginForm.update { it.copy(errorMessage = "Введите корректный адрес электронной почты") }
-            return
+        val trimmedEmail = state.email.trim()
+        val emailError = when {
+            trimmedEmail.isEmpty() -> "Введите электронную почту"
+            !AuthValidators.isValidEmail(trimmedEmail) -> "Неверный формат электронной почты"
+            else -> null
         }
-        if (!AuthValidators.isValidPassword(state.password)) {
-            _loginForm.update { it.copy(errorMessage = "Пароль должен содержать минимум 6 символов") }
+        val passwordError = when {
+            state.password.isEmpty() -> "Введите пароль"
+            !AuthValidators.isValidPassword(state.password) -> "Пароль должен содержать минимум 6 символов"
+            else -> null
+        }
+        if (emailError != null || passwordError != null) {
+            _loginForm.update {
+                it.copy(
+                    emailError = emailError,
+                    passwordError = passwordError,
+                    errorMessage = null
+                )
+            }
             return
         }
 
         viewModelScope.launch {
-            _loginForm.update { it.copy(isLoading = true, errorMessage = null) }
+            _loginForm.update {
+                it.copy(
+                    isLoading = true,
+                    emailError = null,
+                    passwordError = null,
+                    errorMessage = null
+                )
+            }
             val projectKey = _serverConfig.value.savedProjectKey.takeIf { it.isNotBlank() }
-            when (val res = repository.login(state.email, state.password, projectKey)) {
+            when (val res = repository.login(trimmedEmail, state.password, projectKey)) {
                 is ApiResult.Success -> {
                     loadMeAndTransition { error ->
                         _loginForm.update { it.copy(isLoading = false, errorMessage = error) }
                     }
                 }
                 is ApiResult.Error -> {
-                    _loginForm.update { it.copy(isLoading = false, errorMessage = res.message) }
+                    val friendlyError = if (res.code == 401) {
+                        "Неверная электронная почта или пароль"
+                    } else {
+                        res.message
+                    }
+                    _loginForm.update { it.copy(isLoading = false, errorMessage = friendlyError) }
+                }
+            }
+        }
+    }
+
+    fun openForgotPasswordSheet() {
+        val prefillEmail = _loginForm.value.email.trim()
+        _forgotPasswordForm.value = ForgotPasswordFormState(
+            isOpen = true,
+            email = prefillEmail
+        )
+    }
+
+    fun closeForgotPasswordSheet() {
+        _forgotPasswordForm.update { it.copy(isOpen = false, isLoading = false) }
+    }
+
+    fun onForgotPasswordEmailChanged(value: String) {
+        _forgotPasswordForm.update {
+            it.copy(
+                email = value,
+                emailError = null,
+                errorMessage = null,
+                successMessage = null
+            )
+        }
+    }
+
+    fun submitForgotPassword() {
+        if (_forgotPasswordForm.value.isLoading) return
+        if (!_serverConfig.value.isConfigured) {
+            _forgotPasswordForm.update { it.copy(errorMessage = "Сначала укажите базовый URL сервера API") }
+            openServerConfigSheet()
+            return
+        }
+        val trimmedEmail = _forgotPasswordForm.value.email.trim()
+        if (trimmedEmail.isEmpty()) {
+            _forgotPasswordForm.update { it.copy(emailError = "Введите электронную почту") }
+            return
+        }
+        if (!AuthValidators.isValidEmail(trimmedEmail)) {
+            _forgotPasswordForm.update { it.copy(emailError = "Неверный формат электронной почты") }
+            return
+        }
+
+        viewModelScope.launch {
+            _forgotPasswordForm.update {
+                it.copy(
+                    isLoading = true,
+                    emailError = null,
+                    errorMessage = null,
+                    successMessage = null
+                )
+            }
+            val projectKey = _serverConfig.value.savedProjectKey.takeIf { it.isNotBlank() }
+            when (val res = repository.requestPasswordReset(trimmedEmail, projectKey)) {
+                is ApiResult.Success -> {
+                    val msg = res.data.message?.takeIf { it.isNotBlank() }
+                        ?: "Если аккаунт с адресом $trimmedEmail существует, инструкция по восстановлению отправлена на почту."
+                    _forgotPasswordForm.update {
+                        it.copy(
+                            isLoading = false,
+                            successMessage = msg
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    val friendly = if (res.code == 404) {
+                        "Сброс пароля через приложение пока не активирован на сервере. Обратитесь в поддержку BankFuture или к вашему финансовому советнику."
+                    } else {
+                        res.message
+                    }
+                    _forgotPasswordForm.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = friendly
+                        )
+                    }
                 }
             }
         }
@@ -422,6 +526,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     // ==================== INVITE ACTIVATION ====================
 
+    fun applyIncomingInviteToken(rawToken: String) {
+        val extracted = AuthValidators.extractInviteToken(rawToken)
+        if (extracted.isBlank()) return
+        _inviteForm.value = InviteActivationFormState(rawTokenInput = extracted)
+        checkInvitePreview()
+    }
+
     fun updateInviteForm(transform: (InviteActivationFormState) -> InviteActivationFormState) {
         _inviteForm.update { transform(it).copy(errorMessage = null) }
     }
@@ -598,6 +709,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.logout()
             _loginForm.value = LoginFormState()
+            _forgotPasswordForm.value = ForgotPasswordFormState()
             _agentRegisterForm.value = AgentRegisterFormState(projectKey = _serverConfig.value.savedProjectKey)
             _foRegisterForm.value = FamilyOfficeFormState(projectKey = _serverConfig.value.savedProjectKey)
             _inviteForm.value = InviteActivationFormState()

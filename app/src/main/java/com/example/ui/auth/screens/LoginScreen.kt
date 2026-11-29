@@ -1,371 +1,686 @@
 package com.example.ui.auth.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.auth.ForgotPasswordFormState
 import com.example.ui.auth.LoginFormState
 import com.example.ui.auth.ServerConfigUiState
-import com.example.ui.auth.components.AuthHeroScaffold
 import com.example.ui.auth.components.InlineFeedbackBanner
-import com.example.ui.auth.components.PasswordInputField
+import com.example.ui.theme.BrassSecondary
+import com.example.ui.theme.EditorialBotanicalCanvas
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.InputUnfocusedOutline
+import com.example.ui.theme.MintSageContainer
+import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.SubtleHairlineOutline
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(
     loginState: LoginFormState,
+    forgotPasswordState: ForgotPasswordFormState,
     serverConfig: ServerConfigUiState,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onTogglePasswordVisibility: () -> Unit,
     onLoginClick: () -> Unit,
-    onContinueWithoutAuth: () -> Unit,
+    onOpenForgotPassword: () -> Unit,
+    onDismissForgotPassword: () -> Unit,
+    onForgotPasswordEmailChange: (String) -> Unit,
+    onSubmitForgotPassword: () -> Unit,
     onOpenServerConfig: () -> Unit,
-    onNavigateRegisterAgent: () -> Unit,
     onNavigateRegisterFamilyOffice: () -> Unit,
     onNavigateActivateInvite: () -> Unit
 ) {
-    AuthHeroScaffold(
-        badge = stringResource(R.string.login_badge),
-        title = stringResource(R.string.login_title),
-        subtitle = stringResource(R.string.login_subtitle),
-        serverConfig = serverConfig,
-        onOpenServerConfig = onOpenServerConfig
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            PillarBadge(icon = Icons.Outlined.TrendingUp, label = stringResource(R.string.login_pillar_plan))
-            PillarBadge(icon = Icons.Outlined.PieChart, label = stringResource(R.string.login_pillar_goals))
-            PillarBadge(icon = Icons.Outlined.Security, label = stringResource(R.string.login_pillar_tax))
-        }
+    val passwordFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
 
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth()
+    EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
         ) {
+            val viewportHeight = maxHeight
             Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = viewportHeight)
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.login_card_heading),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                    // 1. Compact Header — no decorative chips, calm & clear
+                    CompactLoginHeader(
+                        serverConfig = serverConfig,
+                        onOpenServerConfig = onOpenServerConfig
                     )
-                    if (!serverConfig.isConfigured) {
-                        Surface(
-                            onClick = onOpenServerConfig,
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("setup_server_prompt_card")
+
+                    // 2. Main Card — Login (default focus)
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = PureCardSurface,
+                        tonalElevation = 1.dp,
+                        border = BorderStroke(1.dp, SubtleHairlineOutline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text(
-                                text = stringResource(R.string.server_status_not_configured),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            InlineFeedbackBanner(message = loginState.errorMessage)
+
+                            // Email field
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = stringResource(R.string.login_email_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedTextField(
+                                    value = loginState.email,
+                                    onValueChange = onEmailChange,
+                                    placeholder = {
+                                        Text(
+                                            text = stringResource(R.string.login_email_placeholder),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Email,
+                                            contentDescription = null,
+                                            tint = if (loginState.emailError != null) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    isError = loginState.emailError != null,
+                                    supportingText = loginState.emailError?.let { err ->
+                                        {
+                                            Text(
+                                                text = err,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    },
+                                    singleLine = true,
+                                    enabled = !loginState.isLoading,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Email,
+                                        imeAction = ImeAction.Next
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onNext = { passwordFocusRequester.requestFocus() }
+                                    ),
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = EmeraldPrimary,
+                                        unfocusedBorderColor = InputUnfocusedOutline,
+                                        focusedContainerColor = PureCardSurface,
+                                        unfocusedContainerColor = PureCardSurface
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("login_email_input")
+                                )
+                            }
+
+                            // Password field with generous 48x44dp touch target on "Забыли пароль?"
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.login_password_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.CenterEnd,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable(
+                                                enabled = !loginState.isLoading,
+                                                onClick = {
+                                                    focusManager.clearFocus()
+                                                    onOpenForgotPassword()
+                                                }
+                                            )
+                                            .padding(horizontal = 6.dp)
+                                            .testTag("login_forgot_password_button")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.login_forgot_password),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = EmeraldPrimary
+                                        )
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = loginState.password,
+                                    onValueChange = onPasswordChange,
+                                    placeholder = {
+                                        Text(
+                                            text = stringResource(R.string.login_password_placeholder),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Lock,
+                                            contentDescription = null,
+                                            tint = if (loginState.passwordError != null) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = onTogglePasswordVisibility,
+                                            enabled = !loginState.isLoading,
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(
+                                                imageVector = if (loginState.isPasswordVisible) {
+                                                    Icons.Default.VisibilityOff
+                                                } else {
+                                                    Icons.Default.Visibility
+                                                },
+                                                contentDescription = stringResource(
+                                                    if (loginState.isPasswordVisible) {
+                                                        R.string.action_hide_password
+                                                    } else {
+                                                        R.string.action_show_password
+                                                    }
+                                                ),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    isError = loginState.passwordError != null,
+                                    supportingText = loginState.passwordError?.let { err ->
+                                        {
+                                            Text(
+                                                text = err,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    },
+                                    singleLine = true,
+                                    enabled = !loginState.isLoading,
+                                    visualTransformation = if (loginState.isPasswordVisible) {
+                                        VisualTransformation.None
+                                    } else {
+                                        PasswordVisualTransformation()
+                                    },
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Password,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            focusManager.clearFocus()
+                                            onLoginClick()
+                                        }
+                                    ),
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = EmeraldPrimary,
+                                        unfocusedBorderColor = InputUnfocusedOutline,
+                                        focusedContainerColor = PureCardSurface,
+                                        unfocusedContainerColor = PureCardSurface
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(passwordFocusRequester)
+                                        .testTag("login_password_input")
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(2.dp))
+
+                            // Primary CTA: Войти
+                            Button(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    onLoginClick()
+                                },
+                                enabled = !loginState.isLoading,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("login_submit_button")
+                            ) {
+                                if (loginState.isLoading) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.login_submitting),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.login_submit_button),
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
                         }
                     }
+
+                    // 3. New users block — single clean outlined transition, no clutter
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            onClick = {
+                                focusManager.clearFocus()
+                                onNavigateRegisterFamilyOffice()
+                            },
+                            enabled = !loginState.isLoading,
+                            shape = MaterialTheme.shapes.medium,
+                            color = PureCardSurface.copy(alpha = 0.86f),
+                            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.24f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("open_register_fo_card")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.login_create_account_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = EmeraldPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.login_create_account_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MintSageContainer.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = stringResource(R.string.login_create_account_title),
+                                            tint = EmeraldPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Compact secondary link for invite / access code
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    enabled = !loginState.isLoading,
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        onNavigateActivateInvite()
+                                    }
+                                )
+                                .minimumInteractiveComponentSize()
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("open_activate_invite_card"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Key,
+                                contentDescription = null,
+                                tint = BrassSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.login_invite_link),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(R.string.login_legal_footer),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .testTag("login_legal_footer")
+                        )
+                    }
                 }
+            }
+        }
+    }
 
-                InlineFeedbackBanner(message = loginState.errorMessage)
+    ForgotPasswordBottomSheet(
+        state = forgotPasswordState,
+        onEmailChange = onForgotPasswordEmailChange,
+        onSubmit = onSubmitForgotPassword,
+        onDismiss = onDismissForgotPassword
+    )
+}
 
+@Composable
+private fun CompactLoginHeader(
+    serverConfig: ServerConfigUiState,
+    onOpenServerConfig: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(BrassSecondary)
+                )
+                Text(
+                    text = stringResource(R.string.login_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BrassSecondary
+                )
+            }
+
+            if (!serverConfig.isConfigured) {
+                Surface(
+                    onClick = onOpenServerConfig,
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("setup_server_prompt_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = stringResource(R.string.server_config_title),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.server_status_not_configured),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.login_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = EmeraldPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Text(
+            text = stringResource(R.string.login_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ForgotPasswordBottomSheet(
+    state: ForgotPasswordFormState,
+    onEmailChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (!state.isOpen) return
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = PureCardSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.forgot_password_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = EmeraldPrimary
+            )
+            Text(
+                text = stringResource(R.string.forgot_password_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            HorizontalDivider(color = SubtleHairlineOutline)
+
+            InlineFeedbackBanner(message = state.errorMessage, isSuccess = false)
+            InlineFeedbackBanner(message = state.successMessage, isSuccess = true)
+
+            if (state.successMessage == null) {
                 OutlinedTextField(
-                    value = loginState.email,
+                    value = state.email,
                     onValueChange = onEmailChange,
                     label = { Text(stringResource(R.string.login_email_label)) },
+                    placeholder = { Text(stringResource(R.string.login_email_placeholder)) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Outlined.Email,
-                            contentDescription = null
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
                         )
                     },
+                    isError = state.emailError != null,
+                    supportingText = state.emailError?.let { err ->
+                        {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
                     singleLine = true,
+                    enabled = !state.isLoading,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
+                        imeAction = ImeAction.Done
                     ),
+                    keyboardActions = KeyboardActions(onDone = { onSubmit() }),
                     shape = MaterialTheme.shapes.small,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = EmeraldPrimary,
+                        unfocusedBorderColor = InputUnfocusedOutline,
+                        focusedContainerColor = PureCardSurface,
+                        unfocusedContainerColor = PureCardSurface
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("login_email_input")
+                        .testTag("forgot_password_email_input")
                 )
-
-                PasswordInputField(
-                    value = loginState.password,
-                    onValueChange = onPasswordChange,
-                    label = stringResource(R.string.login_password_label),
-                    isVisible = loginState.isPasswordVisible,
-                    onToggleVisibility = onTogglePasswordVisibility,
-                    imeAction = ImeAction.Done,
-                    testTag = "login_password_input"
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
 
                 Button(
-                    onClick = onLoginClick,
-                    enabled = !loginState.isLoading,
+                    onClick = onSubmit,
+                    enabled = !state.isLoading,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("login_submit_button")
+                        .height(50.dp)
+                        .testTag("forgot_password_submit_button")
                 ) {
-                    if (loginState.isLoading) {
+                    if (state.isLoading) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     } else {
                         Text(
-                            text = stringResource(R.string.login_submit_button),
+                            text = stringResource(R.string.forgot_password_submit),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
-
-                androidx.compose.material3.OutlinedButton(
-                    onClick = onContinueWithoutAuth,
-                    enabled = !loginState.isLoading,
+            } else {
+                OutlinedButton(
+                    onClick = onDismiss,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("login_guest_preview_button")
+                        .height(50.dp)
+                        .testTag("forgot_password_done_button")
                 ) {
                     Text(
-                        text = "Пройти без авторизации (Новый клиент)",
+                        text = stringResource(R.string.forgot_password_back_to_login),
                         style = MaterialTheme.typography.labelLarge
                     )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(top = 4.dp)
-        ) {
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-            Text(
-                text = stringResource(R.string.login_divider_other),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EntryActionCard(
-                icon = Icons.Outlined.AccountBalance,
-                title = stringResource(R.string.login_card_register_fo_title),
-                description = stringResource(R.string.login_card_register_fo_desc),
-                featuredBadge = stringResource(R.string.login_card_register_fo_badge),
-                onClick = onNavigateRegisterFamilyOffice,
-                testTag = "open_register_fo_card"
-            )
-            EntryActionCard(
-                icon = Icons.Outlined.Badge,
-                title = stringResource(R.string.login_card_register_agent_title),
-                description = stringResource(R.string.login_card_register_agent_desc),
-                onClick = onNavigateRegisterAgent,
-                testTag = "open_register_agent_card"
-            )
-            EntryActionCard(
-                icon = Icons.Outlined.Key,
-                title = stringResource(R.string.login_card_activate_invite_title),
-                description = stringResource(R.string.login_card_activate_invite_desc),
-                onClick = onNavigateActivateInvite,
-                testTag = "open_activate_invite_card"
-            )
-        }
-    }
-}
-
-@Composable
-private fun PillarBadge(
-    icon: ImageVector,
-    label: String
-) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-}
-
-@Composable
-private fun EntryActionCard(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    featuredBadge: String? = null,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val isFeatured = featuredBadge != null
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = if (isFeatured) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isFeatured) {
-                MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = if (isFeatured) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isFeatured) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        },
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                if (featuredBadge != null) {
-                    Text(
-                        text = featuredBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = title,
-                tint = if (isFeatured) {
-                    MaterialTheme.colorScheme.secondary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }

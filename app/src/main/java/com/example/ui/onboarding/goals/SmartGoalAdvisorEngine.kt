@@ -163,43 +163,77 @@ object SmartGoalAdvisorEngine {
             )
         }
 
-        // 2. Children under 16 -> individual Education goal per child
-        state.children.forEachIndexed { idx, child ->
-            val childAge = child.age ?: return@forEachIndexed
-            if (childAge < config.childEducationMaxAge) {
-                val yearsToCollege = (config.educationStartAge - childAge).coerceAtLeast(1)
-                val childLabel = child.name.trim().ifBlank { "Ребёнок ${idx + 1}" }
-                val defaultEduCost = 2_500_000L
-                suggestions += GoalSuggestion(
-                    id = "sug_child_edu_${child.id}",
-                    type = GoalCategoryType.CHILD_EDUCATION,
-                    reasonRule = "child_under_16",
-                    headline = "Образование: $childLabel",
-                    description = "Ребёнку $childAge ${yearsWord(childAge)} • к ${config.educationStartAge} годам",
-                    athenaPrompt = "До поступления в вуз ($childLabel) около $yearsToCollege ${yearsWord(yearsToCollege)}. Заложим капитал на обучение?",
-                    isSimpleYesNo = false,
-                    linkedChildId = child.id,
-                    previewGoal = DraftGoal(
-                        id = allocateGoalId(),
-                        goalCategory = GoalCategoryType.CHILD_EDUCATION,
-                        goalTypeId = GoalCategoryType.CHILD_EDUCATION.backendPortfolioClassId,
-                        name = "Образование: $childLabel",
-                        targetAmountText = defaultEduCost.toString(),
-                        termYearsText = yearsToCollege.toString(),
-                        initialCapitalText = "0",
-                        priority = GoalPriority.HIGH,
-                        source = "ai_suggested",
-                        suggestionRule = "child_under_16",
-                        details = GoalDetails(
-                            childId = child.id,
-                            childName = childLabel,
-                            childAge = childAge,
-                            educationStartAgeText = config.educationStartAge.toString(),
-                            educationFormat = "own_city"
-                        )
-                    )
+        // 2. Children under 16 -> Education goal (single card for 1 child, unified multi-child card for 2+)
+        data class EligibleChildEdu(
+            val childId: Long,
+            val label: String,
+            val age: Int,
+            val yearsToCollege: Int,
+            val draftGoal: DraftGoal
+        )
+        val defaultEduCost = 2_500_000L
+        val eligibleChildren = state.children.mapIndexedNotNull { idx, child ->
+            val childAge = child.age ?: return@mapIndexedNotNull null
+            if (childAge >= config.childEducationMaxAge) return@mapIndexedNotNull null
+            val yearsToCollege = (config.educationStartAge - childAge).coerceAtLeast(1)
+            val childLabel = OnboardingFormatters.capitalizeFirstLetter(child.name.trim())
+                .ifBlank { "Ребёнок ${idx + 1}" }
+            val draftGoal = DraftGoal(
+                id = allocateGoalId(),
+                goalCategory = GoalCategoryType.CHILD_EDUCATION,
+                goalTypeId = GoalCategoryType.CHILD_EDUCATION.backendPortfolioClassId,
+                name = "Образование: $childLabel",
+                targetAmountText = defaultEduCost.toString(),
+                termYearsText = yearsToCollege.toString(),
+                initialCapitalText = "0",
+                priority = GoalPriority.HIGH,
+                source = "ai_suggested",
+                suggestionRule = "child_under_16",
+                details = GoalDetails(
+                    childId = child.id,
+                    childName = childLabel,
+                    childAge = childAge,
+                    educationStartAgeText = config.educationStartAge.toString(),
+                    educationFormat = "own_city"
                 )
+            )
+            EligibleChildEdu(
+                childId = child.id,
+                label = childLabel,
+                age = childAge,
+                yearsToCollege = yearsToCollege,
+                draftGoal = draftGoal
+            )
+        }
+
+        if (eligibleChildren.size == 1) {
+            val item = eligibleChildren.first()
+            suggestions += GoalSuggestion(
+                id = "sug_child_edu_${item.childId}",
+                type = GoalCategoryType.CHILD_EDUCATION,
+                reasonRule = "child_under_16",
+                headline = "Образование: ${item.label}",
+                description = "Ребёнку ${OnboardingFormatters.formatChildAgeBadge(item.age)} • к ${config.educationStartAge} годам",
+                athenaPrompt = "До поступления в вуз (${item.label}) около ${item.yearsToCollege} ${yearsWord(item.yearsToCollege)}. Заложим капитал на обучение?",
+                isSimpleYesNo = false,
+                linkedChildId = item.childId,
+                previewGoal = item.draftGoal
+            )
+        } else if (eligibleChildren.size > 1) {
+            val childrenSummary = eligibleChildren.joinToString(", ") {
+                "${it.label} (${OnboardingFormatters.formatChildAgeBadge(it.age)})"
             }
+            suggestions += GoalSuggestion(
+                id = "sug_child_edu_group",
+                type = GoalCategoryType.CHILD_EDUCATION,
+                reasonRule = "children_under_16_group",
+                headline = "Образование детей",
+                description = "$childrenSummary • к ${config.educationStartAge} годам",
+                athenaPrompt = "У вас ${eligibleChildren.size} детей до ${config.childEducationMaxAge} лет — заложим капитал на обучение для каждого? Примите ориентир или настройте стоимость отдельно по каждому ребёнку.",
+                isSimpleYesNo = false,
+                previewGoal = eligibleChildren.first().draftGoal,
+                childGoals = eligibleChildren.map { it.draftGoal }
+            )
         }
 
         // 3. Cross-intake smart suggestion: paying rent + no owned/pledged apartment or house
@@ -672,9 +706,9 @@ object SmartGoalAdvisorEngine {
             }
             GoalFlowSubStep.CATALOG -> {
                 if (state.goals.isEmpty()) {
-                    "Выберите главную цель — после ввода параметров сразу перейдём к следующему этапу."
+                    "Выберите цели для вашего финансового плана или сразу перейдите дальше."
                 } else {
-                    "Сверху — уже заведённые цели. Выберите главную цель или нажмите «Далее»."
+                    "Базовые цели уже в вашем плане. Можете добавить крупные покупки или сразу перейти дальше."
                 }
             }
             GoalFlowSubStep.EDIT_GOAL -> {

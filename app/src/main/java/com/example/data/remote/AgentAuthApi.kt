@@ -6,6 +6,8 @@ import com.example.data.model.AgentInvitePreviewResponse
 import com.example.data.model.AgentRegisterStep1Request
 import com.example.data.model.AuthMeResponse
 import com.example.data.model.FamilyOfficeRegisterStep1Request
+import com.example.data.model.ForgotPasswordRequest
+import com.example.data.model.ForgotPasswordResponse
 import com.example.data.model.LoginRequest
 import com.example.data.model.ParsePartnerAgentRequest
 import com.example.data.model.ParsePartnerAgentResponse
@@ -23,6 +25,11 @@ interface AgentAuthApi {
 
     @POST("auth/login")
     suspend fun login(@Body body: LoginRequest): Response<AgentAuthResponse>
+
+    @POST("auth/forgot-password")
+    suspend fun forgotPassword(
+        @Body body: ForgotPasswordRequest
+    ): Response<ForgotPasswordResponse>
 
     @POST("auth/register-agent")
     suspend fun registerAgentStep1(

@@ -11,6 +11,17 @@ data class LoginRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class ForgotPasswordRequest(
+    val email: String,
+    @Json(name = "project_key") val projectKey: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ForgotPasswordResponse(
+    val message: String? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class AgentRegisterStep1Request(
     val email: String,
     @Json(name = "project_key") val projectKey: String,

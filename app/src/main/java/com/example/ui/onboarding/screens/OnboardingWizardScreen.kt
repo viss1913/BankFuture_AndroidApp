@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +65,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -187,18 +191,6 @@ fun OnboardingWizardScreen(
         label = "onboarding_progress"
     )
 
-    val canSkipCurrentStep = state.step in setOf(4, 5, 6, 8, 9, 10)
-    val knowsName = !state.isVoluntaryLaunch && state.knowledgeStatus?.hasName == true
-    val step1Headline = if (knowsName && state.firstName.isNotBlank()) {
-        "Здравствуйте,\n${state.firstName.trim()}!"
-    } else {
-        "Здравствуйте!\nЯ Афина,"
-    }
-    val step1Lead = if (knowsName && state.firstName.isNotBlank()) {
-        "Я Афина, ваш персональный финансовый советник Family Office."
-    } else {
-        "ваш персональный финансовый советник Family Office."
-    }
     val athenaBody = AthenaScripts.conciseBodyForStep(state)
     val choreographyKey = if (state.step == 7) {
         "7:${state.goalFlowSubStep}"
@@ -209,18 +201,47 @@ fun OnboardingWizardScreen(
         transitionKey = choreographyKey,
         message = athenaBody,
         isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
-        thinkingDurationMs = if (state.step == 11) 450L else 1200L,
-        pauseAfterTextMs = if (state.step == 11) 300L else 1000L
+        thinkingDurationMs = when (state.step) {
+            1, 2, 3, 4, 5, 6, 7, 8 -> 0L
+            11 -> 450L
+            else -> 1200L
+        },
+        pauseAfterTextMs = when (state.step) {
+            1, 2, 3, 4, 5, 6, 7, 8 -> 0L
+            11 -> 300L
+            else -> 1000L
+        }
     )
+    val isStep1 = state.step == 1
+    val isStep2 = state.step == 2
+    val isStep3 = state.step == 3
+    val isStep4 = state.step == 4
+    val isStep5 = state.step == 5
+    val isStep6 = state.step == 6
+    val isStep7 = state.step == 7
+    val isStep8 = state.step == 8
+    var showZeroExpensesConfirmDialog by remember { mutableStateOf(false) }
     val ctaRevealAlpha by animateFloatAsState(
-        targetValue = if (choreography.isUiVisible || state.isSubmitting) 1f else 0f,
+        targetValue = if (isStep1 || isStep2 || isStep3 || isStep4 || isStep5 || isStep6 || isStep7 || isStep8 || choreography.isUiVisible || state.isSubmitting) 1f else 0f,
         animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "bottom_cta_reveal"
     )
+    val isPrimaryButtonVisuallyActive = when {
+        isStep1 -> state.isStep1Ready && !state.isSubmitting
+        isStep2 -> state.isStep2Ready && !state.isSubmitting
+        isStep3 -> state.isStep3Ready && !state.isSubmitting
+        isStep4 || isStep5 || isStep6 || isStep7 || isStep8 -> !state.isSubmitting
+        else -> choreography.isUiVisible && !state.isSubmitting
+    }
+    val isPrimaryButtonEnabled = if (isStep3 || isStep4 || isStep5 || isStep6 || isStep7 || isStep8) {
+        !state.isSubmitting
+    } else {
+        isPrimaryButtonVisuallyActive
+    }
 
     EditorialBotanicalCanvas(
         modifier = Modifier.fillMaxSize(),
-        showLeaf = state.step == 1
+        showLeaf = isStep1
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -240,15 +261,22 @@ fun OnboardingWizardScreen(
                         state.step == 10 ||
                         state.step == 11
 
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .imePadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (isStep4) {
+                            PinnedExpensesTotalBar(state = state)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         val compactBackBtn = LocalDensity.current.fontScale >= 1.3f
                         if (state.step > 1 || state.isVoluntaryLaunch) {
                             OutlinedButton(
@@ -290,17 +318,34 @@ fun OnboardingWizardScreen(
                         if (!hideBottomPrimaryAction) {
                             Button(
                                 onClick = {
-                                    if (state.step < state.totalSteps) onNextStep() else onSubmitFirstRun()
+                                    if (isStep4 && state.expenseCategoriesTotal <= 0.0) {
+                                        showZeroExpensesConfirmDialog = true
+                                    } else if (state.step < state.totalSteps) {
+                                        onNextStep()
+                                    } else {
+                                        onSubmitFirstRun()
+                                    }
                                 },
-                                enabled = choreography.isUiVisible && !state.isSubmitting,
+                                enabled = isPrimaryButtonEnabled,
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = EmeraldPrimary,
-                                    contentColor = IvoryOnPrimary
+                                    containerColor = if (isPrimaryButtonVisuallyActive) {
+                                        EmeraldPrimary
+                                    } else {
+                                        EmeraldPrimary.copy(alpha = 0.22f)
+                                    },
+                                    contentColor = if (isPrimaryButtonVisuallyActive) {
+                                        IvoryOnPrimary
+                                    } else {
+                                        EmeraldPrimary.copy(alpha = 0.50f)
+                                    },
+                                    disabledContainerColor = EmeraldPrimary.copy(alpha = 0.22f),
+                                    disabledContentColor = EmeraldPrimary.copy(alpha = 0.50f)
                                 ),
                                 elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 4.dp,
-                                    pressedElevation = 1.dp
+                                    defaultElevation = if (isPrimaryButtonVisuallyActive) 4.dp else 0.dp,
+                                    pressedElevation = if (isPrimaryButtonVisuallyActive) 1.dp else 0.dp,
+                                    disabledElevation = 0.dp
                                 ),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 modifier = Modifier
@@ -348,126 +393,249 @@ fun OnboardingWizardScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         ) { innerPadding ->
-            Column(
+            val wizardScrollState = rememberScrollState()
+            var scrollContentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            LaunchedEffect(state.step) {
+                wizardScrollState.scrollTo(0)
+            }
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .statusBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val viewportHeight = maxHeight
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 580.dp)
-                        .padding(top = 6.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (state.step == 11) 8.dp else 12.dp)
+                        .fillMaxSize()
+                        .verticalScroll(wizardScrollState)
+                        .heightIn(min = viewportHeight)
+                        .padding(horizontal = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Clean slim progress indicator + profile button (no top header pills)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 580.dp)
+                            .onGloballyPositioned { coords ->
+                                scrollContentCoords = coords
+                            }
+                            .then(
+                                if (isStep1) {
+                                    Modifier.heightIn(min = viewportHeight)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(top = 6.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (state.step == 11) 8.dp else 12.dp)
                     ) {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = EmeraldPrimary,
-                            trackColor = SubtleHairlineOutline
-                        )
-
-                        Surface(
-                            onClick = onOpenProfile,
-                            shape = CircleShape,
-                            color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, SubtleHairlineOutline),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("onboarding_open_profile_btn")
+                        // Clean header: empty left on Steps 1-8 (no duplicate back button), profile icon on right
+                        val showHeaderBack = !isStep2 && !isStep3 && !isStep4 && !isStep5 && !isStep6 && !isStep7 && !isStep8 && (state.step > 1 || state.isVoluntaryLaunch)
+                        val showTopProgress = !isStep1 && !isStep2 && !isStep3 && !isStep4 && !isStep5 && !isStep6 && !isStep7 && !isStep8
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier.size(36.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountCircle,
-                                    contentDescription = "Профиль кабинета",
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(20.dp)
+                            if (showHeaderBack) {
+                                Surface(
+                                    onClick = {
+                                        if (state.step > 1) onPrevStep() else onCancelVoluntary()
+                                    },
+                                    enabled = !state.isSubmitting,
+                                    shape = CircleShape,
+                                    color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("onboarding_header_back_btn")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(36.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Назад",
+                                            tint = EmeraldPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.size(36.dp))
+                            }
+
+                            if (showTopProgress) {
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 12.dp)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = EmeraldPrimary,
+                                    trackColor = SubtleHairlineOutline
                                 )
                             }
+
+                            Surface(
+                                onClick = onOpenProfile,
+                                shape = CircleShape,
+                                color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("onboarding_open_profile_btn")
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(36.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AccountCircle,
+                                        contentDescription = "Профиль кабинета",
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    // Athena message positioned cleanly at the top (no portrait avatar, custom leaf seal & thinking loader)
-                    val externalThinkingLabel = when {
-                        state.isSubmitting -> "Афина рассчитывает финансовый план"
-                        state.isLoadingQuestionnaire -> "Афина загружает риск-анкету"
-                        else -> null
-                    }
-                    AthenaAdvisorCard(
-                        step = state.step,
-                        message = athenaBody,
-                        displayHeadline = if (state.step == 1) step1Headline else stepMetadata.second.first,
-                        displayLead = if (state.step == 1) step1Lead else null,
-                        isIntroStep = state.step == 1,
-                        compact = state.step == 11,
-                        isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
-                        thinkingLabel = externalThinkingLabel,
-                        choreographyState = choreography
-                    )
-
-                    InlineFeedbackBanner(message = state.errorMessage)
-                    if (state.step == 11 && !state.errorMessage.isNullOrBlank() && !state.isSubmitting) {
-                        Button(
-                            onClick = onSubmitFirstRun,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = IvoryOnPrimary
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("risk_retry_submit_btn")
-                        ) {
-                            Text(
-                                text = "Повторить расчёт плана",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        if (isStep1) {
+                            val topStep1Space = ((viewportHeight - 430.dp) * 0.20f).coerceIn(12.dp, 44.dp)
+                            val cardGap = ((viewportHeight - 430.dp) * 0.26f).coerceIn(24.dp, 56.dp)
+                            Spacer(modifier = Modifier.height(topStep1Space))
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep1IntroScreen(
+                                state = state,
+                                onUpdateForm = onUpdateForm,
+                                onBirthDateInputChange = onBirthDateInputChange,
+                                onSubmitNext = onNextStep,
+                                questionToCardSpacing = cardGap
                             )
-                        }
-                    }
+                            Spacer(modifier = Modifier.height(24.dp))
+                        } else if (isStep2) {
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep2FamilyScreen(
+                                state = state,
+                                onUpdateForm = onUpdateForm,
+                                onAddChild = onAddChild,
+                                onUpdateChild = onUpdateChild,
+                                onChildBirthDateChange = onChildBirthDateChange,
+                                onRemoveChild = onRemoveChild,
+                                scrollState = wizardScrollState,
+                                scrollContentCoords = scrollContentCoords
+                            )
+                        } else if (isStep3) {
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep3BudgetScreen(
+                                state = state,
+                                onUpdateForm = onUpdateForm,
+                                onSubmitNext = onNextStep,
+                                scrollState = wizardScrollState,
+                                scrollContentCoords = scrollContentCoords
+                            )
+                        } else if (isStep4) {
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep4ExpensesScreen(
+                                state = state,
+                                onUpdateForm = onUpdateForm,
+                                scrollState = wizardScrollState,
+                                scrollContentCoords = scrollContentCoords
+                            )
+                        } else if (isStep5) {
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep4CreditsScreen(
+                                state = state,
+                                onAddCredit = onAddCredit,
+                                onUpdateCredit = onUpdateCredit,
+                                onRemoveCredit = onRemoveCredit
+                            )
+                        } else if (isStep6) {
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep5RealEstateScreen(
+                                state = state,
+                                onAddAsset = onAddAsset,
+                                onUpdateAsset = onUpdateAsset,
+                                onRemoveAsset = onRemoveAsset
+                            )
+                        } else if (isStep7) {
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep6GoalsScreen(
+                                state = state,
+                                callbacks = goalsCallbacks
+                            )
+                        } else if (isStep8) {
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            OnboardingStep8CapitalScreen(
+                                state = state,
+                                onUpdateForm = onUpdateForm
+                            )
+                        } else {
+                            // Athena message positioned cleanly at the top for steps 2..11
+                            val externalThinkingLabel = when {
+                                state.isSubmitting -> "Афина рассчитывает финансовый план"
+                                state.isLoadingQuestionnaire -> "Афина загружает риск-анкету"
+                                else -> null
+                            }
+                            AthenaAdvisorCard(
+                                step = state.step,
+                                message = athenaBody,
+                                displayHeadline = stepMetadata.second.first,
+                                displayLead = null,
+                                isIntroStep = false,
+                                compact = state.step == 11,
+                                isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
+                                thinkingLabel = externalThinkingLabel,
+                                choreographyState = choreography
+                            )
 
-                    AnimatedVisibility(
-                        visible = choreography.isUiVisible,
-                        enter = fadeIn(
-                            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-                        ) + slideInVertically(
-                            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-                            initialOffsetY = { fullHeight -> (fullHeight / 10).coerceAtLeast(32) }
-                        ) + expandVertically(
-                            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-                            expandFrom = Alignment.Top
-                        ),
-                        exit = fadeOut(animationSpec = tween(durationMillis = 150))
-                    ) {
-                        AnimatedContent(
-                            targetState = state.step,
-                            label = "onboarding_step_content"
-                        ) { currentStep ->
-                            when (currentStep) {
-                                1 -> OnboardingStep1IntroScreen(
-                                    state = state,
-                                    onUpdateForm = onUpdateForm,
-                                    onBirthDateInputChange = onBirthDateInputChange
-                                )
+                            InlineFeedbackBanner(message = state.errorMessage)
+                            if (state.step == 11 && !state.errorMessage.isNullOrBlank() && !state.isSubmitting) {
+                                Button(
+                                    onClick = onSubmitFirstRun,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = EmeraldPrimary,
+                                        contentColor = IvoryOnPrimary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("risk_retry_submit_btn")
+                                ) {
+                                    Text(
+                                        text = "Повторить расчёт плана",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = choreography.isUiVisible,
+                                enter = fadeIn(
+                                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                                ) + slideInVertically(
+                                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                                    initialOffsetY = { fullHeight -> (fullHeight / 10).coerceAtLeast(32) }
+                                ) + expandVertically(
+                                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                                    expandFrom = Alignment.Top
+                                ),
+                                exit = fadeOut(animationSpec = tween(durationMillis = 150))
+                            ) {
+                                AnimatedContent(
+                                    targetState = state.step,
+                                    label = "onboarding_step_content"
+                                ) { currentStep ->
+                                    when (currentStep) {
+                                        1 -> Spacer(modifier = Modifier.height(0.dp))
                                 2 -> OnboardingStep2FamilyScreen(
                                     state = state,
                                     onUpdateForm = onUpdateForm,
@@ -519,11 +687,76 @@ fun OnboardingWizardScreen(
                                     onReopenRiskQuestionnaire = onReopenRiskQuestionnaire,
                                     onFinishRiskReview = onFinishRiskReview
                                 )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+        }
+
+        if (showZeroExpensesConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { showZeroExpensesConfirmDialog = false },
+                containerColor = PureCardSurface,
+                shape = RoundedCornerShape(24.dp),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        com.example.ui.onboarding.components.AthenaLeafSeal(size = 24.dp)
+                        Text(
+                            text = "Расходы не указаны",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = EmeraldPrimary
+                        )
+                    }
+                },
+                text = {
+                    Text(
+                        text = "Расходы не указаны — учтём их как 0 ₽ при расчёте плана. Продолжить?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showZeroExpensesConfirmDialog = false },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("zero_expenses_fill_btn")
+                    ) {
+                        Text(
+                            text = "Указать расходы",
+                            color = EmeraldPrimary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showZeroExpensesConfirmDialog = false
+                            onNextStep()
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = IvoryOnPrimary
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("zero_expenses_continue_btn")
+                    ) {
+                        Text(
+                            text = "Продолжить",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            )
         }
 
         AnimatedVisibility(
@@ -533,7 +766,7 @@ fun OnboardingWizardScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             AthenaPlanCalculationLoader(
-                firstName = state.firstName,
+                firstName = state.greetingFirstName.orEmpty(),
                 goalsCount = state.goals.size,
                 hasReserve = !state.reserveDeclined && state.reserveAmount > 0.0,
                 hasLifeProtection = !state.lifeProtectionDeclined && state.lifeProtectionAmount > 0.0,

@@ -179,8 +179,15 @@ data class GoalSuggestion(
     val athenaPrompt: String,
     val isSimpleYesNo: Boolean,
     val previewGoal: DraftGoal,
-    val linkedChildId: Long? = null
-)
+    val linkedChildId: Long? = null,
+    val childGoals: List<DraftGoal> = emptyList()
+) {
+    val effectiveGoals: List<DraftGoal>
+        get() = childGoals.ifEmpty { listOf(previewGoal) }
+
+    val isMultiChildEducation: Boolean
+        get() = type == GoalCategoryType.CHILD_EDUCATION && childGoals.size > 1
+}
 
 data class GoalDetails(
     val startAgeText: String = "",

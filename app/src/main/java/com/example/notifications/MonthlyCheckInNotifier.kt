@@ -74,11 +74,7 @@ object MonthlyCheckInNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val firstName = clientName
-            ?.trim()
-            ?.split(Regex("\\s+"))
-            ?.let { parts -> if (parts.size >= 2) parts[1] else parts.firstOrNull() }
-            ?.takeIf { it.isNotBlank() && !it.startsWith("Клиент", ignoreCase = true) }
+        val firstName = com.example.util.ClientNameResolver.extractFirstName(displayName = clientName)
 
         val title = if (firstName != null) {
             "$firstName, пора на 2-минутную сверку месяца"

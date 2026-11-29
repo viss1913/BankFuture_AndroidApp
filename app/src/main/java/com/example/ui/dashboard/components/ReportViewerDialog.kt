@@ -80,7 +80,8 @@ fun ReportViewerDialog(
     onToggleIncludeCover: (Boolean) -> Unit,
     onToggleIncludeSummary: (Boolean) -> Unit,
     onReloadHtml: () -> Unit,
-    onReloadPdf: () -> Unit
+    onReloadPdf: () -> Unit,
+    clientFirstName: String? = null
 ) {
     val mode = reportState.activeViewerMode ?: return
     val context = LocalContext.current
@@ -251,6 +252,7 @@ fun ReportViewerDialog(
                         isLoading -> {
                             AthenaPdfReportLoader(
                                 clientName = clientName,
+                                clientFirstName = clientFirstName,
                                 isPdfMode = mode == ReportViewerMode.PDF,
                                 modifier = Modifier.fillMaxSize()
                             )
