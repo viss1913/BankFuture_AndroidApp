@@ -1,6 +1,7 @@
 package com.example.ui.onboarding.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -8,8 +9,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -190,8 +193,8 @@ fun rememberAthenaChoreography(
     transitionKey: Any,
     message: String,
     isExternalThinking: Boolean = false,
-    thinkingDurationMs: Long = 1200L,
-    pauseAfterTextMs: Long = 1000L
+    thinkingDurationMs: Long = 750L,
+    pauseAfterTextMs: Long = 260L
 ): AthenaChoreographyState {
     val latestMessage: State<String> = rememberUpdatedState(message)
     val latestExternalThinking: State<Boolean> = rememberUpdatedState(isExternalThinking)
@@ -216,8 +219,8 @@ fun rememberAthenaChoreography(
 
         phase = AthenaRevealPhase.TYPING
         while (visibleChars < latestMessage.value.length) {
-            visibleChars = (visibleChars + 4).coerceAtMost(latestMessage.value.length)
-            delay(11L)
+            visibleChars = (visibleChars + 2).coerceAtMost(latestMessage.value.length)
+            delay(14L)
         }
 
         phase = AthenaRevealPhase.PAUSE_BEFORE_UI
@@ -353,8 +356,10 @@ fun AthenaAdvisorCard(
                     color = BrassSecondary
                 )
                 Text(
-                    text = if (isThinking) "ДУМАЕТ" else "AI-СОВЕТНИК",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = if (isThinking) "ДУМАЕТ" else "ФИНАНСОВЫЙ СОВЕТНИК",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 0.8.sp
+                    ),
                     color = if (isThinking) BrassSecondary else MutedSageOnSurfaceVariant
                 )
             }
@@ -395,9 +400,143 @@ fun AthenaAdvisorCard(
     }
 }
 
-private fun defaultThinkingPhraseForStep(step: Int): String = when (step) {
+/**
+ * Unified editorial step header for Steps 2-8 with full AI choreography:
+ * thinking loader -> character-by-character streaming text -> tap-to-skip.
+ */
+@Composable
+fun AthenaEditorialStepHeader(
+    step: Int,
+    title: String,
+    message: String,
+    choreography: AthenaChoreographyState?,
+    headerTestTag: String,
+    headlineTestTag: String,
+    thinkingLabel: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val isThinking = choreography?.isThinking == true
+    val isTyping = choreography?.isTyping == true
+    val displayedText = choreography?.displayedText ?: message
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                choreography?.skipToReady()
+            }
+            .testTag(headerTestTag),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = 29.sp,
+                lineHeight = 35.sp
+            ),
+            color = EmeraldPrimary,
+            modifier = Modifier.testTag(headlineTestTag)
+        )
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AthenaLeafSeal(size = 22.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = "АФИНА",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    ),
+                    color = EmeraldPrimary
+                )
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BrassSecondary
+                )
+                Text(
+                    text = if (isThinking) "ДУМАЕТ" else "ФИНАНСОВЫЙ СОВЕТНИК",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = if (isThinking) BrassSecondary else MutedSageOnSurfaceVariant
+                )
+            }
+            if (isThinking || isTyping) {
+                TypingDots()
+            }
+        }
+
+        AnimatedContent(
+            targetState = isThinking,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(160))
+            },
+            label = "athena_editorial_thinking_$step"
+        ) { thinking ->
+            if (thinking) {
+                AthenaThinkingLoader(
+                    label = thinkingLabel ?: defaultThinkingPhraseForStep(step)
+                )
+            } else {
+                Text(
+                    text = if (isTyping) "$displayedText▍" else displayedText,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp
+                    ),
+                    color = CharcoalOnBackground.copy(alpha = 0.82f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Smooth, graceful reveal of the step form/cards once Athena finishes typing her message.
+ */
+@Composable
+fun AthenaStepUiReveal(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(
+            animationSpec = tween(durationMillis = 440, easing = FastOutSlowInEasing)
+        ) + slideInVertically(
+            animationSpec = tween(durationMillis = 440, easing = FastOutSlowInEasing),
+            initialOffsetY = { fullHeight -> (fullHeight / 10).coerceIn(24, 52) }
+        ) + expandVertically(
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            expandFrom = Alignment.Top
+        ),
+        exit = fadeOut(animationSpec = tween(durationMillis = 140)),
+        modifier = modifier
+    ) {
+        content()
+    }
+}
+
+internal fun defaultThinkingPhraseForStep(step: Int): String = when (step) {
     1 -> "Афина готовит персональный старт"
+    2 -> "Афина анализирует профиль"
+    3 -> "Афина учитывает состав семьи"
+    4 -> "Афина оценивает масштаб бюджета"
+    5 -> "Афина анализирует обязательства"
+    6 -> "Афина формирует баланс активов"
     7 -> "Афина подбирает финансовые цели"
+    8 -> "Афина оценивает структуру капитала"
     9 -> "Афина рассчитывает ликвидный резерв"
     10 -> "Афина оценивает защиту капитала"
     11 -> "Афина настраивает риск-профиль"

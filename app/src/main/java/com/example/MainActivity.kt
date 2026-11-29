@@ -199,12 +199,17 @@ fun PfpAgentApp(
     }
 
     LaunchedEffect(sessionState) {
-        val currentSession = sessionState
-        if (currentSession is SessionState.Authenticated) {
-            onboardingViewModel.onAuthenticated(
-                profile = currentSession.profile,
-                isLocalPreview = currentSession.isLocalPreview
-            )
+        when (val currentSession = sessionState) {
+            is SessionState.Authenticated -> {
+                onboardingViewModel.onAuthenticated(
+                    profile = currentSession.profile,
+                    isLocalPreview = currentSession.isLocalPreview
+                )
+            }
+            SessionState.Unauthenticated -> {
+                onboardingViewModel.reset()
+            }
+            else -> Unit
         }
     }
 
@@ -403,7 +408,9 @@ fun PfpAgentApp(
                     WorkspaceCheckScreen(
                         workspaceState = workspaceState,
                         serverConfig = serverConfig,
-                        onRetry = onboardingViewModel::refreshWorkspace,
+                        onRetry = {
+                            onboardingViewModel.refreshWorkspace(autoOpenLatestPlan = true)
+                        },
                         onEnterOnboarding = onboardingViewModel::forceEnterOnboardingFromError,
                         onOpenProfile = {
                             navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
@@ -494,7 +501,9 @@ fun PfpAgentApp(
                             searchQuery = workspaceSearchQuery,
                             serverConfig = serverConfig,
                             onSearchChange = onboardingViewModel::updateSearchQuery,
-                            onRefresh = onboardingViewModel::refreshWorkspace,
+                            onRefresh = {
+                                onboardingViewModel.refreshWorkspace(autoOpenLatestPlan = false)
+                            },
                             onOpenClient = onboardingViewModel::openClientDashboard,
                             onStartNewOnboarding = {
                                 onboardingViewModel.startNewClientOnboarding(voluntary = true)
@@ -612,7 +621,18 @@ fun PfpAgentApp(
                             onRetryBudgetBalancer = onboardingViewModel::retryBudgetBalancer,
                             onApplyBudgetBalancerScenario = onboardingViewModel::applyBudgetBalancerScenario,
                             onOpenDepositAgent = onboardingViewModel::openDepositAgentFromWizard,
-                            onOpenHtmlReport = onboardingViewModel::openHtmlReport
+                            onOpenHtmlReport = onboardingViewModel::openHtmlReport,
+                            postCalcBalancerCallbacks = com.example.ui.dashboard.review.PostCalcGoalBalancerCallbacks(
+                                onEnterTuning = onboardingViewModel::enterPostCalcGoalTuning,
+                                onKeepAsIs = onboardingViewModel::keepPlanAsIsAfterCalculation,
+                                onBackToDecision = onboardingViewModel::backToPostCalcBalancerDecision,
+                                onStepAmount = onboardingViewModel::stepPostCalcGoalAmount,
+                                onEditAmount = onboardingViewModel::updatePostCalcGoalAmountInput,
+                                onStepTerm = onboardingViewModel::stepPostCalcGoalTerm,
+                                onEditTerm = onboardingViewModel::updatePostCalcGoalTermInput,
+                                onRecalculate = onboardingViewModel::recalculatePostCalcGoals,
+                                onProceedToPlan = onboardingViewModel::proceedToPlanFromPostCalcBalancer
+                            )
                         ),
                         chatState = chatState,
                         chatCallbacks = AthenaChatCallbacks(

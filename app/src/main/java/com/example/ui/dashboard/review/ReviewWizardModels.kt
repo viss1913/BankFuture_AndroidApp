@@ -120,6 +120,7 @@ data class ReviewWizardState(
     val checkoutOffer: PartnerProductOffer? = null,
     val submittedCheckoutIds: Set<String> = emptySet(),
     val budgetBalancer: BudgetBalancerUiState = BudgetBalancerUiState(),
+    val postCalcBalancer: PostCalcGoalBalancerState = PostCalcGoalBalancerState(),
     val autofollowStrategies: List<ReportHtmlAutofollowStrategy> = emptyList(),
     val isLoadingAutofollowHtml: Boolean = false,
     val autofollowHtmlLoaded: Boolean = false
@@ -350,12 +351,21 @@ object ReviewWizardCalculator {
                     !PortfolioAnalytics.isLifeGoal(g) &&
                     (PortfolioAnalytics.isPensionGoal(g) || PortfolioAnalytics.isPassiveIncomeGoal(g))
                 ) idx to g else null
+            }.sortedBy { (_, g) ->
+                // Strict order: Пенсия first, then Пассивный доход
+                if (PortfolioAnalytics.isPensionGoal(g)) 0 else 1
+            }
+            val educationGoals = goals.mapIndexedNotNull { idx, g ->
+                if (PortfolioAnalytics.isEducationGoal(g)) idx to g else null
+            }.sortedBy { (_, g) ->
+                g.termMonths ?: g.summary?.targetMonths ?: Int.MAX_VALUE
             }
             val otherGoals = goals.mapIndexedNotNull { idx, g ->
                 if (!PortfolioAnalytics.isReserveGoal(g) &&
                     !PortfolioAnalytics.isLifeGoal(g) &&
                     !PortfolioAnalytics.isPensionGoal(g) &&
-                    !PortfolioAnalytics.isPassiveIncomeGoal(g)
+                    !PortfolioAnalytics.isPassiveIncomeGoal(g) &&
+                    !PortfolioAnalytics.isEducationGoal(g)
                 ) idx to g else null
             }.sortedBy { (_, g) ->
                 // Closest target dates (typically highest monthly burden) presented first
@@ -391,9 +401,11 @@ object ReviewWizardCalculator {
                 )
             }
 
+            // Strict presentation order: 1. Резерв, 2. Защита жизни, 3. Пенсия, 4. Образование детей, 5. Прочие цели
             reserveGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.RESERVE) }
             lifeGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.LIFE) }
             pensionGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.PENSION) }
+            educationGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.MAIN_GOAL) }
             otherGoals.forEach { (idx, g) -> appendStep(idx, g, ReviewWizardStep.MAIN_GOAL) }
         }
 

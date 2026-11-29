@@ -78,8 +78,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.DraftGoal
 import com.example.ui.onboarding.OnboardingFormState
-import com.example.ui.onboarding.components.AthenaLeafSeal
+import com.example.ui.onboarding.components.AthenaChoreographyState
+import com.example.ui.onboarding.components.AthenaEditorialStepHeader
 import com.example.ui.onboarding.components.AthenaScripts
+import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.onboarding.components.GoalHeroBanner
 import com.example.ui.onboarding.components.GoalTypeVisualBadge
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
@@ -126,7 +128,8 @@ data class GoalsFlowCallbacks(
 @Composable
 fun OnboardingStep6GoalsScreen(
     state: OnboardingFormState,
-    callbacks: GoalsFlowCallbacks
+    callbacks: GoalsFlowCallbacks,
+    choreography: AthenaChoreographyState? = null
 ) {
     val athenaMessage = AthenaScripts.messageForStep(state)
 
@@ -134,77 +137,30 @@ fun OnboardingStep6GoalsScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Unified Athena Header Block (matching Steps 1–6)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("athena_step7_header_block"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Финансовые цели",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 29.sp,
-                    lineHeight = 35.sp
-                ),
-                color = EmeraldPrimary,
-                modifier = Modifier.testTag("onboarding_step7_headline")
-            )
+        // Unified Athena Header Block with AI thinking + streaming text
+        AthenaEditorialStepHeader(
+            step = 7,
+            title = "Финансовые цели",
+            message = athenaMessage,
+            choreography = choreography,
+            headerTestTag = "athena_step7_header_block",
+            headlineTestTag = "onboarding_step7_headline"
+        )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AthenaLeafSeal(size = 22.dp)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "АФИНА",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = EmeraldPrimary
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrassSecondary
-                    )
-                    Text(
-                        text = "ФИНАНСОВЫЙ СОВЕТНИК",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = MutedSageOnSurfaceVariant
-                    )
+        AthenaStepUiReveal(visible = choreography?.isUiVisible ?: true) {
+            when (state.goalFlowSubStep) {
+                GoalFlowSubStep.AI_SUGGESTIONS -> {
+                    GoalSuggestionsSubStep(state = state, callbacks = callbacks)
                 }
-            }
-
-            Text(
-                text = athenaMessage,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp
-                ),
-                color = CharcoalOnBackground.copy(alpha = 0.82f)
-            )
-        }
-
-        when (state.goalFlowSubStep) {
-            GoalFlowSubStep.AI_SUGGESTIONS -> {
-                GoalSuggestionsSubStep(state = state, callbacks = callbacks)
-            }
-            GoalFlowSubStep.CATALOG -> {
-                GoalCatalogSubStep(state = state, callbacks = callbacks)
-            }
-            GoalFlowSubStep.EDIT_GOAL -> {
-                GoalEditSubStep(state = state, callbacks = callbacks)
-            }
-            GoalFlowSubStep.SUMMARY -> {
-                GoalSummarySubStep(state = state, callbacks = callbacks)
+                GoalFlowSubStep.CATALOG -> {
+                    GoalCatalogSubStep(state = state, callbacks = callbacks)
+                }
+                GoalFlowSubStep.EDIT_GOAL -> {
+                    GoalEditSubStep(state = state, callbacks = callbacks)
+                }
+                GoalFlowSubStep.SUMMARY -> {
+                    GoalSummarySubStep(state = state, callbacks = callbacks)
+                }
             }
         }
     }
@@ -243,7 +199,7 @@ private fun GoalSuggestionsSubStep(
         state.age != null &&
         termYears > 0
     ) {
-        "Финансовая независимость и доход с ${state.age + termYears} лет"
+        "Капитал, который приносит доход уже с ${state.age + termYears} лет"
     } else {
         suggestion.description
     }

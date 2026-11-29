@@ -62,6 +62,9 @@ import com.example.ui.dashboard.review.GoalTuningDraft
 import com.example.ui.dashboard.review.PartnerProductOffer
 import com.example.ui.dashboard.review.PartnerProvider
 import com.example.ui.dashboard.review.PlanBudgetBalancerEngine
+import com.example.ui.dashboard.review.PostCalcBalancerStage
+import com.example.ui.dashboard.review.PostCalcGoalBalancerEngine
+import com.example.ui.dashboard.review.PostCalcGoalBalancerState
 import com.example.ui.dashboard.review.PresentationInsightsEngine
 import com.example.ui.dashboard.review.ReserveInstrumentChoice
 import com.example.ui.dashboard.review.ReviewWizardCalculator
@@ -109,6 +112,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private var budgetBalancerJob: Job? = null
+    private var postCalcRecalcJob: Job? = null
 
     private val _dashboardState = MutableStateFlow(DashboardUiState())
     val dashboardState: StateFlow<DashboardUiState> = _dashboardState.asStateFlow()
@@ -137,19 +141,23 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         checkedForUserId = userKey
-        checkExistingPlans(profile)
+        checkExistingPlans(profile, autoOpenLatestPlan = true)
     }
 
-    fun refreshWorkspace() {
+    fun refreshWorkspace(autoOpenLatestPlan: Boolean = false) {
         val profile = _formState.value.currentAgentProfile
-        checkExistingPlans(profile)
+        checkExistingPlans(profile, autoOpenLatestPlan = autoOpenLatestPlan)
     }
 
-    private fun checkExistingPlans(profile: AuthMeResponse?) {
+    private fun checkExistingPlans(
+        profile: AuthMeResponse?,
+        autoOpenLatestPlan: Boolean = true
+    ) {
+        val isClientRole = isCurrentUserClientRole(profile)
         if (isLocalPreviewMode) {
             val clients = localPreviewClients.toList()
-            val hasAnyPfp = clients.any { it.hasAnyPfp }
-            if (!hasAnyPfp) {
+            val latestPlanClient = selectLatestPlanClient(clients)
+            if (latestPlanClient == null) {
                 prepareFreshOnboarding(
                     profile = profile,
                     draftClient = null,
@@ -157,6 +165,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
                 _workspaceState.value = WorkspaceLoadState.NeedsOnboarding
             } else {
+                if (autoOpenLatestPlan) {
+                    openClientDashboard(latestPlanClient, openedAutoForClient = isClientRole)
+                }
                 _workspaceState.value = WorkspaceLoadState.Ready(clients)
             }
             return
@@ -169,13 +180,18 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     val allClients = res.data.data
                     val role = profile?.role?.trim()?.lowercase()
                     val isAdmin = role in setOf("admin", "super_admin")
-                    val relevantClients = if (!isAdmin && profile?.agentId != null && allClients.any { it.agentId != null }) {
+                    val filteredClients = if (!isAdmin && profile?.agentId != null && allClients.any { it.agentId != null }) {
                         allClients.filter { it.agentId == profile.agentId || it.agentId == null }
                     } else {
                         allClients
                     }
-                    val hasAnyPfp = relevantClients.any { it.hasAnyPfp }
-                    if (!hasAnyPfp) {
+                    val relevantClients = if (filteredClients.any { it.hasAnyPfp } || !allClients.any { it.hasAnyPfp }) {
+                        filteredClients
+                    } else {
+                        allClients
+                    }
+                    val latestPlanClient = selectLatestPlanClient(relevantClients)
+                    if (latestPlanClient == null) {
                         val matchingDraft = relevantClients.firstOrNull { row ->
                             (profile?.clientId != null && row.id == profile.clientId) ||
                                 (!profile?.email.isNullOrBlank() && row.email.equals(profile?.email, ignoreCase = true))
@@ -192,12 +208,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         )
                         _workspaceState.value = WorkspaceLoadState.NeedsOnboarding
                     } else {
-                        _workspaceState.value = WorkspaceLoadState.Ready(relevantClients)
-                        val isClientRole = role == "client" ||
-                            (profile != null && profile.agentId == null && role !in setOf("agent", "admin", "super_admin"))
-                        if (isClientRole && relevantClients.size == 1 && relevantClients.first().hasAnyPfp) {
-                            openClientDashboard(relevantClients.first(), openedAutoForClient = true)
+                        if (autoOpenLatestPlan) {
+                            openClientDashboard(latestPlanClient, openedAutoForClient = isClientRole)
                         }
+                        _workspaceState.value = WorkspaceLoadState.Ready(relevantClients)
                     }
                 }
                 is ApiResult.Error -> {
@@ -220,7 +234,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun cancelVoluntaryOnboarding() {
-        refreshWorkspace()
+        refreshWorkspace(autoOpenLatestPlan = true)
     }
 
     private fun prepareFreshOnboarding(
@@ -823,11 +837,15 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 id = allocatedId,
                 name = draft.name.trim().ifBlank { draft.goalCategory.title }
             )
-            state.copy(
+            val updated = state.copy(
                 goals = state.goals + finalGoal,
                 declinedSuggestions = state.declinedSuggestions.filterNot { it.type == finalGoal.goalCategory },
                 errorMessage = null
             )
+            if (finalGoal.goalCategory == GoalCategoryType.CAPITAL_PRESERVE) {
+                maybeOfferLegacyAfterCapitalPreserve(updated, finalGoal)?.let { return@update it }
+            }
+            transitionToStep(updated, nextStepAfterStep(updated, fromStep = 7))
         }
     }
 
@@ -2240,10 +2258,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             )
             lastSubmittedFirstRunRequest = request
-            val initialWizard = ReviewWizardCalculator.buildInitialState(
+            val initialWizard = attachPostCalcBalancerIfNeeded(
                 dashboard = localDashboard,
-                calculation = localDashboard.calculation,
-                autoOpen = true
+                wizard = ReviewWizardCalculator.buildInitialState(
+                    dashboard = localDashboard,
+                    calculation = localDashboard.calculation,
+                    autoOpen = true
+                )
             )
             if (initialWizard.isActive) {
                 PfpAnalyticsTracker.trackWizardStarted(
@@ -2376,10 +2397,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         overrideRiskExplanation = serverRiskExp,
                         rawDebugExchange = enrichedFirstRun.rawDebugExchange
                     )
-                    val initialWizard = ReviewWizardCalculator.buildInitialState(
+                    val initialWizard = attachPostCalcBalancerIfNeeded(
                         dashboard = builtDashboard,
-                        calculation = builtDashboard.calculation,
-                        autoOpen = true
+                        wizard = ReviewWizardCalculator.buildInitialState(
+                            dashboard = builtDashboard,
+                            calculation = builtDashboard.calculation,
+                            autoOpen = true
+                        )
                     )
                     if (initialWizard.isActive) {
                         PfpAnalyticsTracker.trackWizardStarted(
@@ -2440,7 +2464,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     fun finishResultAndOpenWorkspace() {
         _dashboardState.value = DashboardUiState()
         _formState.update { it.copy(firstRunResult = null) }
-        refreshWorkspace()
+        refreshWorkspace(autoOpenLatestPlan = true)
     }
 
     // ==================== DASHBOARD & REPORTS ====================
@@ -3515,7 +3539,409 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         .ifEmpty { rebuiltWizard.selectedProductIds },
                     submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds,
                     syncNotice = "План обновлён: «${scenario.title}»",
-                    budgetBalancer = BudgetBalancerUiState(isOpen = false)
+                    budgetBalancer = BudgetBalancerUiState(isOpen = false),
+                    postCalcBalancer = PostCalcGoalBalancerState(stage = PostCalcBalancerStage.NONE)
+                )
+            )
+        }
+    }
+
+    // ==================== INTERACTIVE POST-CALC GOAL BALANCING ====================
+
+    private fun attachPostCalcBalancerIfNeeded(
+        dashboard: ClientDashboardData,
+        wizard: ReviewWizardState
+    ): ReviewWizardState {
+        if (!wizard.isActive) return wizard
+        val overview = PresentationInsightsEngine.computePlanMonthlyOverview(
+            dashboard = dashboard,
+            calculation = dashboard.calculation,
+            wizardState = wizard
+        )
+        val balancerState = PostCalcGoalBalancerEngine.buildInitialState(
+            dashboard = dashboard,
+            calculation = dashboard.calculation,
+            overview = overview
+        )
+        return wizard.copy(postCalcBalancer = balancerState)
+    }
+
+    fun enterPostCalcGoalTuning() {
+        _dashboardState.update { state ->
+            val current = state.reviewWizard.postCalcBalancer
+            if (current.items.isEmpty()) return@update state
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    postCalcBalancer = current.copy(
+                        stage = PostCalcBalancerStage.TUNING,
+                        errorMessage = null
+                    )
+                )
+            )
+        }
+    }
+
+    fun keepPlanAsIsAfterCalculation() {
+        postCalcRecalcJob?.cancel()
+        postCalcRecalcJob = null
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    currentStep = ReviewWizardStep.INTRO,
+                    currentGoalStepIndex = -1,
+                    postCalcBalancer = PostCalcGoalBalancerState(stage = PostCalcBalancerStage.NONE)
+                )
+            )
+        }
+    }
+
+    fun backToPostCalcBalancerDecision() {
+        val current = _dashboardState.value.reviewWizard.postCalcBalancer
+        if (current.isRecalculating || current.isCommitting) return
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                        stage = PostCalcBalancerStage.DECISION,
+                        errorMessage = null
+                    )
+                )
+            )
+        }
+    }
+
+    fun stepPostCalcGoalAmount(goalIndex: Int, direction: Int) {
+        updatePostCalcTunableItem(goalIndex) { item ->
+            PostCalcGoalBalancerEngine.stepAmount(item, direction)
+        }
+    }
+
+    fun updatePostCalcGoalAmountInput(goalIndex: Int, rawText: String) {
+        updatePostCalcTunableItem(goalIndex) { item ->
+            PostCalcGoalBalancerEngine.updateAmountInput(item, rawText)
+        }
+    }
+
+    fun stepPostCalcGoalTerm(goalIndex: Int, deltaYears: Int) {
+        updatePostCalcTunableItem(goalIndex) { item ->
+            PostCalcGoalBalancerEngine.stepTermYears(item, deltaYears)
+        }
+    }
+
+    fun updatePostCalcGoalTermInput(goalIndex: Int, rawText: String) {
+        updatePostCalcTunableItem(goalIndex) { item ->
+            PostCalcGoalBalancerEngine.updateTermInput(item, rawText)
+        }
+    }
+
+    private fun updatePostCalcTunableItem(
+        goalIndex: Int,
+        transform: (com.example.ui.dashboard.review.TunableGoalItem) -> com.example.ui.dashboard.review.TunableGoalItem
+    ) {
+        _dashboardState.update { state ->
+            val balancer = state.reviewWizard.postCalcBalancer
+            if (balancer.isRecalculating || balancer.isCommitting) return@update state
+            val updatedItems = balancer.items.map { item ->
+                if (item.goalIndex == goalIndex) transform(item) else item
+            }
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    postCalcBalancer = balancer.copy(
+                        items = updatedItems,
+                        errorMessage = null
+                    )
+                )
+            )
+        }
+    }
+
+    fun recalculatePostCalcGoals() {
+        val currentState = _dashboardState.value
+        val dashboard = currentState.dashboard ?: return
+        val calculation = dashboard.calculation ?: return
+        val balancer = currentState.reviewWizard.postCalcBalancer
+        if (!balancer.isActive || balancer.isRecalculating || balancer.isCommitting) return
+
+        postCalcRecalcJob?.cancel()
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                        isRecalculating = true,
+                        errorMessage = null
+                    )
+                )
+            )
+        }
+
+        val itemsSnapshot = balancer.items
+        if (isLocalPreviewMode) {
+            var localCalc = calculation
+            itemsSnapshot.forEach { item ->
+                val sub = PostCalcGoalBalancerEngine.buildGoalEditSubmission(item)
+                localCalc = GoalEditHelper.applyLocalPreviewRecalculation(localCalc, sub)
+            }
+            val allIndices = localCalc.goals.indices.toList()
+            _dashboardState.update { state ->
+                val updated = PostCalcGoalBalancerEngine.applyRecalculatedResponse(
+                    state = state.reviewWizard.postCalcBalancer,
+                    requestGoalIndices = allIndices,
+                    recalculatedResponse = localCalc,
+                    excludedLifeMonthlyOnly = null
+                )
+                state.copy(
+                    reviewWizard = state.reviewWizard.copy(postCalcBalancer = updated)
+                )
+            }
+            return
+        }
+
+        val (includedIndices, statelessReq) = PostCalcGoalBalancerEngine.buildStatelessRecalcRequest(
+            dashboard = dashboard,
+            calculation = calculation,
+            items = itemsSnapshot
+        )
+        val excludedLifeMonthly = calculation.goals.mapIndexedNotNull { idx, goal ->
+            val raw = dashboard.rawGoals.firstOrNull { it.id != null && it.id == goal.goalId }
+                ?: dashboard.rawGoals.getOrNull(idx)
+            val typeId = GoalEditHelper.resolveGoalTypeId(goal, raw)
+            if (GoalEditHelper.isLifeGoal(typeId, goal.goalType)) {
+                PortfolioAnalytics.effectiveMonthlyReplenishment(goal).coerceAtLeast(0.0)
+            } else {
+                null
+            }
+        }.sum()
+
+        postCalcRecalcJob = viewModelScope.launch {
+            when (val res = repository.calculateClientPlan(statelessReq)) {
+                is ApiResult.Success -> {
+                    _dashboardState.update { state ->
+                        if (!state.reviewWizard.postCalcBalancer.isActive) return@update state
+                        val updated = PostCalcGoalBalancerEngine.applyRecalculatedResponse(
+                            state = state.reviewWizard.postCalcBalancer,
+                            requestGoalIndices = includedIndices,
+                            recalculatedResponse = res.data,
+                            excludedLifeMonthlyOnly = excludedLifeMonthly
+                        )
+                        state.copy(
+                            reviewWizard = state.reviewWizard.copy(postCalcBalancer = updated)
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update { state ->
+                        state.copy(
+                            reviewWizard = state.reviewWizard.copy(
+                                postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                                    isRecalculating = false,
+                                    errorMessage = res.message
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun proceedToPlanFromPostCalcBalancer() {
+        val currentState = _dashboardState.value
+        val dashboard = currentState.dashboard ?: return
+        val calculation = dashboard.calculation ?: return
+        val balancer = currentState.reviewWizard.postCalcBalancer
+        if (!balancer.isActive || balancer.isCommitting || balancer.isRecalculating) return
+
+        val modifiedItems = balancer.items.filter { it.isModifiedFromInitial }
+        if (modifiedItems.isEmpty()) {
+            keepPlanAsIsAfterCalculation()
+            return
+        }
+
+        _dashboardState.update { state ->
+            state.copy(
+                reviewWizard = state.reviewWizard.copy(
+                    postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                        isCommitting = true,
+                        errorMessage = null
+                    )
+                )
+            )
+        }
+
+        if (isLocalPreviewMode) {
+            var localCalc = calculation
+            modifiedItems.forEach { item ->
+                val sub = PostCalcGoalBalancerEngine.buildGoalEditSubmission(item)
+                localCalc = GoalEditHelper.applyLocalPreviewRecalculation(localCalc, sub)
+            }
+            commitPostCalcTunedPlan(localCalc, modifiedItems)
+            return
+        }
+
+        val profile = _formState.value.currentAgentProfile
+        val isClientRole = isCurrentUserClientRole(profile)
+        val fullReq = PostCalcGoalBalancerEngine.buildFullCommitRequest(
+            dashboard = dashboard,
+            calculation = calculation,
+            items = balancer.items
+        )
+
+        postCalcRecalcJob = viewModelScope.launch {
+            var finalResult: ApiResult<CalculationResponse>? = null
+
+            if (isClientRole) {
+                var needsFullFallback = false
+                for (item in modifiedItems) {
+                    val payload = PostCalcGoalBalancerEngine.buildUpdatedPayloadForItem(item)
+                    val stepResult = if (item.goalId != null) {
+                        repository.recalculateGoal(goalId = item.goalId, goal = payload)
+                    } else {
+                        needsFullFallback = true
+                        break
+                    }
+                    when (stepResult) {
+                        is ApiResult.Success -> finalResult = stepResult
+                        is ApiResult.Error -> {
+                            if (stepResult.code == 404 || stepResult.code == 405) {
+                                needsFullFallback = true
+                                break
+                            } else {
+                                finalResult = stepResult
+                                break
+                            }
+                        }
+                    }
+                }
+                if (needsFullFallback) {
+                    finalResult = repository.calculateClientPlan(fullReq)
+                }
+            } else {
+                finalResult = repository.calculateClientPlan(fullReq)
+            }
+
+            when (val res = finalResult) {
+                is ApiResult.Success -> {
+                    val serverCalc = res.data
+                    if (serverCalc.goals.isEmpty()) {
+                        _dashboardState.update { state ->
+                            state.copy(
+                                reviewWizard = state.reviewWizard.copy(
+                                    postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                                        isCommitting = false,
+                                        errorMessage = "Сервер вернул пустой список целей при сохранении"
+                                    )
+                                )
+                            )
+                        }
+                        return@launch
+                    }
+
+                    lastSubmittedFirstRunRequest = lastSubmittedFirstRunRequest?.let { prev ->
+                        val prevGoals = prev.goals.orEmpty().toMutableList()
+                        for (item in modifiedItems) {
+                            val p = PostCalcGoalBalancerEngine.buildUpdatedPayloadForItem(item)
+                            if (item.goalIndex in prevGoals.indices) {
+                                prevGoals[item.goalIndex] = prevGoals[item.goalIndex].copy(
+                                    name = p.name,
+                                    targetAmount = p.targetAmount,
+                                    desiredMonthlyIncome = p.desiredMonthlyIncome,
+                                    termMonths = p.termMonths,
+                                    riskProfile = p.riskProfile,
+                                    riskProfileExtended = p.riskProfileExtended,
+                                    initialCapital = p.initialCapital,
+                                    monthlyReplenishment = p.monthlyReplenishment
+                                )
+                            }
+                        }
+                        prev.copy(goals = prevGoals)
+                    }
+
+                    commitPostCalcTunedPlan(serverCalc, modifiedItems)
+                }
+                is ApiResult.Error -> {
+                    _dashboardState.update { state ->
+                        state.copy(
+                            reviewWizard = state.reviewWizard.copy(
+                                postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                                    isCommitting = false,
+                                    errorMessage = res.message
+                                )
+                            )
+                        )
+                    }
+                }
+                null -> {
+                    _dashboardState.update { state ->
+                        state.copy(
+                            reviewWizard = state.reviewWizard.copy(
+                                postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                                    isCommitting = false,
+                                    errorMessage = "Не удалось сохранить обновлённые параметры целей"
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun commitPostCalcTunedPlan(
+        newCalculation: CalculationResponse,
+        modifiedItems: List<com.example.ui.dashboard.review.TunableGoalItem>
+    ) {
+        _dashboardState.update { state ->
+            val dash = state.dashboard ?: return@update state
+            val mutableRawGoals = dash.rawGoals.toMutableList()
+            for (item in modifiedItems) {
+                val payload = PostCalcGoalBalancerEngine.buildUpdatedPayloadForItem(item)
+                val updatedDto = newCalculation.goals.firstOrNull { g ->
+                    item.goalId != null && g.goalId == item.goalId
+                } ?: newCalculation.goals.getOrNull(item.goalIndex)
+                val nextMonthly = updatedDto?.let { PortfolioAnalytics.effectiveMonthlyReplenishment(it) }
+                    ?: item.monthlyReplenishment
+                val rawIdx = mutableRawGoals.indexOfFirst { r ->
+                    item.goalId != null && r.id == item.goalId
+                }.takeIf { it >= 0 } ?: item.goalIndex.takeIf { it in mutableRawGoals.indices }
+                if (rawIdx != null) {
+                    val old = mutableRawGoals[rawIdx]
+                    mutableRawGoals[rawIdx] = old.copy(
+                        name = payload.name,
+                        targetAmount = payload.desiredMonthlyIncome ?: payload.targetAmount ?: old.targetAmount,
+                        initialCapital = payload.initialCapital,
+                        monthlyReplenishment = payload.monthlyReplenishment ?: nextMonthly,
+                        termMonths = payload.termMonths,
+                        riskProfile = payload.riskProfile
+                    )
+                }
+            }
+
+            val updatedDashboard = dash.copy(
+                calculation = newCalculation,
+                rawGoals = mutableRawGoals,
+                rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
+            )
+
+            if (isLocalPreviewMode) {
+                localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
+            }
+
+            val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
+                dashboard = updatedDashboard,
+                calculation = newCalculation,
+                autoOpen = true
+            )
+
+            state.copy(
+                dashboard = updatedDashboard,
+                reviewWizard = rebuiltWizard.copy(
+                    isActive = true,
+                    currentStep = ReviewWizardStep.INTRO,
+                    currentGoalStepIndex = -1,
+                    selectedProductIds = state.reviewWizard.selectedProductIds
+                        .ifEmpty { rebuiltWizard.selectedProductIds },
+                    submittedCheckoutIds = state.reviewWizard.submittedCheckoutIds,
+                    postCalcBalancer = PostCalcGoalBalancerState(stage = PostCalcBalancerStage.NONE)
                 )
             )
         }
@@ -4827,6 +5253,29 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         fun randomCalculationMinimumDurationMs(
             random: kotlin.random.Random = kotlin.random.Random
         ): Long = random.nextLong(MIN_PLAN_CALC_DURATION_MS, MAX_PLAN_CALC_DURATION_MS + 1L)
+
+        private fun normalizeTimestampForSort(raw: String?): String? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return if (trimmed.length >= 11 && trimmed[10] == ' ') {
+                trimmed.substring(0, 10) + "T" + trimmed.substring(11)
+            } else {
+                trimmed
+            }
+        }
+
+        fun selectLatestPlanClient(clients: List<AgentClientRow>): AgentClientRow? {
+            val withPlan = clients.filter { it.hasAnyPfp }
+            if (withPlan.isEmpty()) return null
+            return withPlan.maxWithOrNull(
+                compareBy<AgentClientRow> { row ->
+                    listOfNotNull(
+                        normalizeTimestampForSort(row.updatedAt),
+                        normalizeTimestampForSort(row.lastRebalanceAt),
+                        normalizeTimestampForSort(row.createdAt)
+                    ).maxOrNull().orEmpty()
+                }.thenBy { it.id }
+            )
+        }
 
         fun syncCreditsFromExpenses(
             expenseMortgage: Double,

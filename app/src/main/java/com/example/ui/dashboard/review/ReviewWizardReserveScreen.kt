@@ -1,10 +1,13 @@
 package com.example.ui.dashboard.review
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -277,28 +280,46 @@ fun ReserveStoryScreen(
         )
     }
 
+    val bodyAnnotated = remember(bodyCopy) {
+        buildAnnotatedString {
+            append(bodyCopy.prefix)
+            if (!bodyCopy.boldHighlight.isNullOrBlank()) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = CharcoalOnBackground)) {
+                    append(bodyCopy.boldHighlight)
+                }
+            }
+            append(bodyCopy.suffix)
+        }
+    }
+
+    val reveal = rememberAthenaPresentationChoreography(
+        transitionKey = "reserve_story_${goalStep.id}",
+        messageLength = bodyAnnotated.length,
+        animateEntrance = animateEntrance,
+        thinkingDurationMs = 620L,
+        pauseAfterTextMs = 220L
+    )
+
     val easeOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val b1 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b2 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b3 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b4 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
 
-    LaunchedEffect(goalStep.id, animateEntrance) {
+    LaunchedEffect(goalStep.id, reveal.isUiVisible, animateEntrance) {
+        if (!reveal.isUiVisible) return@LaunchedEffect
+        onStepRevealed()
         if (animateEntrance) {
-            launch { b1.animateTo(1f, tween(320, easing = easeOut)) }
-            launch { delay(80); b2.animateTo(1f, tween(340, easing = easeOut)) }
-            launch { delay(150); b3.animateTo(1f, tween(340, easing = easeOut)) }
-            launch { delay(220); b4.animateTo(1f, tween(320, easing = easeOut)) }
-            onStepRevealed()
+            launch { b2.animateTo(1f, tween(360, easing = easeOut)) }
+            launch { delay(95); b3.animateTo(1f, tween(360, easing = easeOut)) }
+            launch { delay(185); b4.animateTo(1f, tween(360, easing = easeOut)) }
         } else {
-            b1.snapTo(1f)
             b2.snapTo(1f)
             b3.snapTo(1f)
             b4.snapTo(1f)
         }
     }
 
-    val slidePx = with(LocalDensity.current) { 12.dp.toPx() }
+    val slidePx = with(LocalDensity.current) { 14.dp.toPx() }
 
     Column(
         modifier = modifier
@@ -306,46 +327,57 @@ fun ReserveStoryScreen(
             .testTag("wizard_reserve_story_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // BLOCK 1: Athena's voice
-        ReserveAthenaVoiceCard(
+        // BLOCK 1: Athena's voice (AI-first)
+        AthenaPresentationVoiceCard(
+            badgeTag = "АФИНА • ФУНДАМЕНТ ПЛАНА",
             headline = headline,
-            bodyCopy = bodyCopy,
-            modifier = Modifier.graphicsLayer {
-                alpha = b1.value
-                translationY = (1f - b1.value) * slidePx
-            }
+            body = bodyAnnotated,
+            revealState = reveal,
+            thinkingLabel = "Афина оценивает запас прочности вашей подушки",
+            cardTestTag = "reserve_athena_voice_card"
         )
 
-        // BLOCK 2: Family safety margin scale (0..6 months with 3m Golden Standard)
-        ReserveSafetyMarginCard(
-            metrics = metrics,
-            insight = safetyInsight,
-            modifier = Modifier.graphicsLayer {
-                alpha = b2.value
-                translationY = (1f - b2.value) * slidePx
-            }
-        )
+        AnimatedVisibility(
+            visible = reveal.isUiVisible,
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 18 }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // BLOCK 2: Family safety margin scale (0..6 months with 3m Golden Standard)
+                ReserveSafetyMarginCard(
+                    metrics = metrics,
+                    insight = safetyInsight,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b2.value
+                        translationY = (1f - b2.value) * slidePx
+                    }
+                )
 
-        // BLOCK 3: Unified Money Work Card (instrument + 3 key metrics + comparison vs ordinary account)
-        ReserveMoneyWorkCard(
-            instrumentCopy = instrumentCopy,
-            metrics = metrics,
-            modifier = Modifier.graphicsLayer {
-                alpha = b3.value
-                translationY = (1f - b3.value) * slidePx
-            }
-        )
+                // BLOCK 3: Unified Money Work Card (instrument + 3 key metrics + comparison vs ordinary account)
+                ReserveMoneyWorkCard(
+                    instrumentCopy = instrumentCopy,
+                    metrics = metrics,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b3.value
+                        translationY = (1f - b3.value) * slidePx
+                    }
+                )
 
-        // BLOCK 4: Quick Questions to Athena
-        AthenaQuickQaSection(
-            stepKey = goalStep.id,
-            questions = questions,
-            headerTitle = "Хотите уточнить детали? Спросите Афину:",
-            modifier = Modifier.graphicsLayer {
-                alpha = b4.value
-                translationY = (1f - b4.value) * slidePx
+                // BLOCK 4: Quick Questions to Athena
+                AthenaQuickQaSection(
+                    stepKey = goalStep.id,
+                    questions = questions,
+                    headerTitle = "Хотите уточнить детали? Спросите Афину:",
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b4.value
+                        translationY = (1f - b4.value) * slidePx
+                    }
+                )
             }
-        )
+        }
     }
 }
 

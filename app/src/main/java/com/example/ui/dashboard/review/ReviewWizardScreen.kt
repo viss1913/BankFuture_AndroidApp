@@ -70,6 +70,7 @@ import com.example.data.model.AuthMeResponse
 import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
 import com.example.ui.dashboard.ReportUiState
+import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -101,7 +102,8 @@ data class ReviewWizardCallbacks(
     val onRetryBudgetBalancer: () -> Unit = {},
     val onApplyBudgetBalancerScenario: (BudgetBalancerScenario) -> Unit = {},
     val onOpenDepositAgent: () -> Unit = {},
-    val onOpenHtmlReport: () -> Unit = {}
+    val onOpenHtmlReport: () -> Unit = {},
+    val postCalcBalancerCallbacks: PostCalcGoalBalancerCallbacks = PostCalcGoalBalancerCallbacks()
 )
 
 @Composable
@@ -114,6 +116,14 @@ fun ReviewWizardScreen(
     callbacks: ReviewWizardCallbacks,
     agentProfile: AuthMeResponse? = null
 ) {
+    if (wizardState.postCalcBalancer.isActive) {
+        PostCalcGoalBalancerFlow(
+            state = wizardState.postCalcBalancer,
+            callbacks = callbacks.postCalcBalancerCallbacks
+        )
+        return
+    }
+
     BackHandler {
         if (wizardState.previousStepOrNull() != null) {
             callbacks.onPreviousStep()
@@ -348,10 +358,7 @@ private fun WizardFinalBody(
             }
         )
 
-        AnimatedVisibility(
-            visible = contentVisible,
-            enter = fadeIn(tween(240)) + expandVertically(tween(260))
-        ) {
+        AthenaStepUiReveal(visible = contentVisible) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // Top summary hero block
                 MonthlyPaymentHeroCard(

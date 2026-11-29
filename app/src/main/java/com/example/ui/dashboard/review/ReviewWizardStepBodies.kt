@@ -38,11 +38,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
+import com.example.R
 import com.example.data.model.CalculatedGoalResultDto
 import com.example.data.model.ClientDashboardData
 import com.example.data.model.PortfolioInstrumentLine
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.onboarding.components.AthenaLeafSeal
+import com.example.ui.onboarding.components.AthenaRevealPhase
 import com.example.ui.onboarding.components.AthenaThinkingLoader
 import com.example.ui.onboarding.components.rememberAthenaChoreography
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
@@ -57,9 +71,206 @@ import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.TerracottaError
 import com.example.util.OnboardingFormatters
+import kotlinx.coroutines.delay
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+
+@Stable
+class AthenaPresentationRevealState(
+    val phase: AthenaRevealPhase,
+    val visibleChars: Int,
+    val isThinking: Boolean,
+    val isTyping: Boolean,
+    val isUiVisible: Boolean,
+    val skipToReady: () -> Unit
+) {
+    fun sliceAnnotated(full: AnnotatedString): AnnotatedString {
+        if (!isTyping) return full
+        val safeLen = visibleChars.coerceIn(0, full.length)
+        return buildAnnotatedString {
+            append(full.subSequence(0, safeLen))
+            append("▍")
+        }
+    }
+
+    fun slicePlain(full: String): String {
+        if (!isTyping) return full
+        val safeLen = visibleChars.coerceIn(0, full.length)
+        return "${full.take(safeLen)}▍"
+    }
+}
+
+@Composable
+fun rememberAthenaPresentationChoreography(
+    transitionKey: Any,
+    messageLength: Int,
+    animateEntrance: Boolean,
+    thinkingDurationMs: Long = 620L,
+    pauseAfterTextMs: Long = 220L,
+    charsPerTick: Int = 3,
+    tickDelayMs: Long = 14L
+): AthenaPresentationRevealState {
+    val latestLen = rememberUpdatedState(messageLength)
+    var phase by remember(transitionKey) {
+        mutableStateOf(if (animateEntrance) AthenaRevealPhase.THINKING else AthenaRevealPhase.READY)
+    }
+    var visibleChars by remember(transitionKey) {
+        mutableIntStateOf(if (animateEntrance) 0 else messageLength)
+    }
+    var isSkipped by remember(transitionKey) { mutableStateOf(!animateEntrance) }
+
+    LaunchedEffect(transitionKey, isSkipped, animateEntrance) {
+        if (!animateEntrance || isSkipped) {
+            visibleChars = latestLen.value
+            phase = AthenaRevealPhase.READY
+            return@LaunchedEffect
+        }
+
+        phase = AthenaRevealPhase.THINKING
+        visibleChars = 0
+        delay(thinkingDurationMs)
+
+        phase = AthenaRevealPhase.TYPING
+        while (visibleChars < latestLen.value) {
+            visibleChars = (visibleChars + charsPerTick).coerceAtMost(latestLen.value)
+            delay(tickDelayMs)
+        }
+
+        phase = AthenaRevealPhase.PAUSE_BEFORE_UI
+        delay(pauseAfterTextMs)
+
+        phase = AthenaRevealPhase.READY
+    }
+
+    val isThinking = phase == AthenaRevealPhase.THINKING
+    val isTyping = phase == AthenaRevealPhase.TYPING
+    val isUiVisible = phase == AthenaRevealPhase.READY
+
+    return remember(phase, visibleChars, isThinking, isTyping, isUiVisible) {
+        AthenaPresentationRevealState(
+            phase = phase,
+            visibleChars = visibleChars,
+            isThinking = isThinking,
+            isTyping = isTyping,
+            isUiVisible = isUiVisible,
+            skipToReady = { isSkipped = true }
+        )
+    }
+}
+
+@Composable
+fun AthenaPresentationVoiceCard(
+    badgeTag: String,
+    headline: String,
+    body: AnnotatedString,
+    revealState: AthenaPresentationRevealState,
+    thinkingLabel: String = "Афина готовит разбор этого раздела",
+    compact: Boolean = false,
+    accentBorder: Boolean = false,
+    cardTestTag: String = "presentation_athena_voice_card",
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = PureCardSurface,
+        border = BorderStroke(
+            width = if (accentBorder) 1.2.dp else 1.dp,
+            color = if (accentBorder) BrassSecondary.copy(alpha = 0.42f) else SubtleHairlineOutline
+        ),
+        shadowElevation = 1.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                revealState.skipToReady()
+            }
+            .testTag(cardTestTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = 18.dp,
+                vertical = if (compact) 14.dp else 18.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_athena_avatar),
+                        contentDescription = "Афина",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .border(1.2.dp, BrassSecondary.copy(alpha = 0.7f), CircleShape)
+                    )
+                    Text(
+                        text = if (revealState.isThinking) "АФИНА • АНАЛИЗИРУЕТ" else badgeTag,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            letterSpacing = 0.75.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = BrassSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (revealState.isThinking || revealState.isTyping) {
+                    Text(
+                        text = "Показать всё",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedSageOnSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Text(
+                text = headline,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = if (compact) 20.sp else 21.sp,
+                    lineHeight = if (compact) 25.sp else 27.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = EmeraldPrimary
+            )
+
+            AnimatedContent(
+                targetState = revealState.isThinking,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(150))
+                },
+                label = "presentation_athena_thinking_switch"
+            ) { thinking ->
+                if (thinking) {
+                    AthenaThinkingLoader(label = thinkingLabel)
+                } else {
+                    Text(
+                        text = revealState.sliceAnnotated(body),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = if (compact) 13.5.sp else 14.5.sp,
+                            lineHeight = if (compact) 19.sp else 21.sp
+                        ),
+                        color = CharcoalOnBackground.copy(alpha = 0.88f)
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * Editorial Athena speech card placed at the very top of every presentation screen.
@@ -81,8 +292,8 @@ fun AthenaStepSpeechCard(
         rememberAthenaChoreography(
             transitionKey = transitionKey,
             message = message,
-            thinkingDurationMs = 300L,
-            pauseAfterTextMs = 130L
+            thinkingDurationMs = 620L,
+            pauseAfterTextMs = 220L
         )
     } else {
         null

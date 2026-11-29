@@ -85,8 +85,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.DraftChild
 import com.example.ui.onboarding.OnboardingFormState
+import com.example.ui.onboarding.components.AthenaChoreographyState
+import com.example.ui.onboarding.components.AthenaEditorialStepHeader
 import com.example.ui.onboarding.components.AthenaLeafSeal
 import com.example.ui.onboarding.components.AthenaScripts
+import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.onboarding.components.DateDotsVisualTransformation
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
@@ -116,7 +119,8 @@ fun OnboardingStep2FamilyScreen(
     onChildBirthDateChange: (Long, String) -> Unit,
     onRemoveChild: (Long) -> Unit,
     scrollState: ScrollState? = null,
-    scrollContentCoords: LayoutCoordinates? = null
+    scrollContentCoords: LayoutCoordinates? = null,
+    choreography: AthenaChoreographyState? = null
 ) {
     val maritalOptions = remember { maritalOptionsForGender(null) }
     val dateMask = remember { DateDotsVisualTransformation() }
@@ -202,64 +206,21 @@ fun OnboardingStep2FamilyScreen(
             .animateContentSize(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Unified Athena header block (Title + badge + concise 1-2 line guidance)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("athena_step2_header_block"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Семья и дети",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 29.sp,
-                    lineHeight = 35.sp
-                ),
-                color = EmeraldPrimary,
-                modifier = Modifier.testTag("onboarding_step2_headline")
-            )
+        // Unified Athena header block with AI thinking + streaming text
+        AthenaEditorialStepHeader(
+            step = 2,
+            title = "Семья и дети",
+            message = athenaMessage,
+            choreography = choreography,
+            headerTestTag = "athena_step2_header_block",
+            headlineTestTag = "onboarding_step2_headline"
+        )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        AthenaStepUiReveal(visible = choreography?.isUiVisible ?: true) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                AthenaLeafSeal(size = 22.dp)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "АФИНА",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = EmeraldPrimary
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrassSecondary
-                    )
-                    Text(
-                        text = "ФИНАНСОВЫЙ СОВЕТНИК",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = MutedSageOnSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = athenaMessage,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp
-                ),
-                color = CharcoalOnBackground.copy(alpha = 0.82f)
-            )
-        }
 
         // Card 1: Inclusive gender-neutral marital status selector
         Surface(
@@ -415,6 +376,8 @@ fun OnboardingStep2FamilyScreen(
         // Guaranteed scroll runway while adding/editing children so the Children card can scroll all the way to the top
         if (state.children.isNotEmpty() && (isImeVisible || activeScrollTargetChildId != null)) {
             Spacer(modifier = Modifier.height(260.dp))
+        }
+            }
         }
     }
 

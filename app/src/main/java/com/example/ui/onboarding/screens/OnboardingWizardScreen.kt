@@ -191,9 +191,22 @@ fun OnboardingWizardScreen(
         label = "onboarding_progress"
     )
 
-    val athenaBody = AthenaScripts.conciseBodyForStep(state)
+    val step1ShowsNameInputs = state.isVoluntaryLaunch || state.knowledgeStatus?.hasName != true
+    val athenaBody = if (state.step == 1) {
+        if (step1ShowsNameInputs) {
+            "Подскажите ваше имя, пол и дату рождения — это поможет рассчитать горизонт накоплений и подобрать стратегию для вашей семьи."
+        } else {
+            "Это поможет рассчитать горизонт накоплений, пенсионные цели и подобрать комфортную стратегию для вашей семьи."
+        }
+    } else {
+        AthenaScripts.conciseBodyForStep(state)
+    }
     val choreographyKey = if (state.step == 7) {
-        "7:${state.goalFlowSubStep}"
+        if (state.goalFlowSubStep == GoalFlowSubStep.AI_SUGGESTIONS) {
+            "7:AI:${state.currentSuggestionIndex}"
+        } else {
+            "7:${state.goalFlowSubStep}"
+        }
     } else {
         state.step.toString()
     }
@@ -201,16 +214,8 @@ fun OnboardingWizardScreen(
         transitionKey = choreographyKey,
         message = athenaBody,
         isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
-        thinkingDurationMs = when (state.step) {
-            1, 2, 3, 4, 5, 6, 7, 8 -> 0L
-            11 -> 450L
-            else -> 1200L
-        },
-        pauseAfterTextMs = when (state.step) {
-            1, 2, 3, 4, 5, 6, 7, 8 -> 0L
-            11 -> 300L
-            else -> 1000L
-        }
+        thinkingDurationMs = if (state.step == 11) 550L else 750L,
+        pauseAfterTextMs = 260L
     )
     val isStep1 = state.step == 1
     val isStep2 = state.step == 2
@@ -222,19 +227,20 @@ fun OnboardingWizardScreen(
     val isStep8 = state.step == 8
     var showZeroExpensesConfirmDialog by remember { mutableStateOf(false) }
     val ctaRevealAlpha by animateFloatAsState(
-        targetValue = if (isStep1 || isStep2 || isStep3 || isStep4 || isStep5 || isStep6 || isStep7 || isStep8 || choreography.isUiVisible || state.isSubmitting) 1f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        targetValue = if (choreography.isUiVisible || state.isSubmitting) 1f else 0f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "bottom_cta_reveal"
     )
     val isPrimaryButtonVisuallyActive = when {
+        !choreography.isUiVisible -> false
         isStep1 -> state.isStep1Ready && !state.isSubmitting
         isStep2 -> state.isStep2Ready && !state.isSubmitting
         isStep3 -> state.isStep3Ready && !state.isSubmitting
         isStep4 || isStep5 || isStep6 || isStep7 || isStep8 -> !state.isSubmitting
-        else -> choreography.isUiVisible && !state.isSubmitting
+        else -> !state.isSubmitting
     }
     val isPrimaryButtonEnabled = if (isStep3 || isStep4 || isStep5 || isStep6 || isStep7 || isStep8) {
-        !state.isSubmitting
+        choreography.isUiVisible && !state.isSubmitting
     } else {
         isPrimaryButtonVisuallyActive
     }
@@ -267,7 +273,12 @@ fun OnboardingWizardScreen(
                             .navigationBarsPadding()
                             .imePadding()
                     ) {
-                        if (isStep4) {
+                        AnimatedVisibility(
+                            visible = isStep4 && choreography.isUiVisible,
+                            enter = fadeIn(tween(340, easing = FastOutSlowInEasing)) +
+                                expandVertically(tween(320, easing = FastOutSlowInEasing)),
+                            exit = fadeOut(tween(120))
+                        ) {
                             PinnedExpensesTotalBar(state = state)
                         }
                         Row(
@@ -517,7 +528,8 @@ fun OnboardingWizardScreen(
                                 onUpdateForm = onUpdateForm,
                                 onBirthDateInputChange = onBirthDateInputChange,
                                 onSubmitNext = onNextStep,
-                                questionToCardSpacing = cardGap
+                                questionToCardSpacing = cardGap,
+                                choreography = choreography
                             )
                             Spacer(modifier = Modifier.height(24.dp))
                         } else if (isStep2) {
@@ -530,7 +542,8 @@ fun OnboardingWizardScreen(
                                 onChildBirthDateChange = onChildBirthDateChange,
                                 onRemoveChild = onRemoveChild,
                                 scrollState = wizardScrollState,
-                                scrollContentCoords = scrollContentCoords
+                                scrollContentCoords = scrollContentCoords,
+                                choreography = choreography
                             )
                         } else if (isStep3) {
                             InlineFeedbackBanner(message = state.errorMessage)
@@ -539,7 +552,8 @@ fun OnboardingWizardScreen(
                                 onUpdateForm = onUpdateForm,
                                 onSubmitNext = onNextStep,
                                 scrollState = wizardScrollState,
-                                scrollContentCoords = scrollContentCoords
+                                scrollContentCoords = scrollContentCoords,
+                                choreography = choreography
                             )
                         } else if (isStep4) {
                             InlineFeedbackBanner(message = state.errorMessage)
@@ -547,7 +561,8 @@ fun OnboardingWizardScreen(
                                 state = state,
                                 onUpdateForm = onUpdateForm,
                                 scrollState = wizardScrollState,
-                                scrollContentCoords = scrollContentCoords
+                                scrollContentCoords = scrollContentCoords,
+                                choreography = choreography
                             )
                         } else if (isStep5) {
                             InlineFeedbackBanner(message = state.errorMessage)
@@ -555,7 +570,8 @@ fun OnboardingWizardScreen(
                                 state = state,
                                 onAddCredit = onAddCredit,
                                 onUpdateCredit = onUpdateCredit,
-                                onRemoveCredit = onRemoveCredit
+                                onRemoveCredit = onRemoveCredit,
+                                choreography = choreography
                             )
                         } else if (isStep6) {
                             InlineFeedbackBanner(message = state.errorMessage)
@@ -563,19 +579,22 @@ fun OnboardingWizardScreen(
                                 state = state,
                                 onAddAsset = onAddAsset,
                                 onUpdateAsset = onUpdateAsset,
-                                onRemoveAsset = onRemoveAsset
+                                onRemoveAsset = onRemoveAsset,
+                                choreography = choreography
                             )
                         } else if (isStep7) {
                             InlineFeedbackBanner(message = state.errorMessage)
                             OnboardingStep6GoalsScreen(
                                 state = state,
-                                callbacks = goalsCallbacks
+                                callbacks = goalsCallbacks,
+                                choreography = choreography
                             )
                         } else if (isStep8) {
                             InlineFeedbackBanner(message = state.errorMessage)
                             OnboardingStep8CapitalScreen(
                                 state = state,
-                                onUpdateForm = onUpdateForm
+                                onUpdateForm = onUpdateForm,
+                                choreography = choreography
                             )
                         } else {
                             // Athena message positioned cleanly at the top for steps 2..11

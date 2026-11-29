@@ -344,4 +344,39 @@ class SmartGoalAdvisorEngineTest {
         assertEquals("180000", catalogMale49.targetAmountText)
         assertEquals("65", catalogMale49.details.startAgeText)
     }
+
+    @Test
+    fun passiveIncomeForYoungClients_defaultsTo15YearsWithEngagingCopy() {
+        val male25 = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(firstName = "Артём", gender = "male", age = 25, avgMonthlyIncomeText = "250000"),
+            buildIds()
+        ).first { it.type == GoalCategoryType.PASSIVE_INCOME }
+        assertEquals("15", male25.previewGoal.termYearsText)
+        assertEquals("40", male25.previewGoal.details.startAgeText)
+        assertTrue(male25.description.contains("40"))
+        assertTrue(male25.athenaPrompt.contains("15 лет"))
+
+        val male39 = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(firstName = "Саша", gender = "male", age = 39, avgMonthlyIncomeText = "300000"),
+            buildIds()
+        ).first { it.type == GoalCategoryType.PASSIVE_INCOME }
+        assertEquals("15", male39.previewGoal.termYearsText)
+        assertEquals("54", male39.previewGoal.details.startAgeText)
+
+        val female28 = SmartGoalAdvisorEngine.buildInitialSuggestions(
+            OnboardingFormState(firstName = "Лена", gender = "female", age = 28, avgMonthlyIncomeText = "200000"),
+            buildIds()
+        ).first { it.type == GoalCategoryType.PASSIVE_INCOME }
+        assertEquals("15", female28.previewGoal.termYearsText)
+        assertEquals("43", female28.previewGoal.details.startAgeText)
+
+        val catalogYoung = SmartGoalAdvisorEngine.createDraftFromCatalog(
+            type = GoalCategoryType.PASSIVE_INCOME,
+            state = OnboardingFormState(gender = "male", age = 26, avgMonthlyIncomeText = "200000"),
+            allocateGoalId = buildIds()
+        )
+        assertEquals("15", catalogYoung.termYearsText)
+        assertEquals("41", catalogYoung.details.startAgeText)
+    }
 }
+

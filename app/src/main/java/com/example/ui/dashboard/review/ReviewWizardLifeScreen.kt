@@ -1,8 +1,12 @@
 package com.example.ui.dashboard.review
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -200,28 +204,48 @@ fun LifeStoryScreen(
         )
     }
 
+    val bodyAnnotated = remember(details) {
+        buildAnnotatedString {
+            append("Резерв защитит от мелких штормов, но при серьёзной беде нужна тяжёлая артиллерия. За ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = CharcoalOnBackground)) {
+                append("${OnboardingFormatters.formatRub(details.monthlyPremium)}/мес")
+            }
+            append(" мы с первого дня создаём для вашей семьи гарантированный капитал ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = EmeraldPrimary)) {
+                append(OnboardingFormatters.formatRub(details.insuranceLimit))
+            }
+            append(" — быстрое финансовое плечо и дополнительное наследство.")
+        }
+    }
+
+    val reveal = rememberAthenaPresentationChoreography(
+        transitionKey = "life_story_${goalStep.id}",
+        messageLength = bodyAnnotated.length,
+        animateEntrance = animateEntrance,
+        thinkingDurationMs = 620L,
+        pauseAfterTextMs = 220L
+    )
+
     val easeOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val b1 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b2 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b3 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b4 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
 
-    LaunchedEffect(goalStep.id, animateEntrance) {
+    LaunchedEffect(goalStep.id, reveal.isUiVisible, animateEntrance) {
+        if (!reveal.isUiVisible) return@LaunchedEffect
+        onStepRevealed()
         if (animateEntrance) {
-            launch { b1.animateTo(1f, tween(320, easing = easeOut)) }
-            launch { delay(80); b2.animateTo(1f, tween(340, easing = easeOut)) }
-            launch { delay(150); b3.animateTo(1f, tween(340, easing = easeOut)) }
-            launch { delay(220); b4.animateTo(1f, tween(320, easing = easeOut)) }
-            onStepRevealed()
+            launch { b2.animateTo(1f, tween(360, easing = easeOut)) }
+            launch { delay(95); b3.animateTo(1f, tween(360, easing = easeOut)) }
+            launch { delay(185); b4.animateTo(1f, tween(360, easing = easeOut)) }
         } else {
-            b1.snapTo(1f)
             b2.snapTo(1f)
             b3.snapTo(1f)
             b4.snapTo(1f)
         }
     }
 
-    val slidePx = with(LocalDensity.current) { 12.dp.toPx() }
+    val slidePx = with(LocalDensity.current) { 14.dp.toPx() }
 
     Column(
         modifier = modifier
@@ -229,43 +253,55 @@ fun LifeStoryScreen(
             .testTag("wizard_life_story_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // BLOCK 1: Athena's voice
-        LifeAthenaVoiceCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = b1.value
-                translationY = (1f - b1.value) * slidePx
-            }
+        // BLOCK 1: Athena's voice (AI-first)
+        AthenaPresentationVoiceCard(
+            badgeTag = "АФИНА • ЗАЩИТА ПЛАНА И СЕМЬИ",
+            headline = LifeStoryFormatter.buildHeadline(),
+            body = bodyAnnotated,
+            revealState = reveal,
+            thinkingLabel = "Афина рассчитывает защитное плечо для семьи",
+            cardTestTag = "life_athena_voice_card"
         )
 
-        // BLOCK 2: Protective Leverage Hero Card + 3 human-readable risks
-        LifeLeverageHeroCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = b2.value
-                translationY = (1f - b2.value) * slidePx
-            }
-        )
+        AnimatedVisibility(
+            visible = reveal.isUiVisible,
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 18 }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // BLOCK 2: Protective Leverage Hero Card + 3 human-readable risks
+                LifeLeverageHeroCard(
+                    details = details,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b2.value
+                        translationY = (1f - b2.value) * slidePx
+                    }
+                )
 
-        // BLOCK 3: Compact Program & Tax Bonus Card (single tax badge on screen, zero fake 5% yield)
-        LifeProgramAndTaxCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = b3.value
-                translationY = (1f - b3.value) * slidePx
-            }
-        )
+                // BLOCK 3: Compact Program & Tax Bonus Card (single tax badge on screen, zero fake 5% yield)
+                LifeProgramAndTaxCard(
+                    details = details,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b3.value
+                        translationY = (1f - b3.value) * slidePx
+                    }
+                )
 
-        // BLOCK 4: Quick Questions to Athena
-        AthenaQuickQaSection(
-            stepKey = goalStep.id,
-            questions = questions,
-            headerTitle = "Хотите уточнить детали? Спросите Афину:",
-            modifier = Modifier.graphicsLayer {
-                alpha = b4.value
-                translationY = (1f - b4.value) * slidePx
+                // BLOCK 4: Quick Questions to Athena
+                AthenaQuickQaSection(
+                    stepKey = goalStep.id,
+                    questions = questions,
+                    headerTitle = "Хотите уточнить детали? Спросите Афину:",
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b4.value
+                        translationY = (1f - b4.value) * slidePx
+                    }
+                )
             }
-        )
+        }
     }
 }
 

@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.DraftAsset
 import com.example.ui.onboarding.OnboardingFormState
-import com.example.ui.onboarding.components.AthenaLeafSeal
+import com.example.ui.onboarding.components.AthenaChoreographyState
+import com.example.ui.onboarding.components.AthenaEditorialStepHeader
 import com.example.ui.onboarding.components.AthenaScripts
+import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -76,7 +78,8 @@ fun OnboardingStep5RealEstateScreen(
     state: OnboardingFormState,
     onAddAsset: (String, String, String) -> Unit,
     onUpdateAsset: (Long, (DraftAsset) -> DraftAsset) -> Unit,
-    onRemoveAsset: (Long) -> Unit
+    onRemoveAsset: (Long) -> Unit,
+    choreography: AthenaChoreographyState? = null
 ) {
     val thousandMask = remember { ThousandSeparatorVisualTransformation() }
     val hasLinkedMortgageAsset = state.assets.any { it.linkedCreditId != null }
@@ -96,64 +99,21 @@ fun OnboardingStep5RealEstateScreen(
             .animateContentSize(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Unified Athena Header Block (calm typography matching Steps 1–5)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("athena_step6_header_block"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Недвижимость",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 29.sp,
-                    lineHeight = 35.sp
-                ),
-                color = EmeraldPrimary,
-                modifier = Modifier.testTag("onboarding_step6_headline")
-            )
+        // Unified Athena Header Block with AI thinking + streaming text
+        AthenaEditorialStepHeader(
+            step = 6,
+            title = "Недвижимость",
+            message = athenaMessage,
+            choreography = choreography,
+            headerTestTag = "athena_step6_header_block",
+            headlineTestTag = "onboarding_step6_headline"
+        )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        AthenaStepUiReveal(visible = choreography?.isUiVisible ?: true) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                AthenaLeafSeal(size = 22.dp)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "АФИНА",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = EmeraldPrimary
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrassSecondary
-                    )
-                    Text(
-                        text = "ФИНАНСОВЫЙ СОВЕТНИК",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = MutedSageOnSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = athenaMessage,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp
-                ),
-                color = CharcoalOnBackground.copy(alpha = 0.82f)
-            )
-        }
 
         // Compact Property Cards
         state.assets.forEachIndexed { idx, asset ->
@@ -225,6 +185,8 @@ fun OnboardingStep5RealEstateScreen(
                         )
                     }
                 }
+            }
+        }
             }
         }
     }

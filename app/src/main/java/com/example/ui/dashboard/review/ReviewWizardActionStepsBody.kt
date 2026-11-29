@@ -65,6 +65,7 @@ import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
 import com.example.ui.dashboard.PartnerReferralLinkBuilder
 import com.example.ui.dashboard.PortfolioAnalytics
+import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -185,10 +186,7 @@ fun WizardActionStepsBody(
             }
         )
 
-        AnimatedVisibility(
-            visible = contentVisible,
-            enter = fadeIn(tween(240)) + expandVertically(tween(260))
-        ) {
+        AthenaStepUiReveal(visible = contentVisible) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Stage switcher pills
                 ActionStageProgressBar(

@@ -1,9 +1,12 @@
 package com.example.ui.dashboard.review
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -275,38 +279,42 @@ fun WizardStoryIntroScreen(
     val subtitle = remember(overview, presentationGoals) {
         StoryIntroFormatter.buildSubtitle(overview, presentationGoals)
     }
+    val subtitleAnnotated = remember(subtitle) { AnnotatedString(subtitle) }
     val budgetSplit = remember(overview) { StoryIntroFormatter.computeBudgetSplit(overview) }
     val peakInsight = remember(overview) { StoryIntroFormatter.buildPeakDropInsight(overview) }
 
+    val reveal = rememberAthenaPresentationChoreography(
+        transitionKey = "story_intro_${overview.goalsCount}_${overview.totalTargetCapital.roundToLong()}",
+        messageLength = subtitleAnnotated.length,
+        animateEntrance = animateEntrance,
+        thinkingDurationMs = 640L,
+        pauseAfterTextMs = 220L
+    )
+
     val easeOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val block1Progress = remember { Animatable(if (animateEntrance) 0f else 1f) }
     val block2Progress = remember { Animatable(if (animateEntrance) 0f else 1f) }
     val block3Progress = remember { Animatable(if (animateEntrance) 0f else 1f) }
     val block4Progress = remember { Animatable(if (animateEntrance) 0f else 1f) }
     val heroCountFraction = remember { Animatable(if (animateEntrance) 0f else 1f) }
 
-    LaunchedEffect(animateEntrance, overview.totalTargetCapital) {
+    LaunchedEffect(reveal.isUiVisible, animateEntrance, overview.totalTargetCapital) {
+        if (!reveal.isUiVisible) return@LaunchedEffect
+        onStepRevealed()
         if (animateEntrance) {
-            launch { block1Progress.animateTo(1f, tween(340, easing = easeOut)) }
+            launch { block2Progress.animateTo(1f, tween(380, easing = easeOut)) }
             launch {
-                delay(90)
-                block2Progress.animateTo(1f, tween(360, easing = easeOut))
+                delay(60)
+                heroCountFraction.animateTo(1f, tween(820, easing = FastOutSlowInEasing))
             }
             launch {
-                delay(140)
-                heroCountFraction.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
+                delay(120)
+                block3Progress.animateTo(1f, tween(380, easing = easeOut))
             }
             launch {
-                delay(180)
-                block3Progress.animateTo(1f, tween(360, easing = easeOut))
+                delay(210)
+                block4Progress.animateTo(1f, tween(360, easing = easeOut))
             }
-            launch {
-                delay(260)
-                block4Progress.animateTo(1f, tween(340, easing = easeOut))
-            }
-            onStepRevealed()
         } else {
-            block1Progress.snapTo(1f)
             block2Progress.snapTo(1f)
             block3Progress.snapTo(1f)
             block4Progress.snapTo(1f)
@@ -319,22 +327,23 @@ fun WizardStoryIntroScreen(
         .toDouble()
 
     val density = LocalDensity.current
-    val slideOffsetPx = with(density) { 12.dp.toPx() }
+    val slideOffsetPx = with(density) { 14.dp.toPx() }
     var dragAccumX by remember { mutableFloatStateOf(0f) }
     var dragAccumY by remember { mutableFloatStateOf(0f) }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(reveal.isUiVisible) {
                 detectDragGestures(
                     onDragStart = {
                         dragAccumX = 0f
                         dragAccumY = 0f
                     },
                     onDragEnd = {
-                        // Swipe left or swipe up gracefully enters Slide 1
-                        if (dragAccumX < -90f || (dragAccumY < -110f && abs(dragAccumY) > abs(dragAccumX))) {
+                        if (reveal.isUiVisible &&
+                            (dragAccumX < -90f || (dragAccumY < -110f && abs(dragAccumY) > abs(dragAccumX)))
+                        ) {
                             onStartStory()
                         }
                         dragAccumX = 0f
@@ -367,46 +376,57 @@ fun WizardStoryIntroScreen(
                 Arrangement.SpaceBetween
             }
         ) {
-            // Content stack (Blocks 1, 2, 3)
+            // Content stack (Block 1 always AI-first, Blocks 2 & 3 appear smoothly once Athena finishes)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (compactSpacing) 10.dp else 14.dp)
             ) {
-                // BLOCK 1: Athena Consultant Intro Card
-                StoryIntroAthenaCard(
+                // BLOCK 1: Athena Consultant Intro Card (AI-first)
+                AthenaPresentationVoiceCard(
+                    badgeTag = "АФИНА • ВАШ ФИНАНСОВЫЙ ПЛАН",
                     headline = headline,
-                    subtitle = subtitle,
+                    body = subtitleAnnotated,
+                    revealState = reveal,
+                    thinkingLabel = "Афина подводит главный итог вашего плана",
                     compact = compactSpacing,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = block1Progress.value
-                        translationY = (1f - block1Progress.value) * slideOffsetPx
-                    }
+                    cardTestTag = "story_intro_athena_card"
                 )
 
-                // BLOCK 2: Deep Forest Emerald Hero Scale Card
-                StoryIntroHeroCapitalCard(
-                    animatedHeroCapital = displayedHeroCapital,
-                    totalInitialCapital = overview.totalInitialCapital,
-                    totalMonthlyPayment = overview.totalMonthlyPayment,
-                    totalStateBenefit = overview.totalStateBenefit,
-                    compact = compactSpacing,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = block2Progress.value
-                        translationY = (1f - block2Progress.value) * slideOffsetPx
-                    }
-                )
+                AnimatedVisibility(
+                    visible = reveal.isUiVisible,
+                    enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 16 }
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(if (compactSpacing) 10.dp else 14.dp)
+                    ) {
+                        // BLOCK 2: Deep Forest Emerald Hero Scale Card
+                        StoryIntroHeroCapitalCard(
+                            animatedHeroCapital = displayedHeroCapital,
+                            totalInitialCapital = overview.totalInitialCapital,
+                            totalMonthlyPayment = overview.totalMonthlyPayment,
+                            totalStateBenefit = overview.totalStateBenefit,
+                            compact = compactSpacing,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = block2Progress.value
+                                translationY = (1f - block2Progress.value) * slideOffsetPx
+                            }
+                        )
 
-                // BLOCK 3: Budget Comfort Card
-                StoryIntroBudgetComfortCard(
-                    split = budgetSplit,
-                    insight = peakInsight,
-                    compact = compactSpacing,
-                    onInsightClick = if (peakInsight.isDeficitWarning) onOpenBudgetBalancer else null,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = block3Progress.value
-                        translationY = (1f - block3Progress.value) * slideOffsetPx
+                        // BLOCK 3: Budget Comfort Card
+                        StoryIntroBudgetComfortCard(
+                            split = budgetSplit,
+                            insight = peakInsight,
+                            compact = compactSpacing,
+                            onInsightClick = if (peakInsight.isDeficitWarning) onOpenBudgetBalancer else null,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = block3Progress.value
+                                translationY = (1f - block3Progress.value) * slideOffsetPx
+                            }
+                        )
                     }
-                )
+                }
             }
 
             if (needsFallbackScroll) {
@@ -414,38 +434,44 @@ fun WizardStoryIntroScreen(
             }
 
             // BLOCK 4: Single Full-Width Emerald Continue CTA (56dp, 28dp radius)
-            Button(
-                onClick = onStartStory,
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldPrimary,
-                    contentColor = PureCardSurface
-                ),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .graphicsLayer {
-                        alpha = block4Progress.value
-                        translationY = (1f - block4Progress.value) * slideOffsetPx
-                    }
-                    .testTag("wizard_start_btn")
+            AnimatedVisibility(
+                visible = reveal.isUiVisible,
+                enter = fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 4 }
             ) {
-                Text(
-                    text = "Посмотреть, как это устроено",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
+                Button(
+                    onClick = onStartStory,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldPrimary,
+                        contentColor = PureCardSurface
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
-                )
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .graphicsLayer {
+                            alpha = block4Progress.value
+                            translationY = (1f - block4Progress.value) * slideOffsetPx
+                        }
+                        .testTag("wizard_start_btn")
+                ) {
+                    Text(
+                        text = "Посмотреть, как это устроено",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
     }

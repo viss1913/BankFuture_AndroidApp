@@ -38,6 +38,7 @@ data class AgentClientRow(
     @Json(name = "has_plan") val hasPlan: Boolean? = null,
     @Json(name = "goals_summary") val goalsSummary: Any? = null,
     @Json(name = "last_rebalance_at") val lastRebalanceAt: String? = null,
+    @Json(name = "updated_at") val updatedAt: String? = null,
     @Json(name = "created_at") val createdAt: String? = null,
     @Json(name = "owner_label") val ownerLabel: String? = null,
     @Json(name = "risk_profile_result") val riskProfileResult: RiskProfileResultDto? = null,

@@ -14,6 +14,7 @@ data class SmartGoalConfig(
     val childEducationMaxAge: Int = 16,
     val educationStartAge: Int = 18,
     val passiveIncomeStartAge: Int = 50,
+    val passiveIncomeDefaultTermYears: Int = 15,
     val retirementStartAgeMale: Int = 65,
     val retirementStartAgeFemale: Int = 60,
     val defaultDownPaymentPct: Int = 20,
@@ -54,15 +55,15 @@ object SmartGoalAdvisorEngine {
 
             when {
                 age < pensionFrom -> {
-                    val targetAge = maxOf(config.passiveIncomeStartAge, age + 5)
-                    val termYears = (targetAge - age).coerceIn(3, 50)
+                    val termYears = config.passiveIncomeDefaultTermYears
+                    val targetAge = age + termYears
                     suggestions += GoalSuggestion(
                         id = "sug_age_group_a",
                         type = GoalCategoryType.PASSIVE_INCOME,
                         reasonRule = "age_group_A",
                         headline = "Пассивный доход в будущем",
-                        description = "Финансовая независимость и доход с $targetAge лет",
-                        athenaPrompt = "${greeting}в вашем возрасте удобно заранее сформировать капитал для пассивного дохода. Предлагаю цель с ориентиром — примите или измените параметры.",
+                        description = "Капитал, который приносит доход уже с $targetAge лет",
+                        athenaPrompt = "${greeting}пассивный доход — одна из самых сильных целей для вашего возраста: капитал начинает работать на вас и даёт настоящую свободу выбора, без привязки к зарплате. Заложила комфортный горизонт 15 лет — оставьте как есть или настройте под себя.",
                         isSimpleYesNo = false,
                         previewGoal = DraftGoal(
                             id = allocateGoalId(),
@@ -144,8 +145,8 @@ object SmartGoalAdvisorEngine {
                 type = GoalCategoryType.PASSIVE_INCOME,
                 reasonRule = "age_fallback",
                 headline = "Пассивный доход в будущем",
-                description = "Долгосрочный капитал для финансовой свободы",
-                athenaPrompt = "${greeting}предлагаю начать с цели «Пассивный доход в будущем» — примите или измените параметры.",
+                description = "Капитал, который работает на вас и даёт финансовую свободу",
+                athenaPrompt = "${greeting}пассивный доход — классная цель: за 15 лет капитал начинает приносить регулярный доход и даёт финансовую свободу. Примите ориентир или настройте параметры под себя.",
                 isSimpleYesNo = false,
                 previewGoal = DraftGoal(
                     id = allocateGoalId(),
@@ -153,7 +154,7 @@ object SmartGoalAdvisorEngine {
                     goalTypeId = GoalCategoryType.PASSIVE_INCOME.backendPortfolioClassId,
                     name = "Пассивный доход в будущем",
                     targetAmountText = suggestedMonthlyIncome.toLong().toString(),
-                    termYearsText = "15",
+                    termYearsText = config.passiveIncomeDefaultTermYears.toString(),
                     initialCapitalText = "0",
                     priority = GoalPriority.HIGH,
                     source = "ai_suggested",
@@ -365,10 +366,13 @@ object SmartGoalAdvisorEngine {
                 goalTypeId = type.backendPortfolioClassId,
                 name = finalTitle,
                 targetAmountText = incomeHint.toString(),
-                termYearsText = "15",
+                termYearsText = config.passiveIncomeDefaultTermYears.toString(),
                 priority = GoalPriority.HIGH,
                 source = "catalog",
-                details = GoalDetails(startAgeText = config.passiveIncomeStartAge.toString())
+                details = GoalDetails(
+                    startAgeText = (state.age?.plus(config.passiveIncomeDefaultTermYears)
+                        ?: config.passiveIncomeStartAge).toString()
+                )
             )
             GoalCategoryType.RETIREMENT -> {
                 val isFemale = state.gender == "female"

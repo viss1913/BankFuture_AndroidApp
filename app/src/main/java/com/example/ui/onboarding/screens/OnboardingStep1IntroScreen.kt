@@ -1,10 +1,13 @@
 package com.example.ui.onboarding.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,8 +57,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.OnboardingFormState
+import com.example.ui.onboarding.components.AthenaChoreographyState
 import com.example.ui.onboarding.components.AthenaLeafSeal
+import com.example.ui.onboarding.components.AthenaStepUiReveal
+import com.example.ui.onboarding.components.AthenaThinkingLoader
 import com.example.ui.onboarding.components.DateDotsVisualTransformation
+import com.example.ui.onboarding.components.defaultThinkingPhraseForStep
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EditorialChoicePill
@@ -78,7 +85,8 @@ fun OnboardingStep1IntroScreen(
     onUpdateForm: ((OnboardingFormState) -> OnboardingFormState) -> Unit,
     onBirthDateInputChange: (String) -> Unit,
     onSubmitNext: () -> Unit = {},
-    questionToCardSpacing: Dp = 32.dp
+    questionToCardSpacing: Dp = 32.dp,
+    choreography: AthenaChoreographyState? = null
 ) {
     val showNameInputs = state.isVoluntaryLaunch || state.knowledgeStatus?.hasName != true
     val showGenderSelector = state.isVoluntaryLaunch || state.knowledgeStatus?.hasGender != true
@@ -117,11 +125,21 @@ fun OnboardingStep1IntroScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(questionToCardSpacing)
     ) {
-        // Unified Athena question block (badge + H1 + calm 1-2 line subtitle)
+        val isThinking = choreography?.isThinking == true
+        val isTyping = choreography?.isTyping == true
+        val displayedSubtitle = choreography?.displayedText ?: questionSubtitle
+
+        // Unified Athena question block (badge + H1 + thinking/streaming subtitle)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(end = 40.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    choreography?.skipToReady()
+                }
                 .testTag("athena_step1_question_block"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -148,11 +166,11 @@ fun OnboardingStep1IntroScreen(
                         color = BrassSecondary
                     )
                     Text(
-                        text = "ФИНАНСОВЫЙ СОВЕТНИК",
+                        text = if (isThinking) "ДУМАЕТ" else "ФИНАНСОВЫЙ СОВЕТНИК",
                         style = MaterialTheme.typography.labelSmall.copy(
                             letterSpacing = 0.8.sp
                         ),
-                        color = MutedSageOnSurfaceVariant
+                        color = if (isThinking) BrassSecondary else MutedSageOnSurfaceVariant
                     )
                 }
             }
@@ -167,17 +185,30 @@ fun OnboardingStep1IntroScreen(
                 modifier = Modifier.testTag("onboarding_step1_headline")
             )
 
-            Text(
-                text = questionSubtitle,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp
-                ),
-                color = CharcoalOnBackground.copy(alpha = 0.78f)
-            )
+            AnimatedContent(
+                targetState = isThinking,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(160))
+                },
+                label = "athena_step1_thinking"
+            ) { thinking ->
+                if (thinking) {
+                    AthenaThinkingLoader(label = defaultThinkingPhraseForStep(1))
+                } else {
+                    Text(
+                        text = if (isTyping) "$displayedSubtitle▍" else displayedSubtitle,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp
+                        ),
+                        color = CharcoalOnBackground.copy(alpha = 0.78f)
+                    )
+                }
+            }
         }
 
-        // Central accent input card
+        // Central accent input card — reveals smoothly after Athena finishes streaming
+        AthenaStepUiReveal(visible = choreography?.isUiVisible ?: true) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = PureCardSurface,
@@ -433,6 +464,7 @@ fun OnboardingStep1IntroScreen(
                     }
                 }
             }
+        }
         }
     }
 

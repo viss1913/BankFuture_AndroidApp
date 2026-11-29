@@ -1,10 +1,13 @@
 package com.example.ui.dashboard.review
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -390,28 +393,81 @@ fun PensionStoryScreen(
         )
     }
 
+    val bodyAnnotated = remember(details) {
+        val ladder = details.ladder
+        val payoutStr = PensionStoryFormatter.formatCleanPercent(details.payoutYieldPct)
+        buildAnnotatedString {
+            if (details.isPension && ladder != null && ladder.statePensionToday != null) {
+                append("Чтобы жить на привычные ")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = CharcoalOnBackground)) {
+                    append("${OnboardingFormatters.formatRub(ladder.desiredNow)}/мес")
+                }
+                append(", одной государственной пенсии (~${OnboardingFormatters.formatRub(ladder.statePensionToday)}) не хватит — разрыв составит ")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = CharcoalOnBackground)) {
+                    append("${OnboardingFormatters.formatRub(ladder.gapToday)}/мес")
+                }
+                append(" — это я считаю в сегодняшних деньгах. А с учётом инфляции к ${details.targetYear} году эта нехватка вырастет до ")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = CharcoalOnBackground)) {
+                    append("${OnboardingFormatters.formatRub(ladder.gapFuture)}/мес")
+                }
+                append(". Чтобы закрывать её каждый месяц за счёт процентов (под прогнозные ~$payoutStr годовых), нам нужно сформировать личный капитал ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = EmeraldPrimary)) {
+                    append(OnboardingFormatters.formatRub(details.requiredCapital))
+                }
+                append(".")
+            } else if (!details.isPension && ladder != null) {
+                append("В отличие от госпенсии, здесь правила задаёте только вы — можно выйти на свободный график, как только соберётся капитал. Чтобы получать привычные ")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = CharcoalOnBackground)) {
+                    append("${OnboardingFormatters.formatRub(ladder.desiredNow)}/мес")
+                }
+                append(" в сегодняшних деньгах, с учётом инфляции к ${details.targetYear} году это будет ")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = CharcoalOnBackground)) {
+                    append("${OnboardingFormatters.formatRub(ladder.gapFuture)}/мес")
+                }
+                append(". Чтобы проценты (под прогнозные ~$payoutStr годовых) выплачивали эту сумму без проедания основного тела, нам нужен личный капитал ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = EmeraldPrimary)) {
+                    append(OnboardingFormatters.formatRub(details.requiredCapital))
+                }
+                append(".")
+            } else {
+                append("Здесь вы не зависите от пенсионного возраста и законов — на горизонте ${details.horizonPhrase} (до ${details.targetYear} г.) мы формируем личный капитал ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = EmeraldPrimary)) {
+                    append(OnboardingFormatters.formatRub(details.requiredCapital))
+                }
+                append(", проценты с которого (под прогнозные ~$payoutStr годовых) обеспечат свободный доход без проедания основной суммы.")
+            }
+        }
+    }
+
+    val reveal = rememberAthenaPresentationChoreography(
+        transitionKey = "pension_story_${goalStep.id}",
+        messageLength = bodyAnnotated.length,
+        animateEntrance = animateEntrance,
+        thinkingDurationMs = 620L,
+        pauseAfterTextMs = 220L,
+        charsPerTick = 4
+    )
+
     val easeOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val b1 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b2 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b3 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val b4 = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
 
-    LaunchedEffect(goalStep.id, animateEntrance) {
+    LaunchedEffect(goalStep.id, reveal.isUiVisible, animateEntrance) {
+        if (!reveal.isUiVisible) return@LaunchedEffect
+        onStepRevealed()
         if (animateEntrance) {
-            launch { b1.animateTo(1f, tween(320, easing = easeOut)) }
-            launch { delay(80); b2.animateTo(1f, tween(340, easing = easeOut)) }
-            launch { delay(150); b3.animateTo(1f, tween(340, easing = easeOut)) }
-            launch { delay(220); b4.animateTo(1f, tween(320, easing = easeOut)) }
-            onStepRevealed()
+            launch { b2.animateTo(1f, tween(360, easing = easeOut)) }
+            launch { delay(95); b3.animateTo(1f, tween(360, easing = easeOut)) }
+            launch { delay(185); b4.animateTo(1f, tween(360, easing = easeOut)) }
         } else {
-            b1.snapTo(1f)
             b2.snapTo(1f)
             b3.snapTo(1f)
             b4.snapTo(1f)
         }
     }
 
-    val slidePx = with(LocalDensity.current) { 12.dp.toPx() }
+    val slidePx = with(LocalDensity.current) { 14.dp.toPx() }
 
     Column(
         modifier = modifier
@@ -419,52 +475,72 @@ fun PensionStoryScreen(
             .testTag("wizard_pension_story_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // BLOCK 1: Athena voice card
-        PensionAthenaVoiceCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = b1.value
-                translationY = (1f - b1.value) * slidePx
-            }
+        // BLOCK 1: Athena voice card (AI-first)
+        AthenaPresentationVoiceCard(
+            badgeTag = if (details.isPension) {
+                "АФИНА • БАЗОВЫЙ КАПИТАЛ БУДУЩЕГО"
+            } else {
+                "АФИНА • ЛИЧНАЯ ФИНАНСОВАЯ СВОБОДА"
+            },
+            headline = PensionStoryFormatter.buildHeadline(details.isPension),
+            body = bodyAnnotated,
+            revealState = reveal,
+            thinkingLabel = if (details.isPension) {
+                "Афина раскладывает формулу вашей пенсии"
+            } else {
+                "Афина раскладывает формулу пассивного дохода"
+            },
+            cardTestTag = "pension_athena_voice_card"
         )
 
-        // BLOCK 2: 4-step capital formula ladder + compact 3-column parameters strip
-        PensionFormulaLadderCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = b2.value
-                translationY = (1f - b2.value) * slidePx
-            }
-        )
+        AnimatedVisibility(
+            visible = reveal.isUiVisible,
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 18 }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // BLOCK 2: 4-step capital formula ladder + compact 3-column parameters strip
+                PensionFormulaLadderCard(
+                    details = details,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b2.value
+                        translationY = (1f - b2.value) * slidePx
+                    }
+                )
 
-        // BLOCK 3: Power of compound interest & PDS + Athena 3-month active control + static PDF note
-        PensionCompoundAndControlCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = b3.value
-                translationY = (1f - b3.value) * slidePx
-            }
-        )
+                // BLOCK 3: Power of compound interest & PDS + Athena 3-month active control + static PDF note
+                PensionCompoundAndControlCard(
+                    details = details,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b3.value
+                        translationY = (1f - b3.value) * slidePx
+                    }
+                )
 
-        // BLOCK 4A: Recommended conservative partner instrument (PDS)
-        PensionPartnerInstrumentCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = b4.value
-                translationY = (1f - b4.value) * slidePx
-            }
-        )
+                // BLOCK 4A: Recommended conservative partner instrument (PDS)
+                PensionPartnerInstrumentCard(
+                    details = details,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b4.value
+                        translationY = (1f - b4.value) * slidePx
+                    }
+                )
 
-        // BLOCK 4B: Quick Questions to Athena
-        AthenaQuickQaSection(
-            stepKey = goalStep.id,
-            questions = questions,
-            headerTitle = "Частые вопросы к Афине по этому этапу",
-            modifier = Modifier.graphicsLayer {
-                alpha = b4.value
-                translationY = (1f - b4.value) * slidePx
+                // BLOCK 4B: Quick Questions to Athena
+                AthenaQuickQaSection(
+                    stepKey = goalStep.id,
+                    questions = questions,
+                    headerTitle = "Частые вопросы к Афине по этому этапу",
+                    modifier = Modifier.graphicsLayer {
+                        alpha = b4.value
+                        translationY = (1f - b4.value) * slidePx
+                    }
+                )
             }
-        )
+        }
     }
 }
 

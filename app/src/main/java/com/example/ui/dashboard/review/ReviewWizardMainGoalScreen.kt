@@ -1,10 +1,13 @@
 package com.example.ui.dashboard.review
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -435,30 +438,35 @@ fun MainGoalStoryScreen(
         )
     }
 
-    val block0Alpha = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
+    val openingCopy = buildMainGoalOpeningCopy(details)
+    val reveal = rememberAthenaPresentationChoreography(
+        transitionKey = "main_goal_story_${goalStep.id}",
+        messageLength = openingCopy.length,
+        animateEntrance = animateEntrance,
+        thinkingDurationMs = 620L,
+        pauseAfterTextMs = 220L,
+        charsPerTick = 3
+    )
+
     val block1Alpha = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val block2Alpha = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
     val block3Alpha = remember(goalStep.id) { Animatable(if (animateEntrance) 0f else 1f) }
 
-    LaunchedEffect(goalStep.id, animateEntrance) {
+    LaunchedEffect(goalStep.id, reveal.isUiVisible, animateEntrance) {
+        if (!reveal.isUiVisible) return@LaunchedEffect
+        onStepRevealed()
         if (!animateEntrance) {
-            block0Alpha.snapTo(1f)
             block1Alpha.snapTo(1f)
             block2Alpha.snapTo(1f)
             block3Alpha.snapTo(1f)
-            onStepRevealed()
             return@LaunchedEffect
         }
         val easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-        launch { block0Alpha.animateTo(1f, tween(340, easing = easing)) }
-        delay(100)
         launch { block1Alpha.animateTo(1f, tween(380, easing = easing)) }
-        delay(110)
+        delay(100)
         launch { block2Alpha.animateTo(1f, tween(380, easing = easing)) }
-        delay(110)
+        delay(100)
         launch { block3Alpha.animateTo(1f, tween(380, easing = easing)) }
-        delay(180)
-        onStepRevealed()
     }
 
     val slidePx = with(LocalDensity.current) { 14.dp.toPx() }
@@ -469,47 +477,60 @@ fun MainGoalStoryScreen(
             .testTag("main_goal_story_screen_${goalStep.id}"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // BLOCK 1: Голос Афины (Opening editorial narrative)
-        MainGoalAthenaVoiceCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = block0Alpha.value
-                translationY = (1f - block0Alpha.value) * slidePx
-            }
+        // BLOCK 1: Голос Афины (AI-first opening editorial narrative)
+        AthenaPresentationVoiceCard(
+            badgeTag = details.badgeTag,
+            headline = details.headline,
+            body = openingCopy,
+            revealState = reveal,
+            thinkingLabel = "Афина готовит расчёт и портфель для этой цели",
+            accentBorder = true,
+            cardTestTag = "main_goal_athena_voice_card"
         )
 
-        // BLOCK 2: Главный визуал — Формула цели + 3-колоночные параметры
-        MainGoalFormulaAndParamsCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = block1Alpha.value
-                translationY = (1f - block1Alpha.value) * slidePx
-            }
-        )
-
-        // BLOCK 3: Из чего соберётся капитал + Активный контроль Афины
-        MainGoalCapitalBuildAndControlCard(
-            details = details,
-            modifier = Modifier.graphicsLayer {
-                alpha = block2Alpha.value
-                translationY = (1f - block2Alpha.value) * slidePx
-            }
-        )
-
-        // BLOCK 4: Портфель под цель и риск-профиль + Q&A Афины
-        Column(
-            modifier = Modifier.graphicsLayer {
-                alpha = block3Alpha.value
-                translationY = (1f - block3Alpha.value) * slidePx
-            },
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        AnimatedVisibility(
+            visible = reveal.isUiVisible,
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 18 }
         ) {
-            MainGoalPortfolioCard(details = details)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // BLOCK 2: Главный визуал — Формула цели + 3-колоночные параметры
+                MainGoalFormulaAndParamsCard(
+                    details = details,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = block1Alpha.value
+                        translationY = (1f - block1Alpha.value) * slidePx
+                    }
+                )
 
-            AthenaQuickQaSection(
-                stepKey = goalStep.id,
-                questions = questions
-            )
+                // BLOCK 3: Из чего соберётся капитал + Активный контроль Афины
+                MainGoalCapitalBuildAndControlCard(
+                    details = details,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = block2Alpha.value
+                        translationY = (1f - block2Alpha.value) * slidePx
+                    }
+                )
+
+                // BLOCK 4: Портфель под цель и риск-профиль + Q&A Афины
+                Column(
+                    modifier = Modifier.graphicsLayer {
+                        alpha = block3Alpha.value
+                        translationY = (1f - block3Alpha.value) * slidePx
+                    },
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    MainGoalPortfolioCard(details = details)
+
+                    AthenaQuickQaSection(
+                        stepKey = goalStep.id,
+                        questions = questions
+                    )
+                }
+            }
         }
     }
 }

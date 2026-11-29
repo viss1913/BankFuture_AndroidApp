@@ -54,8 +54,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.DraftCredit
 import com.example.ui.onboarding.OnboardingFormState
-import com.example.ui.onboarding.components.AthenaLeafSeal
+import com.example.ui.onboarding.components.AthenaChoreographyState
+import com.example.ui.onboarding.components.AthenaEditorialStepHeader
 import com.example.ui.onboarding.components.AthenaScripts
+import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -73,7 +75,8 @@ fun OnboardingStep4CreditsScreen(
     state: OnboardingFormState,
     onAddCredit: (String, String, String) -> Unit,
     onUpdateCredit: (Long, (DraftCredit) -> DraftCredit) -> Unit,
-    onRemoveCredit: (Long) -> Unit
+    onRemoveCredit: (Long) -> Unit,
+    choreography: AthenaChoreographyState? = null
 ) {
     val thousandMask = remember { ThousandSeparatorVisualTransformation() }
     val athenaMessage = remember(
@@ -91,64 +94,21 @@ fun OnboardingStep4CreditsScreen(
             .animateContentSize(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Unified Athena Header Block (calm typography matching Steps 1–4)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("athena_step5_header_block"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Кредиты",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 29.sp,
-                    lineHeight = 35.sp
-                ),
-                color = EmeraldPrimary,
-                modifier = Modifier.testTag("onboarding_step5_headline")
-            )
+        // Unified Athena Header Block with AI thinking + streaming text
+        AthenaEditorialStepHeader(
+            step = 5,
+            title = "Кредиты",
+            message = athenaMessage,
+            choreography = choreography,
+            headerTestTag = "athena_step5_header_block",
+            headlineTestTag = "onboarding_step5_headline"
+        )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        AthenaStepUiReveal(visible = choreography?.isUiVisible ?: true) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                AthenaLeafSeal(size = 22.dp)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "АФИНА",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = EmeraldPrimary
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrassSecondary
-                    )
-                    Text(
-                        text = "ФИНАНСОВЫЙ СОВЕТНИК",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = MutedSageOnSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = athenaMessage,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp
-                ),
-                color = CharcoalOnBackground.copy(alpha = 0.82f)
-            )
-        }
 
         // Compact Credit Cards
         state.credits.forEachIndexed { idx, credit ->
@@ -232,6 +192,8 @@ fun OnboardingStep4CreditsScreen(
                         )
                     }
                 }
+            }
+        }
             }
         }
     }

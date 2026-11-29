@@ -119,6 +119,14 @@ object PortfolioAnalytics {
     fun isPassiveIncomeGoal(goal: CalculatedGoalResultDto): Boolean =
         goal.goalType.equals("PASSIVE_INCOME", ignoreCase = true) || goal.goalTypeId == 2
 
+    fun isEducationGoal(goal: CalculatedGoalResultDto): Boolean {
+        if (isReserveGoal(goal) || isLifeGoal(goal) || isPensionGoal(goal) || isPassiveIncomeGoal(goal)) {
+            return false
+        }
+        val lower = goal.goalName.orEmpty().lowercase()
+        return "образов" in lower || "вуз" in lower || "университ" in lower || "обучен" in lower
+    }
+
     fun isReserveGoal(goal: CalculatedGoalResultDto): Boolean =
         goal.goalType.equals("FIN_RESERVE", ignoreCase = true) || goal.goalTypeId == 7
 

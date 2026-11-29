@@ -2,12 +2,14 @@ package com.example
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.AgentClientRow
 import com.example.data.model.AuthMeResponse
 import com.example.ui.onboarding.OnboardingViewModel
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.onboarding.goals.GoalFlowSubStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -289,4 +291,136 @@ class OnboardingFlowRoutingTest {
         assertEquals(1, vm.formState.value.credits.size)
         assertEquals("25000", vm.formState.value.credits.first().monthlyPaymentText)
     }
+
+    @Test
+    fun selectLatestPlanClient_picksMostRecentPlanAndIgnoresDraftsWithoutPfp() {
+        val olderPlan = AgentClientRow(
+            id = 10,
+            firstName = "Иван",
+            hasPlan = true,
+            createdAt = "2026-11-10T09:00:00Z"
+        )
+        val updatedEarlierCreatedPlan = AgentClientRow(
+            id = 11,
+            firstName = "Анна",
+            hasPlan = true,
+            createdAt = "2026-11-05T09:00:00Z",
+            updatedAt = "2026-11-28 18:30:00"
+        )
+        val rebalancedPlan = AgentClientRow(
+            id = 12,
+            firstName = "Сергей",
+            hasPlan = true,
+            createdAt = "2026-11-01T09:00:00Z",
+            lastRebalanceAt = "2026-11-29T08:15:00Z"
+        )
+        val newerDraftWithoutPlan = AgentClientRow(
+            id = 99,
+            firstName = "Черновик",
+            hasPlan = false,
+            createdAt = "2026-11-30T23:59:59Z"
+        )
+
+        val picked = OnboardingViewModel.selectLatestPlanClient(
+            listOf(olderPlan, updatedEarlierCreatedPlan, rebalancedPlan, newerDraftWithoutPlan)
+        )
+        assertEquals(12, picked?.id)
+
+        // When timestamps are missing, highest id with an active PFP wins
+        val noTimestampA = AgentClientRow(id = 1001, hasPlan = true)
+        val noTimestampB = AgentClientRow(id = 1005, hasPlan = true)
+        val noTimestampDraft = AgentClientRow(id = 1099, hasPlan = false)
+        assertEquals(
+            1005,
+            OnboardingViewModel.selectLatestPlanClient(listOf(noTimestampA, noTimestampB, noTimestampDraft))?.id
+        )
+
+        // Returns null when no client has a PFP
+        assertNull(OnboardingViewModel.selectLatestPlanClient(listOf(newerDraftWithoutPlan)))
+    }
+
+    @Test
+    fun returningAccountWithExistingPlans_autoOpensDashboardWithLatestPlanDirectly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val agentProfile = AuthMeResponse(id = 42, agentId = 42, role = "agent", firstName = "Алексей")
+        val vm = OnboardingViewModel(app).apply {
+            onAuthenticated(profile = agentProfile, isLocalPreview = true)
+        }
+
+        // Create two financial plans sequentially in the same account
+        fun completeQuickPlan(firstName: String, goalAmount: String): Int {
+            vm.updateForm {
+                it.copy(
+                    step = 6,
+                    firstName = firstName,
+                    lastName = "Тестов",
+                    gender = "male",
+                    maritalStatus = "single",
+                    avgMonthlyIncomeText = "400000",
+                    expenseOtherText = "120000"
+                )
+            }
+            vm.onBirthDateInputChanged("15.05.1990")
+            vm.goToNextStep()
+            vm.declineCurrentSuggestion()
+            vm.addGoalFromCatalog(GoalCategoryType.APARTMENT, openEditor = true)
+            val editingId = vm.formState.value.editingGoalId!!
+            vm.updateGoal(editingId) { it.copy(targetAmountText = goalAmount, termYearsText = "5") }
+            vm.finishGoalEditor()
+            vm.goToNextStep()
+            val answers = com.example.ui.onboarding.risk.RiskProfileAdvisor
+                .orderedQuestions(vm.formState.value.questionnaire)
+                .associate { it.code to "a2" }
+            answers.forEach { (code, ans) -> vm.selectQuestionnaireOption(code, ans) }
+            vm.submitFirstRun()
+            return vm.dashboardState.value.clientId!!
+        }
+
+        val firstPlanId = completeQuickPlan(firstName = "Первый", goalAmount = "5000000")
+        vm.startNewClientOnboarding(voluntary = true)
+        val secondPlanId = completeQuickPlan(firstName = "Второй", goalAmount = "9000000")
+        assertTrue(secondPlanId > firstPlanId)
+
+        // Close dashboard -> explicit back leaves dashboard closed
+        vm.closeDashboard()
+        assertFalse(vm.dashboardState.value.isOpen)
+
+        // Manual workspace refresh stays on workspace list without bouncing back
+        vm.refreshWorkspace(autoOpenLatestPlan = false)
+        assertFalse(vm.dashboardState.value.isOpen)
+
+        // Re-entering account (refresh with autoOpenLatestPlan = true or cancelling voluntary onboarding)
+        // opens Dashboard directly with the latest plan and without review wizard overlay
+        vm.startNewClientOnboarding(voluntary = true)
+        vm.cancelVoluntaryOnboarding()
+        assertTrue(vm.dashboardState.value.isOpen)
+        assertEquals(secondPlanId, vm.dashboardState.value.clientId)
+        assertFalse(vm.dashboardState.value.reviewWizard.isActive)
+    }
+
+    @Test
+    fun addingConfiguredCatalogGoal_jumpsImmediatelyToCapitalStep8() {
+        val vm = createPreviewViewModel()
+        seedCompletedStep6(vm, gender = "male", birthDateInput = "15.05.1992")
+
+        // Step 6 -> Step 7 -> move past AI suggestions to Catalog
+        vm.goToNextStep()
+        assertEquals(7, vm.formState.value.step)
+        vm.declineCurrentSuggestion()
+        assertEquals(GoalFlowSubStep.CATALOG, vm.formState.value.goalFlowSubStep)
+
+        // Adding a configured primary goal via bottom sheet must immediately transition to Step 8 (Capital)
+        val draftHouse = com.example.ui.onboarding.DraftGoal(
+            id = 505L,
+            goalCategory = GoalCategoryType.COUNTRY_HOUSE,
+            name = "Загородный дом",
+            targetAmountText = "15000000",
+            termYearsText = "7"
+        )
+        vm.addConfiguredGoal(draftHouse)
+
+        assertEquals(8, vm.formState.value.step)
+        assertTrue(vm.formState.value.goals.any { it.goalCategory == GoalCategoryType.COUNTRY_HOUSE })
+    }
 }
+
