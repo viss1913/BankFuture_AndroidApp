@@ -72,6 +72,27 @@ object PartnerReferralLinkBuilder {
         )
     }
 
+    fun buildDirectNpfPdsUrl(profile: AuthMeResponse?, contentTag: String = "npf_pds_launch"): ResolvedReferralLink {
+        val partnerId = resolvePartnerAgentIdOrFallback(profile)
+        val finalUrl = appendQueryParams(
+            DEFAULT_NPF_PDS_URL,
+            linkedMapOf(
+                "utm_source" to "pfp_app",
+                "utm_medium" to "mobile_app",
+                "utm_campaign" to "pfp_action_steps",
+                "utm_content" to contentTag,
+                "utm_partner_finam" to partnerId
+            )
+        )
+        return ResolvedReferralLink(
+            url = finalUrl,
+            partnerAgentId = partnerId,
+            hasReferralAttribution = true,
+            attributionBadge = "Партнёрская ссылка ПДС • ID: $partnerId",
+            supportsServerEmailDispatch = true
+        )
+    }
+
     fun buildOfferReferralLink(
         offer: PartnerProductOffer,
         profile: AuthMeResponse?,

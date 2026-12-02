@@ -21,11 +21,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -37,6 +42,7 @@ import com.example.ui.onboarding.components.AthenaChoreographyState
 import com.example.ui.onboarding.components.AthenaEditorialStepHeader
 import com.example.ui.onboarding.components.AthenaScripts
 import com.example.ui.onboarding.components.AthenaStepUiReveal
+import com.example.ui.onboarding.components.LocalOnboardingFocusAutoScroll
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EmeraldPrimary
@@ -187,11 +193,14 @@ private fun CapitalCategoryRow(
     imeAction: ImeAction,
     testTag: String
 ) {
+    val autoScroll = LocalOnboardingFocusAutoScroll.current
+    var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val hasValue = (value.toLongOrNull() ?: 0L) > 0L
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { rowCoords = it }
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -240,7 +249,14 @@ private fun CapitalCategoryRow(
             value = value,
             onValueChange = onValueChange,
             imeAction = imeAction,
-            testTag = testTag
+            testTag = testTag,
+            onFocusChange = { focused ->
+                autoScroll?.onFieldFocusChanged(
+                    isFocused = focused,
+                    anchorCoords = rowCoords,
+                    topMarginDp = 12.dp
+                )
+            }
         )
     }
 }

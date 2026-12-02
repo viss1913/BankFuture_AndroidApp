@@ -69,11 +69,19 @@ object PfpDashboardParser {
 
         val metaObj = root.optJSONObject("pagination") ?: root.optJSONObject("meta")
         val pagination = metaObj?.let {
+            val parsedTotal = optInt(it, "total") ?: rows.size
+            val parsedLimit = (optInt(it, "limit") ?: 50).coerceAtLeast(1)
+            val explicitTotalPages = optInt(it, "totalPages") ?: optInt(it, "total_pages")
+            val computedTotalPages = when {
+                explicitTotalPages != null && explicitTotalPages > 0 -> explicitTotalPages
+                parsedTotal > 0 -> (parsedTotal + parsedLimit - 1) / parsedLimit
+                else -> 0
+            }
             PaginationMeta(
-                total = optInt(it, "total") ?: rows.size,
+                total = parsedTotal,
                 page = optInt(it, "page") ?: 1,
-                limit = optInt(it, "limit") ?: 50,
-                totalPages = optInt(it, "totalPages") ?: optInt(it, "total_pages") ?: 0
+                limit = parsedLimit,
+                totalPages = computedTotalPages
             )
         }
 
@@ -127,7 +135,10 @@ object PfpDashboardParser {
             hasGoals = hasGoals,
             maritalStatus = maritalStatus,
             parsedSummaryGoalsCount = goalsCount,
-            parsedSummaryTotalCapital = totalCapital
+            parsedSummaryTotalCapital = totalCapital,
+            planGeneratedAt = parsedSummary?.generatedAt
+                ?: optString(obj, "plan_updated_at")
+                ?: optString(obj, "calculated_at")
         )
     }
 
@@ -151,7 +162,11 @@ object PfpDashboardParser {
         val expenses = parseExpenses(obj.optJSONArray("expenses"))
         val rawGoals = parseRawGoals(obj.optJSONArray("goals"))
 
-        val calcCandidate = root.opt("calculation")
+        val latestPlanFromArray = extractLatestPlanFromArray(
+            root.optJSONArray("plans") ?: obj.optJSONArray("plans")
+        )
+        val calcCandidate = latestPlanFromArray
+            ?: root.opt("calculation")
             ?: obj.opt("calculation")
             ?: obj.opt("goals_summary")
             ?: obj.opt("plan")
@@ -241,6 +256,36 @@ object PfpDashboardParser {
             expenses = expenses,
             rawGoals = rawGoals
         )
+    }
+
+    private fun extractLatestPlanFromArray(plansArray: JSONArray?): JSONObject? {
+        if (plansArray == null || plansArray.length() == 0) return null
+        val candidates = buildList {
+            for (i in 0 until plansArray.length()) {
+                val item = plansArray.optJSONObject(i) ?: continue
+                val calcObj = item.optJSONObject("calculation")
+                    ?: item.optJSONObject("goals_summary")
+                    ?: item
+                val hasContent = calcObj.optJSONArray("goals")?.let { it.length() > 0 } == true ||
+                    calcObj.optJSONObject("summary") != null
+                if (!hasContent) continue
+                val ts = optString(calcObj, "generated_at")
+                    ?: optString(item, "last_rebalance_at")
+                    ?: optString(item, "lastRebalanceAt")
+                    ?: optString(item, "updated_at")
+                    ?: optString(item, "updatedAt")
+                    ?: optString(item, "created_at")
+                    ?: optString(item, "createdAt")
+                    ?: ""
+                val id = optInt(item, "id") ?: i
+                add(Triple(ts, id, calcObj))
+            }
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.maxWithOrNull(
+            compareBy<Triple<String, Int, JSONObject>> { it.first }
+                .thenBy { it.second }
+        )?.third
     }
 
     fun parseFirstRunResponseJson(rawJson: String): FirstRunResponse? {

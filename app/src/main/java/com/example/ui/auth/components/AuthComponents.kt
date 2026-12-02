@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +39,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,22 +48,19 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -75,13 +71,39 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.auth.ServerConfigUiState
+import com.example.ui.theme.ObsidianPalette
+import com.example.ui.theme.QuestionnaireStageCanvas
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
 import com.example.util.AuthValidators
 
 /**
- * Architectural Private Wealth header paired with an overlapping curved sheet surface.
- * Uses a Box container inside a scrollable Column so the rounded sheet seamlessly
- * overlaps the hero artwork without leaving bottom gaps.
+ * Local dark Material 3 ColorScheme built from ObsidianPalette so every auth/profile screen
+ * using AuthHeroScaffold inherits cohesive Obsidian & Champagne Gold surfaces and controls.
  */
+internal val ObsidianMaterialColorScheme = darkColorScheme(
+    primary = ObsidianPalette.Gold,
+    onPrimary = ObsidianPalette.GoldInk,
+    primaryContainer = ObsidianPalette.GoldSoft,
+    onPrimaryContainer = ObsidianPalette.Gold,
+    secondary = ObsidianPalette.Emerald,
+    onSecondary = ObsidianPalette.GoldInk,
+    secondaryContainer = ObsidianPalette.EmeraldSoft,
+    onSecondaryContainer = ObsidianPalette.Emerald,
+    background = ObsidianPalette.CanvasTop,
+    onBackground = ObsidianPalette.TextPrimary,
+    surface = ObsidianPalette.CardSurface,
+    onSurface = ObsidianPalette.TextPrimary,
+    surfaceVariant = ObsidianPalette.InsetSurface,
+    onSurfaceVariant = ObsidianPalette.TextSecondary,
+    outline = ObsidianPalette.BorderSubtle,
+    outlineVariant = ObsidianPalette.BorderSubtle,
+    error = ObsidianPalette.Coral,
+    onError = ObsidianPalette.GoldInk,
+    errorContainer = ObsidianPalette.CoralSoft,
+    onErrorContainer = ObsidianPalette.Coral
+)
+
 @Composable
 fun AuthHeroScaffold(
     badge: String,
@@ -92,32 +114,40 @@ fun AuthHeroScaffold(
     onBackClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 22.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+    val stageTokens = remember { QuestionnaireStyleTokens.forStyle(QuestionnaireVisualStyle.OBSIDIAN_GOLD) }
+
+    MaterialTheme(
+        colorScheme = ObsidianMaterialColorScheme,
+        typography = MaterialTheme.typography,
+        shapes = MaterialTheme.shapes
+    ) {
+        QuestionnaireStageCanvas(tokens = stageTokens, modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                AuthTopHeroHeader(
-                    badge = badge,
-                    title = title,
-                    subtitle = subtitle,
-                    serverConfig = serverConfig,
-                    onOpenServerConfig = onOpenServerConfig,
-                    onBackClick = onBackClick
-                )
-                content()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    AuthTopHeroHeader(
+                        badge = badge,
+                        title = title,
+                        subtitle = subtitle,
+                        serverConfig = serverConfig,
+                        onOpenServerConfig = onOpenServerConfig,
+                        onBackClick = onBackClick
+                    )
+                    content()
+                }
             }
         }
     }
@@ -149,8 +179,8 @@ fun AuthTopHeroHeader(
                     Surface(
                         onClick = onBackClick,
                         shape = CircleShape,
-                        color = com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                        color = ObsidianPalette.CardSurfaceElevated,
+                        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("nav_back_button")
@@ -162,7 +192,7 @@ fun AuthTopHeroHeader(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.action_back),
-                                tint = com.example.ui.theme.EmeraldPrimary,
+                                tint = ObsidianPalette.Gold,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -170,7 +200,7 @@ fun AuthTopHeroHeader(
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = com.example.ui.theme.BrassSecondary
+                        color = ObsidianPalette.Gold
                     )
                 }
             } else {
@@ -182,12 +212,12 @@ fun AuthTopHeroHeader(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(com.example.ui.theme.BrassSecondary)
+                            .background(ObsidianPalette.Gold)
                     )
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = com.example.ui.theme.BrassSecondary
+                        color = ObsidianPalette.Gold
                     )
                 }
             }
@@ -197,14 +227,14 @@ fun AuthTopHeroHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.displayLarge,
-                color = com.example.ui.theme.EmeraldPrimary,
+                color = ObsidianPalette.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyLarge,
-                color = com.example.ui.theme.CharcoalOnBackground.copy(alpha = 0.84f),
+                color = ObsidianPalette.TextSecondary,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
@@ -217,7 +247,7 @@ fun ServerStatusPill(
     serverConfig: ServerConfigUiState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isOnDark: Boolean = false
+    isOnDark: Boolean = true
 ) {
     val isConnected = serverConfig.isConfigured
     val pillText = if (isConnected) {
@@ -226,25 +256,10 @@ fun ServerStatusPill(
         stringResource(R.string.server_status_not_configured)
     }
 
-    val containerColor = when {
-        !isOnDark && isConnected -> com.example.ui.theme.MintSageContainer.copy(alpha = 0.72f)
-        !isOnDark -> com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f)
-        isConnected -> Color(0x336ED9B6)
-        else -> Color(0x28FFFFFF)
-    }
-    val borderColor = when {
-        !isOnDark && isConnected -> com.example.ui.theme.EmeraldPrimary.copy(alpha = 0.3f)
-        !isOnDark -> com.example.ui.theme.SubtleHairlineOutline
-        isConnected -> Color(0x886ED9B6)
-        else -> Color(0x66E5BE6D)
-    }
-    val textColor = if (isOnDark) Color(0xFFFAF9F5) else com.example.ui.theme.EmeraldPrimary
-    val iconColor = when {
-        !isOnDark && isConnected -> com.example.ui.theme.EmeraldPrimary
-        !isOnDark -> com.example.ui.theme.BrassSecondary
-        isConnected -> Color(0xFF9DF0D4)
-        else -> Color(0xFFF6D58E)
-    }
+    val containerColor = if (isConnected) ObsidianPalette.EmeraldSoft else ObsidianPalette.GoldSoft
+    val borderColor = if (isConnected) ObsidianPalette.BorderEmerald else ObsidianPalette.BorderGold
+    val textColor = ObsidianPalette.TextPrimary
+    val iconColor = if (isConnected) ObsidianPalette.Emerald else ObsidianPalette.Gold
 
     Surface(
         onClick = onClick,
@@ -276,7 +291,7 @@ fun ServerStatusPill(
             Icon(
                 imageVector = Icons.Default.Settings,
                 contentDescription = stringResource(R.string.server_config_title),
-                tint = if (isOnDark) Color(0xFFD5DFDA) else com.example.ui.theme.MutedSageOnSurfaceVariant,
+                tint = ObsidianPalette.TextSecondary,
                 modifier = Modifier.size(13.dp)
             )
         }
@@ -297,8 +312,8 @@ fun StepIndicatorBar(
     )
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -329,8 +344,8 @@ fun StepIndicatorBar(
                     .fillMaxWidth()
                     .height(5.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                color = ObsidianPalette.Gold,
+                trackColor = ObsidianPalette.InsetSurface
             )
         }
     }
@@ -350,9 +365,9 @@ private fun StepNodeLabel(
         Surface(
             shape = CircleShape,
             color = when {
-                isCompleted -> MaterialTheme.colorScheme.primary
-                isActive -> MaterialTheme.colorScheme.secondary
-                else -> MaterialTheme.colorScheme.surfaceVariant
+                isCompleted -> ObsidianPalette.Emerald
+                isActive -> ObsidianPalette.Gold
+                else -> ObsidianPalette.InsetSurface
             },
             modifier = Modifier.size(24.dp)
         ) {
@@ -361,18 +376,14 @@ private fun StepNodeLabel(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = ObsidianPalette.GoldInk,
                         modifier = Modifier.size(14.dp)
                     )
                 } else {
                     Text(
                         text = number.toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isActive) {
-                            MaterialTheme.colorScheme.onSecondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        color = if (isActive) ObsidianPalette.GoldInk else ObsidianPalette.TextMuted
                     )
                 }
             }
@@ -381,11 +392,7 @@ private fun StepNodeLabel(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (isActive || isCompleted) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (isActive || isCompleted) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
+            color = if (isActive || isCompleted) ObsidianPalette.TextPrimary else ObsidianPalette.TextMuted
         )
     }
 }
@@ -402,8 +409,8 @@ fun ProjectKeyChipRow(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
             shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            color = ObsidianPalette.InsetSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -419,13 +426,13 @@ fun ProjectKeyChipRow(
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = stringResource(R.string.project_badge_label, formatProjectKeyShort(projectKey)),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = ObsidianPalette.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -439,12 +446,14 @@ fun ProjectKeyChipRow(
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = null,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.action_edit),
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ObsidianPalette.Gold
                     )
                 }
             }
@@ -458,6 +467,17 @@ fun ProjectKeyChipRow(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 shape = MaterialTheme.shapes.small,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ObsidianPalette.Gold,
+                    unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+                    focusedContainerColor = ObsidianPalette.InsetSurface,
+                    unfocusedContainerColor = ObsidianPalette.InsetSurface,
+                    focusedTextColor = ObsidianPalette.TextPrimary,
+                    unfocusedTextColor = ObsidianPalette.TextPrimary,
+                    focusedLabelColor = ObsidianPalette.Gold,
+                    unfocusedLabelColor = ObsidianPalette.TextMuted,
+                    cursorColor = ObsidianPalette.Gold
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(textFieldTestTag)
@@ -482,19 +502,14 @@ fun InlineFeedbackBanner(
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(visible = !message.isNullOrBlank()) {
-        val containerColor = if (isSuccess) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.errorContainer
-        }
-        val contentColor = if (isSuccess) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onErrorContainer
-        }
+        val containerColor = if (isSuccess) ObsidianPalette.EmeraldSoft else ObsidianPalette.CoralSoft
+        val borderColor = if (isSuccess) ObsidianPalette.BorderEmerald else ObsidianPalette.BorderCoral
+        val iconColor = if (isSuccess) ObsidianPalette.Emerald else ObsidianPalette.Coral
+
         Surface(
             color = containerColor,
-            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, borderColor),
+            shape = RoundedCornerShape(14.dp),
             modifier = modifier.fillMaxWidth()
         ) {
             Row(
@@ -505,13 +520,13 @@ fun InlineFeedbackBanner(
                 Icon(
                     imageVector = if (isSuccess) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = iconColor,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
                     text = message.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor
+                    color = ObsidianPalette.TextPrimary
                 )
             }
         }
@@ -547,11 +562,23 @@ fun PasswordInputField(
                     imageVector = if (isVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                     contentDescription = stringResource(
                         if (isVisible) R.string.action_hide_password else R.string.action_show_password
-                    )
+                    ),
+                    tint = ObsidianPalette.TextSecondary
                 )
             }
         },
         shape = MaterialTheme.shapes.small,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = ObsidianPalette.Gold,
+            unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+            focusedContainerColor = ObsidianPalette.InsetSurface,
+            unfocusedContainerColor = ObsidianPalette.InsetSurface,
+            focusedTextColor = ObsidianPalette.TextPrimary,
+            unfocusedTextColor = ObsidianPalette.TextPrimary,
+            focusedLabelColor = ObsidianPalette.Gold,
+            unfocusedLabelColor = ObsidianPalette.TextMuted,
+            cursorColor = ObsidianPalette.Gold
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
@@ -571,7 +598,7 @@ fun ServerConfigBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = ObsidianPalette.CardSurfaceElevated
     ) {
         Column(
             modifier = Modifier
@@ -583,17 +610,31 @@ fun ServerConfigBottomSheet(
             Text(
                 text = stringResource(R.string.server_config_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = ObsidianPalette.TextPrimary
             )
             Text(
                 text = stringResource(R.string.server_config_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = ObsidianPalette.TextSecondary
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = ObsidianPalette.BorderSubtle)
 
             InlineFeedbackBanner(message = state.errorMessage)
+
+            val fieldColors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = ObsidianPalette.Gold,
+                unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+                focusedContainerColor = ObsidianPalette.InsetSurface,
+                unfocusedContainerColor = ObsidianPalette.InsetSurface,
+                focusedTextColor = ObsidianPalette.TextPrimary,
+                unfocusedTextColor = ObsidianPalette.TextPrimary,
+                focusedLabelColor = ObsidianPalette.Gold,
+                unfocusedLabelColor = ObsidianPalette.TextMuted,
+                focusedPlaceholderColor = ObsidianPalette.TextMuted,
+                unfocusedPlaceholderColor = ObsidianPalette.TextMuted,
+                cursorColor = ObsidianPalette.Gold
+            )
 
             OutlinedTextField(
                 value = state.baseUrlInput,
@@ -606,6 +647,7 @@ fun ServerConfigBottomSheet(
                     imeAction = ImeAction.Next
                 ),
                 shape = MaterialTheme.shapes.small,
+                colors = fieldColors,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("server_base_url_input")
@@ -619,6 +661,7 @@ fun ServerConfigBottomSheet(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 shape = MaterialTheme.shapes.small,
+                colors = fieldColors,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("server_project_key_input")
@@ -629,6 +672,10 @@ fun ServerConfigBottomSheet(
             Button(
                 onClick = onSave,
                 shape = MaterialTheme.shapes.small,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ObsidianPalette.Gold,
+                    contentColor = ObsidianPalette.GoldInk
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -636,7 +683,7 @@ fun ServerConfigBottomSheet(
             ) {
                 Text(
                     text = stringResource(R.string.server_save_action),
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
         }

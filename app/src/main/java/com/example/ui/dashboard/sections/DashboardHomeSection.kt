@@ -100,20 +100,7 @@ import com.example.ui.dashboard.SemanticGoalGroup
 import com.example.ui.dashboard.budget.MonthlyCheckInUiState
 import com.example.ui.dashboard.chat.formatAthenaMarkdown
 import com.example.ui.onboarding.components.GoalTypeVisualBadge
-import com.example.ui.theme.AlabasterBackground
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.SuccessGreenContainerLight
-import com.example.ui.theme.SuccessGreenLight
-import com.example.ui.theme.TerracottaError
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -186,9 +173,9 @@ fun HomeCapitalSparklineCard(
 
     val cardBg = Brush.linearGradient(
         colors = listOf(
-            Color(0xFFF3F1E9),
-            Color(0xFFEBECE4),
-            Color(0xFFE2E8E0)
+            Color(0xFF1A2232),
+            Color(0xFF141A24),
+            Color(0xFF10151F)
         )
     )
 
@@ -196,7 +183,7 @@ fun HomeCapitalSparklineCard(
         onClick = onOpenPortfolio,
         shape = RoundedCornerShape(22.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_capital_sparkline_card")
@@ -206,7 +193,6 @@ fun HomeCapitalSparklineCard(
                 .fillMaxWidth()
                 .background(cardBg)
         ) {
-            // Subtle rising sparkline area chart anchored on the right side
             CapitalMiniSparkline(
                 points = sparklinePoints,
                 modifier = Modifier
@@ -227,7 +213,7 @@ fun HomeCapitalSparklineCard(
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.Medium
                     ),
-                    color = MutedSageOnSurfaceVariant
+                    color = ObsidianPalette.TextSecondary
                 )
 
                 Text(
@@ -237,7 +223,7 @@ fun HomeCapitalSparklineCard(
                         lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = CharcoalOnBackground,
+                    color = ObsidianPalette.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -257,8 +243,8 @@ fun HomeCapitalSparklineCard(
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = SuccessGreenContainerLight,
-                        border = BorderStroke(0.6.dp, SuccessGreenLight.copy(alpha = 0.25f))
+                        color = ObsidianPalette.EmeraldSoft,
+                        border = BorderStroke(0.8.dp, ObsidianPalette.BorderEmerald)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -271,14 +257,14 @@ fun HomeCapitalSparklineCard(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.sp
                                 ),
-                                color = SuccessGreenLight,
+                                color = ObsidianPalette.Emerald,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = SuccessGreenLight,
+                                tint = ObsidianPalette.Emerald,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -333,8 +319,8 @@ private fun CapitalMiniSparkline(
             path = fillPath,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    EmeraldPrimary.copy(alpha = 0.24f),
-                    EmeraldPrimary.copy(alpha = 0.08f),
+                    ObsidianPalette.Gold.copy(alpha = 0.28f),
+                    ObsidianPalette.Gold.copy(alpha = 0.06f),
                     Color.Transparent
                 )
             )
@@ -342,7 +328,7 @@ private fun CapitalMiniSparkline(
 
         drawPath(
             path = linePath,
-            color = EmeraldPrimary.copy(alpha = 0.85f),
+            color = ObsidianPalette.Gold.copy(alpha = 0.90f),
             style = Stroke(
                 width = 2.2.dp.toPx(),
                 cap = StrokeCap.Round,
@@ -370,16 +356,16 @@ fun HomeFinancialPlanCard(
 
     val containerGradient = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF0E3929),
-            EmeraldPrimary,
-            Color(0xFF0B2B20)
+            Color(0xFF19212F),
+            Color(0xFF141A24),
+            Color(0xFF111620)
         )
     )
 
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
-        shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
@@ -405,13 +391,14 @@ fun HomeFinancialPlanCard(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 17.sp
                     ),
-                    color = IvoryOnPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
 
                 Surface(
                     onClick = onOpenAllGoals,
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.12f),
+                    color = ObsidianPalette.GoldSoft,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderGold),
                     modifier = Modifier.testTag("home_plan_all_goals_btn")
                 ) {
                     Row(
@@ -420,16 +407,16 @@ fun HomeFinancialPlanCard(
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = if (goals.isNotEmpty()) "ПФП (${goals.size})" else "ПФП",
+                            text = if (goals.isNotEmpty()) "План (${goals.size})" else "План",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold
                             ),
-                            color = IvoryOnPrimary.copy(alpha = 0.92f)
+                            color = ObsidianPalette.Gold
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = IvoryOnPrimary.copy(alpha = 0.92f),
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -440,13 +427,14 @@ fun HomeFinancialPlanCard(
                 Surface(
                     onClick = onOpenAllGoals,
                     shape = RoundedCornerShape(16.dp),
-                    color = PureCardSurface,
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Добавьте первую финансовую цель, чтобы отслеживать прогресс плана.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MutedSageOnSurfaceVariant,
+                        color = ObsidianPalette.TextSecondary,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -475,21 +463,21 @@ private fun HomeSemanticGoalBlock(
         GoalSemanticGroupKind.INHERITANCE -> Icons.Outlined.WorkspacePremium
     }
     val blockBg = if (isInheritance) {
-        Color(0xFFC9A66B).copy(alpha = 0.16f)
+        ObsidianPalette.GoldSoft.copy(alpha = 0.14f)
     } else {
-        Color.White.copy(alpha = 0.075f)
+        ObsidianPalette.InsetSurface.copy(alpha = 0.72f)
     }
     val blockBorder = if (isInheritance) {
-        Color(0xFFE4C58D).copy(alpha = 0.42f)
+        ObsidianPalette.BorderGold
     } else {
-        Color.White.copy(alpha = 0.13f)
+        ObsidianPalette.BorderSubtle
     }
-    val headerAccent = if (isInheritance) Color(0xFFF3D9A4) else IvoryOnPrimary.copy(alpha = 0.94f)
+    val headerAccent = if (isInheritance) ObsidianPalette.Gold else ObsidianPalette.TextSecondary
 
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = blockBg,
-        border = BorderStroke(0.9.dp, blockBorder),
+        border = BorderStroke(0.8.dp, blockBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_goal_group_${group.kind.name.lowercase()}")
@@ -510,7 +498,7 @@ private fun HomeSemanticGoalBlock(
                 Icon(
                     imageVector = groupIcon,
                     contentDescription = null,
-                    tint = headerAccent,
+                    tint = ObsidianPalette.Gold,
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
@@ -521,14 +509,14 @@ private fun HomeSemanticGoalBlock(
                         letterSpacing = 0.2.sp
                     ),
                     color = headerAccent,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (group.items.size > 1) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color.White.copy(alpha = 0.14f)
+                        color = ObsidianPalette.CardSurfaceElevated
                     ) {
                         Text(
                             text = "${group.items.size}",
@@ -536,7 +524,7 @@ private fun HomeSemanticGoalBlock(
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = headerAccent,
+                            color = ObsidianPalette.Gold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -610,7 +598,8 @@ private fun HomeCompactGoalRowCard(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(15.dp),
-        color = PureCardSurface,
+        color = ObsidianPalette.CardSurfaceElevated,
+        border = BorderStroke(0.8.dp, ObsidianPalette.BorderSubtle),
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -639,7 +628,7 @@ private fun HomeCompactGoalRowCard(
                         fontSize = 14.5.sp,
                         lineHeight = 19.sp
                     ),
-                    color = CharcoalOnBackground,
+                    color = ObsidianPalette.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -655,7 +644,7 @@ private fun HomeCompactGoalRowCard(
                             fontSize = 12.5.sp,
                             lineHeight = 17.sp
                         ),
-                        color = MutedSageOnSurfaceVariant,
+                        color = ObsidianPalette.TextSecondary,
                         modifier = Modifier.padding(end = 8.dp)
                     )
 
@@ -666,14 +655,13 @@ private fun HomeCompactGoalRowCard(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp
                             ),
-                            color = if (isReserveDone) CharcoalOnBackground else EmeraldPrimary,
+                            color = if (isReserveDone) ObsidianPalette.Emerald else ObsidianPalette.Gold,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
                 }
 
-                // Target Month & Year for every goal EXCEPT Liquid Reserve & Life Protection
                 if (!targetMonthYear.isNullOrBlank()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -683,7 +671,7 @@ private fun HomeCompactGoalRowCard(
                         Icon(
                             imageVector = Icons.Outlined.CalendarMonth,
                             contentDescription = null,
-                            tint = BrassSecondary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
@@ -692,7 +680,7 @@ private fun HomeCompactGoalRowCard(
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium
                             ),
-                            color = EmeraldPrimary.copy(alpha = 0.88f),
+                            color = ObsidianPalette.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -744,16 +732,16 @@ fun HomeCashflowBalanceCard(
         else -> "Комфортно"
     }
     val statusBg = when {
-        income <= 0.0 -> WarmStoneSurfaceVariant
-        isDeficit -> TerracottaError.copy(alpha = 0.14f)
-        isTight -> ParchmentGoldContainer
-        else -> SuccessGreenContainerLight
+        income <= 0.0 -> ObsidianPalette.InsetSurface
+        isDeficit -> ObsidianPalette.CoralSoft
+        isTight -> ObsidianPalette.GoldSoft
+        else -> ObsidianPalette.EmeraldSoft
     }
     val statusFg = when {
-        income <= 0.0 -> MutedSageOnSurfaceVariant
-        isDeficit -> TerracottaError
-        isTight -> BrassSecondary
-        else -> SuccessGreenLight
+        income <= 0.0 -> ObsidianPalette.TextSecondary
+        isDeficit -> ObsidianPalette.Coral
+        isTight -> ObsidianPalette.Gold
+        else -> ObsidianPalette.Emerald
     }
 
     val sourceCaption = when {
@@ -764,17 +752,17 @@ fun HomeCashflowBalanceCard(
         else -> "Расходы ещё не добавлены"
     }
 
-    val barExpensesColor = Color(0xFFC2B299)
-    val barGoalsColor = EmeraldPrimary
-    val barRemainderColor = Color(0xFF4CAF7D)
+    val barExpensesColor = Color(0xFF7D8A9E)
+    val barGoalsColor = ObsidianPalette.Gold
+    val barRemainderColor = ObsidianPalette.Emerald
 
     Surface(
         onClick = { if (hasLoggedActuals) onOpenBudgetReview() else onOpenBudgetImport() },
         shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
+        color = ObsidianPalette.CardSurface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isDeficit) TerracottaError.copy(alpha = 0.35f) else SubtleHairlineOutline
+            color = if (isDeficit) ObsidianPalette.BorderCoral else ObsidianPalette.BorderSubtle
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -786,7 +774,6 @@ fun HomeCashflowBalanceCard(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -801,13 +788,13 @@ fun HomeCashflowBalanceCard(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(MintSageContainer.copy(alpha = 0.72f)),
+                            .background(if (isDeficit) ObsidianPalette.CoralSoft else ObsidianPalette.GoldSoft),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.AccountBalanceWallet,
                             contentDescription = null,
-                            tint = if (isDeficit) TerracottaError else EmeraldPrimary,
+                            tint = if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.Gold,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -818,7 +805,7 @@ fun HomeCashflowBalanceCard(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp
                             ),
-                            color = CharcoalOnBackground,
+                            color = ObsidianPalette.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -828,7 +815,7 @@ fun HomeCashflowBalanceCard(
                                 fontSize = 11.5.sp,
                                 lineHeight = 15.sp
                             ),
-                            color = MutedSageOnSurfaceVariant,
+                            color = ObsidianPalette.TextSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -854,7 +841,6 @@ fun HomeCashflowBalanceCard(
                 }
             }
 
-            // Proportional stacked allocation bar
             if (income > 0.0) {
                 val barDenominator = maxOf(income, totalOutflow, 1.0)
                 val expFraction = (expenses / barDenominator).toFloat().coerceIn(0f, 1f)
@@ -866,7 +852,7 @@ fun HomeCashflowBalanceCard(
                         .fillMaxWidth()
                         .height(10.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(WarmStoneSurfaceVariant),
+                        .background(ObsidianPalette.InsetSurface),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (expFraction > 0.01f) {
@@ -896,7 +882,6 @@ fun HomeCashflowBalanceCard(
                 }
             }
 
-            // Formula breakdown: 3 columns on normal fonts, clean stacked rows on large fonts
             val stackCashflowRows = LocalDensity.current.fontScale >= 1.25f
             if (stackCashflowRows) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -904,19 +889,19 @@ fun HomeCashflowBalanceCard(
                         label = "Доходы",
                         value = if (income > 0.0) OnboardingFormatters.formatRub(income) else "—",
                         dotColor = null,
-                        valueColor = CharcoalOnBackground
+                        valueColor = ObsidianPalette.TextPrimary
                     )
                     CashflowFormulaHorizontalRow(
                         label = "Расходы",
                         value = if (expenses > 0.0) "−${OnboardingFormatters.formatRub(expenses)}" else "Не указаны",
                         dotColor = barExpensesColor,
-                        valueColor = if (expenses > 0.0) CharcoalOnBackground else MutedSageOnSurfaceVariant
+                        valueColor = if (expenses > 0.0) ObsidianPalette.TextPrimary else ObsidianPalette.TextMuted
                     )
                     CashflowFormulaHorizontalRow(
                         label = "На цели",
                         value = if (planGoalsAmount > 0.0) "−${OnboardingFormatters.formatRub(planGoalsAmount)}" else "0 ₽",
                         dotColor = barGoalsColor,
-                        valueColor = EmeraldPrimary
+                        valueColor = ObsidianPalette.Gold
                     )
                 }
             } else {
@@ -928,33 +913,32 @@ fun HomeCashflowBalanceCard(
                         label = "Доходы",
                         value = if (income > 0.0) OnboardingFormatters.formatRub(income) else "—",
                         dotColor = null,
-                        valueColor = CharcoalOnBackground,
+                        valueColor = ObsidianPalette.TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     CashflowFormulaColumn(
                         label = "Расходы",
                         value = if (expenses > 0.0) "−${OnboardingFormatters.formatRub(expenses)}" else "Не указаны",
                         dotColor = barExpensesColor,
-                        valueColor = if (expenses > 0.0) CharcoalOnBackground else MutedSageOnSurfaceVariant,
+                        valueColor = if (expenses > 0.0) ObsidianPalette.TextPrimary else ObsidianPalette.TextMuted,
                         modifier = Modifier.weight(1f)
                     )
                     CashflowFormulaColumn(
                         label = "На цели",
                         value = if (planGoalsAmount > 0.0) "−${OnboardingFormatters.formatRub(planGoalsAmount)}" else "0 ₽",
                         dotColor = barGoalsColor,
-                        valueColor = EmeraldPrimary,
+                        valueColor = ObsidianPalette.Gold,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // Net monthly balance footer strip
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = when {
-                    isDeficit -> TerracottaError.copy(alpha = 0.09f)
-                    income > 0.0 -> MintSageContainer.copy(alpha = 0.55f)
-                    else -> WarmStoneSurfaceVariant.copy(alpha = 0.7f)
+                    isDeficit -> ObsidianPalette.CoralSoft
+                    income > 0.0 -> ObsidianPalette.EmeraldSoft
+                    else -> ObsidianPalette.InsetSurface
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -990,7 +974,7 @@ fun HomeCashflowBalanceCard(
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 12.5.sp
                             ),
-                            color = if (isDeficit) TerracottaError else CharcoalOnBackground,
+                            color = if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1007,7 +991,7 @@ fun HomeCashflowBalanceCard(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             ),
-                            color = if (isDeficit) TerracottaError else SuccessGreenLight,
+                            color = if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.Emerald,
                             textAlign = TextAlign.End,
                             maxLines = 2
                         )
@@ -1015,20 +999,19 @@ fun HomeCashflowBalanceCard(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = EmeraldPrimary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
 
-            // Quick action strip to upload banking screenshot if expenses aren't synced yet
             if (!hasLoggedActuals) {
                 Surface(
                     onClick = onOpenBudgetImport,
                     shape = RoundedCornerShape(12.dp),
-                    color = WarmStoneSurfaceVariant.copy(alpha = 0.65f),
-                    border = BorderStroke(0.8.dp, SubtleHairlineOutline),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderSubtle),
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -1049,7 +1032,7 @@ fun HomeCashflowBalanceCard(
                             Icon(
                                 imageVector = Icons.Outlined.UploadFile,
                                 contentDescription = null,
-                                tint = EmeraldPrimary,
+                                tint = ObsidianPalette.Gold,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -1058,7 +1041,7 @@ fun HomeCashflowBalanceCard(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.5.sp
                                 ),
-                                color = EmeraldPrimary,
+                                color = ObsidianPalette.Gold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1066,7 +1049,7 @@ fun HomeCashflowBalanceCard(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = EmeraldPrimary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1106,7 +1089,7 @@ private fun CashflowFormulaColumn(
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
                 ),
-                color = MutedSageOnSurfaceVariant,
+                color = ObsidianPalette.TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1155,7 +1138,7 @@ private fun CashflowFormulaHorizontalRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = MutedSageOnSurfaceVariant,
+                color = ObsidianPalette.TextSecondary,
                 maxLines = 2
             )
         }
@@ -1198,8 +1181,8 @@ fun HomeUpcomingEventsCard(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_upcoming_events_card")
@@ -1216,14 +1199,14 @@ fun HomeUpcomingEventsCard(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp
                 ),
-                color = CharcoalOnBackground,
+                color = ObsidianPalette.TextPrimary,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
             events.forEachIndexed { idx, event ->
                 if (idx > 0) {
                     HorizontalDivider(
-                        color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                        color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
                 }
@@ -1255,7 +1238,7 @@ fun HomeUpcomingEventsCard(
                                 fontWeight = FontWeight.SemiBold,
                                 lineHeight = 19.sp
                             ),
-                            color = CharcoalOnBackground,
+                            color = ObsidianPalette.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1265,7 +1248,7 @@ fun HomeUpcomingEventsCard(
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp
                             ),
-                            color = MutedSageOnSurfaceVariant,
+                            color = ObsidianPalette.TextSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1278,7 +1261,7 @@ fun HomeUpcomingEventsCard(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.5.sp
                             ),
-                            color = if (event.isAlertAccent) BrassSecondary else SuccessGreenLight,
+                            color = if (event.isAlertAccent) ObsidianPalette.Gold else ObsidianPalette.Emerald,
                             textAlign = TextAlign.End,
                             maxLines = 2
                         )
@@ -1286,7 +1269,7 @@ fun HomeUpcomingEventsCard(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MutedSageOnSurfaceVariant.copy(alpha = 0.7f),
+                            tint = ObsidianPalette.TextMuted,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1296,11 +1279,6 @@ fun HomeUpcomingEventsCard(
     }
 }
 
-/**
- * Rich Editorial «Сводка от Афины» card for the Home dashboard.
- * Uses live AI briefing from backend (`POST /api/pfp/ai/advisor/briefing` with `/home`)
- * when available, with a rich multi-paragraph personalized fallback based on the open plan.
- */
 @Composable
 fun HomeAthenaTipBanner(
     dashboard: ClientDashboardData,
@@ -1326,9 +1304,8 @@ fun HomeAthenaTipBanner(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.36f)),
-        shadowElevation = 2.dp,
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
@@ -1340,16 +1317,15 @@ fun HomeAthenaTipBanner(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ParchmentGoldContainer.copy(alpha = 0.42f),
-                            PureCardSurface,
-                            PureCardSurface
+                            Color(0xFF1D2433),
+                            ObsidianPalette.CardSurface,
+                            ObsidianPalette.CardSurface
                         )
                     )
                 )
                 .padding(horizontal = 16.dp, vertical = 15.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header row: Athena portrait + title + refresh
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1363,17 +1339,17 @@ fun HomeAthenaTipBanner(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
-                            .border(1.5.dp, BrassSecondary, CircleShape)
+                            .border(1.5.dp, ObsidianPalette.Gold, CircleShape)
                     )
                     Box(
                         modifier = Modifier
                             .size(11.dp)
                             .align(Alignment.BottomEnd)
                             .clip(CircleShape)
-                            .background(PureCardSurface)
+                            .background(ObsidianPalette.CardSurface)
                             .padding(2.dp)
                             .clip(CircleShape)
-                            .background(if (briefingState.isLoading) BrassSecondary else Color(0xFF1F9D68))
+                            .background(if (briefingState.isLoading) ObsidianPalette.Gold else ObsidianPalette.Emerald)
                     )
                 }
 
@@ -1391,12 +1367,12 @@ fun HomeAthenaTipBanner(
                                 letterSpacing = 0.8.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = BrassSecondary
+                            color = ObsidianPalette.Gold
                         )
                         if (briefingState.isFromBackend) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = MintSageContainer.copy(alpha = 0.85f)
+                                color = ObsidianPalette.GoldSoft
                             ) {
                                 Text(
                                     text = "AI",
@@ -1404,7 +1380,7 @@ fun HomeAthenaTipBanner(
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = EmeraldPrimary,
+                                    color = ObsidianPalette.Gold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
@@ -1416,7 +1392,7 @@ fun HomeAthenaTipBanner(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 15.sp
                         ),
-                        color = EmeraldPrimary,
+                        color = ObsidianPalette.TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1433,14 +1409,13 @@ fun HomeAthenaTipBanner(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Обновить сводку от Афины",
-                            tint = if (briefingState.isLoading) BrassSecondary else MutedSageOnSurfaceVariant,
+                            tint = if (briefingState.isLoading) ObsidianPalette.Gold else ObsidianPalette.TextMuted,
                             modifier = Modifier.size(19.dp)
                         )
                     }
                 }
             }
 
-            // Smooth body transition between loading shimmer and briefing text
             AnimatedContent(
                 targetState = briefingState.isLoading && briefingState.text.isNullOrBlank(),
                 transitionSpec = {
@@ -1452,7 +1427,7 @@ fun HomeAthenaTipBanner(
                     AthenaBriefingLoadingPulse()
                 } else {
                     val formattedText = remember(effectiveText) {
-                        formatAthenaMarkdown(effectiveText, accentColor = EmeraldPrimary)
+                        formatAthenaMarkdown(effectiveText, accentColor = ObsidianPalette.Gold)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -1461,8 +1436,8 @@ fun HomeAthenaTipBanner(
                                 fontSize = 13.8.sp,
                                 lineHeight = 20.5.sp
                             ),
-                            color = CharcoalOnBackground.copy(alpha = 0.88f),
-                            maxLines = if (canCollapse && !isExpanded) 6 else Int.MAX_VALUE,
+                            color = ObsidianPalette.TextSecondary,
+                            maxLines = if (canCollapse && !isExpanded) 5 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis
                         )
 
@@ -1472,7 +1447,7 @@ fun HomeAthenaTipBanner(
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = BrassSecondary,
+                                color = ObsidianPalette.Gold,
                                 modifier = Modifier
                                     .clickable { isExpanded = !isExpanded }
                                     .padding(vertical = 2.dp)
@@ -1483,12 +1458,11 @@ fun HomeAthenaTipBanner(
                 }
             }
 
-            // Action button to continue live dialogue with Athena
             Surface(
                 onClick = { onAskAthena(effectiveCtaPrompt) },
                 shape = RoundedCornerShape(14.dp),
-                color = MintSageContainer.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                color = ObsidianPalette.GoldSoft,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -1509,7 +1483,7 @@ fun HomeAthenaTipBanner(
                         Icon(
                             imageVector = Icons.Outlined.AutoAwesome,
                             contentDescription = null,
-                            tint = EmeraldPrimary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -1517,7 +1491,7 @@ fun HomeAthenaTipBanner(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = EmeraldPrimary,
+                            color = ObsidianPalette.Gold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1525,7 +1499,7 @@ fun HomeAthenaTipBanner(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1553,21 +1527,21 @@ private fun AthenaBriefingLoadingPulse() {
         Text(
             text = "Афина просматривает ваши цели, портфель и ближайшие шаги...",
             style = MaterialTheme.typography.bodySmall,
-            color = MutedSageOnSurfaceVariant
+            color = ObsidianPalette.TextSecondary
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .height(10.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .background(WarmStoneSurfaceVariant)
+                .background(ObsidianPalette.InsetSurface)
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.76f)
                 .height(10.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .background(WarmStoneSurfaceVariant)
+                .background(ObsidianPalette.InsetSurface)
         )
     }
 }

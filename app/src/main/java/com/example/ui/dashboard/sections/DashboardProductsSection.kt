@@ -48,16 +48,7 @@ import com.example.ui.dashboard.review.PartnerProductOffer
 import com.example.ui.dashboard.review.PartnerProvider
 import com.example.ui.dashboard.review.ReviewWizardCalculator
 import com.example.ui.dashboard.review.ReviewWizardState
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,8 +79,8 @@ fun DashboardProductsSection(
         // Header summary card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f)),
+            color = ObsidianPalette.CardSurfaceElevated,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -109,24 +100,25 @@ fun DashboardProductsSection(
                         Icon(
                             imageVector = Icons.Outlined.ShoppingBag,
                             contentDescription = null,
-                            tint = EmeraldPrimary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Витрина продуктов плана",
+                            text = "Продукты плана",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = CharcoalOnBackground,
+                            color = ObsidianPalette.TextPrimary,
                             maxLines = 2
                         )
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = MintSageContainer
+                        color = ObsidianPalette.GoldSoft,
+                        border = BorderStroke(0.8.dp, ObsidianPalette.BorderGold)
                     ) {
                         Text(
-                            text = "В корзине: $selectedCount",
+                            text = "Выбрано: $selectedCount",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = EmeraldPrimary,
+                            color = ObsidianPalette.Gold,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -134,52 +126,46 @@ fun DashboardProductsSection(
                     }
                 }
                 Text(
-                    text = "Реальные продукты партнёров, подобранные под инструменты итогового портфеля. Переходы и письма клиенту формируются с партнёрской реферальной ссылкой.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedSageOnSurfaceVariant
+                    text = "Продукты партнёров под инструменты вашего портфеля. Все ссылки содержат реферальную привязку.",
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                    color = ObsidianPalette.TextSecondary
                 )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (!partnerAgentId.isNullOrBlank()) {
-                        MintSageContainer.copy(alpha = 0.55f)
-                    } else {
-                        ParchmentGoldContainer.copy(alpha = 0.55f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (!partnerAgentId.isNullOrBlank()) EmeraldPrimary.copy(alpha = 0.25f)
-                        else BrassSecondary.copy(alpha = 0.35f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("products_referral_attribution_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                if (!partnerAgentId.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ObsidianPalette.EmeraldSoft,
+                        border = BorderStroke(0.8.dp, ObsidianPalette.BorderEmerald),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("products_referral_attribution_banner")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Link,
-                            contentDescription = null,
-                            tint = if (!partnerAgentId.isNullOrBlank()) EmeraldPrimary else BrassSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (!partnerAgentId.isNullOrBlank()) {
-                                "Реферальная привязка активна • ID партнёра: $partnerAgentId"
-                            } else {
-                                "Партнёрские ссылки с UTM-метками (ID партнёра можно задать в профиле)"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = CharcoalOnBackground
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Link,
+                                contentDescription = null,
+                                tint = ObsidianPalette.Emerald,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Реферальная привязка активна • ID $partnerAgentId",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = ObsidianPalette.TextPrimary
+                            )
+                        }
                     }
                 }
                 if (wizardState.activePyramidSteps.isNotEmpty()) {
                     OutlinedButton(
                         onClick = onOpenReviewWizard,
                         shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = ObsidianPalette.Gold
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("products_relaunch_wizard_btn")
@@ -187,13 +173,13 @@ fun DashboardProductsSection(
                         Icon(
                             imageVector = Icons.Outlined.AutoAwesome,
                             contentDescription = null,
-                            tint = BrassSecondary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Настроить суммы по шагам с Афиной",
-                            maxLines = 1,
+                            text = "Открыть пошаговый запуск с Афиной",
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -201,7 +187,7 @@ fun DashboardProductsSection(
             }
         }
 
-        // Offers grouped cleanly by partner role
+        // Offers
         offers.forEach { offer ->
             val isSelected = offer.id in wizardState.selectedProductIds
             val isSubmitted = offer.id in wizardState.submittedCheckoutIds
@@ -218,10 +204,10 @@ fun DashboardProductsSection(
 
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = if (isSelected) MintSageContainer.copy(alpha = 0.35f) else PureCardSurface,
+                color = if (isSelected) ObsidianPalette.CardSurfaceElevated else ObsidianPalette.CardSurface,
                 border = BorderStroke(
-                    width = if (isSelected) 1.4.dp else 1.dp,
-                    color = if (isSelected) EmeraldPrimary else SubtleHairlineOutline
+                    width = if (isSelected) 1.3.dp else 1.dp,
+                    color = if (isSelected) ObsidianPalette.BorderGoldStrong else ObsidianPalette.BorderSubtle
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -243,15 +229,19 @@ fun DashboardProductsSection(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) EmeraldPrimary else WarmStoneSurfaceVariant,
-                                modifier = Modifier.size(38.dp)
+                                color = if (isSelected) ObsidianPalette.GoldSoft else ObsidianPalette.InsetSurface,
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (isSelected) ObsidianPalette.BorderGold else ObsidianPalette.BorderSubtle
+                                ),
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = null,
-                                        tint = if (isSelected) IvoryOnPrimary else EmeraldPrimary,
-                                        modifier = Modifier.size(19.dp)
+                                        tint = if (isSelected) ObsidianPalette.Gold else ObsidianPalette.TextSecondary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -260,18 +250,18 @@ fun DashboardProductsSection(
                                     text = offer.provider.displayName.uppercase(),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 10.sp,
-                                        letterSpacing = 0.6.sp,
+                                        letterSpacing = 0.7.sp,
                                         fontWeight = FontWeight.SemiBold
                                     ),
-                                    color = BrassSecondary,
+                                    color = ObsidianPalette.Gold,
                                     maxLines = 1,
-                                    softWrap = false
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = offer.title,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = CharcoalOnBackground,
-                                    maxLines = 2,
+                                    color = ObsidianPalette.TextPrimary,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -279,13 +269,13 @@ fun DashboardProductsSection(
 
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = ParchmentGoldContainer,
+                            color = ObsidianPalette.GoldSoft,
                             modifier = Modifier.padding(start = 8.dp)
                         ) {
                             Text(
                                 text = offer.highlightBadge,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = BrassSecondary,
+                                color = ObsidianPalette.Gold,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -295,15 +285,15 @@ fun DashboardProductsSection(
 
                     Text(
                         text = offer.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                        color = ObsidianPalette.TextSecondary
                     )
 
                     offer.secondaryBenefit?.let { benefit ->
                         Text(
                             text = benefit,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldPrimary
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = ObsidianPalette.Emerald
                         )
                     }
 
@@ -319,18 +309,22 @@ fun DashboardProductsSection(
                             Checkbox(
                                 checked = isSelected,
                                 onCheckedChange = { onToggleProduct(offer) },
-                                colors = CheckboxDefaults.colors(checkedColor = EmeraldPrimary)
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = ObsidianPalette.Gold,
+                                    uncheckedColor = ObsidianPalette.TextMuted,
+                                    checkmarkColor = ObsidianPalette.GoldInk
+                                )
                             )
                             Column {
                                 Text(
                                     text = "Сумма по плану",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MutedSageOnSurfaceVariant
+                                    color = ObsidianPalette.TextMuted
                                 )
                                 Text(
                                     text = amountLabel,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = CharcoalOnBackground,
+                                    color = ObsidianPalette.TextPrimary,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -341,8 +335,8 @@ fun DashboardProductsSection(
                             onClick = { onOpenCheckout(offer) },
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isSubmitted) MintSageContainer else EmeraldPrimary,
-                                contentColor = if (isSubmitted) EmeraldPrimary else IvoryOnPrimary
+                                containerColor = if (isSubmitted) ObsidianPalette.EmeraldSoft else ObsidianPalette.Gold,
+                                contentColor = if (isSubmitted) ObsidianPalette.Emerald else ObsidianPalette.GoldInk
                             ),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                             modifier = Modifier
@@ -356,7 +350,7 @@ fun DashboardProductsSection(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
-                                Text("Заявка ✓", maxLines = 1, softWrap = false)
+                                Text("Открыто ✓", maxLines = 1, softWrap = false)
                             } else {
                                 Text("${offer.ctaLabel} →", maxLines = 1, softWrap = false)
                             }

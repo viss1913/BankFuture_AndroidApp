@@ -46,7 +46,8 @@ data class AgentClientRow(
     @Transient val hasGoals: Boolean = false,
     @Transient val maritalStatus: String? = null,
     @Transient val parsedSummaryGoalsCount: Int? = null,
-    @Transient val parsedSummaryTotalCapital: Double? = null
+    @Transient val parsedSummaryTotalCapital: Double? = null,
+    @Transient val planGeneratedAt: String? = null
 ) {
     val displayName: String
         get() {

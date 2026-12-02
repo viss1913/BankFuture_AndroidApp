@@ -198,30 +198,42 @@ object ReserveStoryFormatter {
         hasInitial: Boolean
     ): ReserveInstrumentCopy {
         val sectionLabel = if (hasInitial) {
-            "КУДА РАЗМЕСТИМ СТАРТОВУЮ СУММУ"
+            "ИНСТРУМЕНТЫ ДЛЯ СТАРТОВОГО РЕЗЕРВА"
         } else {
-            "КУДА РАЗМЕСТИМ ФИНАНСОВЫЙ РЕЗЕРВ"
+            "ИНСТРУМЕНТЫ ДЛЯ ФИНАНСОВОГО РЕЗЕРВА"
         }
+        val cleanNames = instruments.mapNotNull { inst ->
+            PortfolioAnalytics.sanitizeStrategyText(inst.name)?.takeIf { it.isNotBlank() }
+                ?: PortfolioAnalytics.sanitizeStrategyText(inst.productType)?.takeIf { it.isNotBlank() }
+        }.distinct()
+
         val combined = instruments.joinToString(" ") {
             "${it.name.orEmpty()} ${it.productType.orEmpty()}"
         }.lowercase()
         val isDepositOnly = instruments.isNotEmpty() &&
             ("вклад" in combined || "депозит" in combined || "накопит" in combined) &&
-            !("денежн" in combined || "lqdt" in combined || "sbmm" in combined || "money_market" in combined || "liquidity" in combined)
+            !("денежн" in combined || "lqdt" in combined || "sbmm" in combined || "money_market" in combined || "liquidity" in combined || "фонд" in combined)
+
+        val resolvedTitle = when {
+            cleanNames.size == 1 -> cleanNames.first()
+            cleanNames.size > 1 -> cleanNames.take(2).joinToString(" + ")
+            isDepositOnly -> "Накопительный счёт и вклады"
+            else -> "Фонды денежного рынка"
+        }
 
         return if (isDepositOnly) {
             ReserveInstrumentCopy(
                 sectionLabel = sectionLabel,
-                title = "Накопительный счёт и вклады",
-                description = "Ликвидный банковский инструмент с предсказуемой ставкой и страхованием АСВ. Свободный доступ к деньгам без потери накопленных процентов.",
-                comparisonBarLabel = "Накопительный счёт"
+                title = resolvedTitle,
+                description = "Ликвидный инструмент с предсказуемой доходностью и свободным доступом к деньгам в нужный момент.",
+                comparisonBarLabel = resolvedTitle
             )
         } else {
             ReserveInstrumentCopy(
                 sectionLabel = sectionLabel,
-                title = "Фонды денежного рынка",
-                description = "Биржевой аналог накопительного счёта с ежедневным начислением дохода по ставке ЦБ. Вывод денег за 1 рабочий день без потери процентов.",
-                comparisonBarLabel = "Фонд денежного рынка"
+                title = resolvedTitle,
+                description = "Ликвидный биржевой инструмент с ежедневным начислением дохода, близким к ключевой ставке. Деньги доступны за 1 рабочий день без потери накопленных процентов.",
+                comparisonBarLabel = resolvedTitle
             )
         }
     }
@@ -262,7 +274,10 @@ fun ReserveStoryScreen(
         PresentationInsightsEngine.computeReserveComparison(dashboard, draft)
     }
     val instruments = remember(goalDto) {
-        goalDto?.let { PortfolioAnalytics.resolveGoalInitialInstruments(it) }.orEmpty()
+        goalDto?.let { dto ->
+            PortfolioAnalytics.resolveGoalInitialInstruments(dto)
+                .ifEmpty { PortfolioAnalytics.resolveGoalMonthlyInstruments(dto) }
+        }.orEmpty()
     }
     val headline = remember(draft) { ReserveStoryFormatter.buildHeadline(draft) }
     val bodyCopy = remember(draft, metrics) { ReserveStoryFormatter.buildBodyCopy(draft, metrics) }
@@ -356,9 +371,10 @@ fun ReserveStoryScreen(
                     }
                 )
 
-                // BLOCK 3: Unified Money Work Card (instrument + 3 key metrics + comparison vs ordinary account)
+                // BLOCK 3: Unified Money Work Card (exact server instruments + 3 key metrics + yield growth)
                 ReserveMoneyWorkCard(
                     instrumentCopy = instrumentCopy,
+                    instruments = instruments,
                     metrics = metrics,
                     modifier = Modifier.graphicsLayer {
                         alpha = b3.value
@@ -651,29 +667,33 @@ private fun ReserveSafetyMarginCard(
 @Composable
 private fun ReserveMoneyWorkCard(
     instrumentCopy: ReserveInstrumentCopy,
+    instruments: List<PortfolioInstrumentLine>,
     metrics: ReserveComparisonMetrics,
     modifier: Modifier = Modifier
 ) {
-    var animStarted by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { animStarted = true }
+    val totalDeposited = (metrics.initialAmount + metrics.monthlyContribution * metrics.termMonths)
+        .coerceAtLeast(0.0)
+    val pureYieldGain = (metrics.projectedReserve - totalDeposited).coerceAtLeast(0.0)
 
-    // Visual emphasis between ~3% ordinary bank account and working reserve yield
-    val plainTarget = if (metrics.extraGainRub > 0.0 && metrics.yieldPercent > 3.5) {
-        (0.36f + 0.36f * (3.0 / metrics.yieldPercent).toFloat()).coerceIn(0.38f, 0.72f)
-    } else {
-        val maxVal = maxOf(metrics.projectedReserve, metrics.plainAccountProjected, 1.0)
-        (metrics.plainAccountProjected / maxVal).toFloat().coerceIn(0.25f, 1f)
+    val reserveSlices = remember(instruments, metrics.initialAmount, metrics.monthlyContribution) {
+        val baseAmount = if (metrics.initialAmount > 0.0) metrics.initialAmount else metrics.monthlyContribution
+        val suffix = if (metrics.initialAmount > 0.0) "" else "/мес"
+        instruments.mapNotNull { inst ->
+            val name = PortfolioAnalytics.sanitizeStrategyText(inst.name)?.takeIf { it.isNotBlank() }
+                ?: PortfolioAnalytics.sanitizeStrategyText(inst.productType)?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val share = inst.share?.takeIf { it > 0.0 } ?: (100.0 / instruments.size.coerceAtLeast(1))
+            val amt = inst.amount?.takeIf { it > 0.0 }
+                ?: if (baseAmount > 0.0) baseAmount * share / 100.0 else null
+            PortfolioSliceItem(
+                name = name,
+                sharePercent = share,
+                amountRub = amt,
+                amountSuffix = suffix,
+                yieldPercent = inst.yield?.takeIf { it > 0.0 }
+            )
+        }
     }
-    val plainBarFraction by animateFloatAsState(
-        targetValue = if (animStarted) plainTarget else 0f,
-        animationSpec = tween(600, easing = FastOutSlowInEasing),
-        label = "reserve_plain_account_bar"
-    )
-    val reserveBarFraction by animateFloatAsState(
-        targetValue = if (animStarted) 1f else 0f,
-        animationSpec = tween(720, easing = FastOutSlowInEasing),
-        label = "reserve_money_market_bar"
-    )
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -688,7 +708,7 @@ private fun ReserveMoneyWorkCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Top: Instrument explanation
+            // Top: Exact instrument explanation from calculation
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     text = instrumentCopy.sectionLabel,
@@ -703,6 +723,7 @@ private fun ReserveMoneyWorkCard(
                     text = instrumentCopy.title,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 17.sp,
+                        lineHeight = 22.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = EmeraldPrimary
@@ -742,85 +763,110 @@ private fun ReserveMoneyWorkCard(
                         value = OnboardingFormatters.formatRub(metrics.monthlyContribution),
                         subValue = null,
                         align = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(0.85f)
+                        modifier = Modifier.weight(0.9f)
                     )
                     ReserveCompactMetricColumn(
                         label = "Через ${termLabelRu(metrics.termMonths)}",
                         value = OnboardingFormatters.formatRub(metrics.projectedReserve),
-                        subValue = "(~${OnboardingFormatters.formatPercent(metrics.yieldPercent)})",
+                        subValue = "~${OnboardingFormatters.formatPercent(metrics.yieldPercent)} год.",
                         align = Alignment.End,
                         valueColor = EmeraldPrimary,
-                        modifier = Modifier.weight(1.15f)
+                        modifier = Modifier.weight(1.1f)
                     )
                 }
             }
 
-            HorizontalDivider(
-                thickness = 1.dp,
-                color = SubtleHairlineOutline
-            )
-
-            // Bottom: Simplified comparison vs ordinary bank account (no duplicate parenthetical total gain)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "ПОЧЕМУ НЕ ОБЫЧНЫЙ СЧЁТ В БАНКЕ (ЗА ${termLabelRu(metrics.termMonths).uppercase()})",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        letterSpacing = 0.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = MutedSageOnSurfaceVariant
+            // Exact reserve portfolio instruments breakdown (with Donut diagram when 2+ instruments)
+            if (reserveSlices.size >= 2) {
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = SubtleHairlineOutline
                 )
-
-                ReserveComparisonBarItem(
-                    label = "Обычный счёт (~3%)",
-                    amount = OnboardingFormatters.formatRub(metrics.plainAccountProjected),
-                    fraction = plainBarFraction,
-                    barColor = Color(0xFFD7DDD8),
-                    amountColor = MutedSageOnSurfaceVariant,
-                    amountWeight = FontWeight.Medium
+                PortfolioCompositionDiagramBlock(
+                    slices = reserveSlices,
+                    sectionLabel = "СОСТАВ РЕЗЕРВА В ВАШЕМ РАСЧЁТЕ",
+                    centerValue = "~${OnboardingFormatters.formatPercent(metrics.yieldPercent)}",
+                    centerCaption = "ожид. доходность",
+                    testTagPrefix = "reserve_portfolio"
                 )
-
-                ReserveComparisonBarItem(
-                    label = "${instrumentCopy.comparisonBarLabel} (~${OnboardingFormatters.formatPercent(metrics.yieldPercent)})",
-                    amount = OnboardingFormatters.formatRub(metrics.projectedReserve),
-                    fraction = reserveBarFraction,
-                    barColor = EmeraldPrimary,
-                    amountColor = EmeraldPrimary,
-                    amountWeight = FontWeight.Bold
-                )
-
-                if (metrics.extraGainRub >= 100.0) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.Top
+            } else if (reserveSlices.size == 1) {
+                val single = reserveSlices.first()
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MintSageContainer.copy(alpha = 0.48f),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.22f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier
-                                .padding(top = 1.dp)
-                                .size(15.dp)
+                        Text(
+                            text = "ИНСТРУМЕНТ В РАСЧЁТЕ",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                letterSpacing = 0.6.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = BrassSecondary
                         )
                         Text(
-                            text = buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = EmeraldPrimary)) {
-                                    append("+${OnboardingFormatters.formatRub(metrics.extraGainRub)}")
-                                }
-                                append(" чистой выгоды сверху при таком же свободном доступе к деньгам.")
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Medium
+                            text = single.name,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = CharcoalOnBackground,
+                            maxLines = 3
+                        )
+                        val metaParts = buildList {
+                            single.amountRub?.takeIf { it > 0.0 }?.let {
+                                add("${OnboardingFormatters.formatRub(it)}${single.amountSuffix}")
+                            }
+                            add("ориентир ~${OnboardingFormatters.formatPercent(single.yieldPercent ?: metrics.yieldPercent)} год.")
+                        }
+                        Text(
+                            text = metaParts.joinToString(" • "),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.5.sp
                             ),
                             color = EmeraldPrimary
                         )
                     }
+                }
+            }
+
+            if (pureYieldGain >= 100.0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = EmeraldPrimary,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .size(15.dp)
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            append("За ${termLabelRu(metrics.termMonths)} резерв дополнительно принесёт около ")
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = EmeraldPrimary)) {
+                                append("+${OnboardingFormatters.formatRub(pureYieldGain)}")
+                            }
+                            append(" процентного дохода при свободном доступе к деньгам.")
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 18.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = CharcoalOnBackground
+                    )
                 }
             }
         }
@@ -843,88 +889,33 @@ private fun ReserveCompactMetricColumn(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp
+            ),
             color = MutedSageOnSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 14.5.sp,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold
             ),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2
         )
         if (!subValue.isNullOrBlank()) {
             Text(
                 text = subValue,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 11.sp,
+                    lineHeight = 14.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = EmeraldPrimary.copy(alpha = 0.85f),
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReserveComparisonBarItem(
-    label: String,
-    amount: String,
-    fraction: Float,
-    barColor: Color,
-    amountColor: Color,
-    amountWeight: FontWeight
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = CharcoalOnBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = amount,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = amountWeight
-                ),
-                color = amountColor,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(WarmStoneSurfaceVariant.copy(alpha = 0.65f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(barColor)
+                maxLines = 2
             )
         }
     }

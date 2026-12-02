@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.GoalHeroBanner
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
+import com.example.ui.onboarding.components.autoScrollToTopOnFocus
 import com.example.ui.onboarding.goals.FinancialReserveAdvisor
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.theme.CharcoalOnBackground
@@ -326,6 +327,7 @@ fun OnboardingStep9ReserveScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .autoScrollToTopOnFocus(topMarginDp = 12.dp)
                                 .testTag("onboarding_reserve_amount_input")
                         )
 

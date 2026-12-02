@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,17 +50,7 @@ import com.example.ui.dashboard.GoalSemanticGroupKind
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.SemanticGoalGroup
 import com.example.ui.onboarding.components.GoalTypeVisualBadge
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.TerracottaError
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -79,8 +68,8 @@ fun DashboardGoalsSection(
         if (goals.isEmpty()) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PureCardSurface,
-                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                color = ObsidianPalette.CardSurface,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -90,14 +79,14 @@ fun DashboardGoalsSection(
                     Text(
                         text = "Цели по этому финансовому плану ещё не добавлены.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextSecondary
                     )
                     Button(
                         onClick = onAddGoal,
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = IvoryOnPrimary
+                            containerColor = ObsidianPalette.Gold,
+                            contentColor = ObsidianPalette.GoldInk
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -131,12 +120,14 @@ fun DashboardGoalsSection(
             }
         }
 
-        // Always-available «Создать новый финансовый план» button
         if (onCreateNewPlan != null) {
             OutlinedButton(
                 onClick = onCreateNewPlan,
                 shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.40f)),
+                border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = ObsidianPalette.Gold
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp)
@@ -146,14 +137,14 @@ fun DashboardGoalsSection(
                 Icon(
                     imageVector = Icons.Outlined.Refresh,
                     contentDescription = null,
-                    tint = EmeraldPrimary,
+                    tint = ObsidianPalette.Gold,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Создать новый финансовый план",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary,
+                    color = ObsidianPalette.Gold,
                     textAlign = TextAlign.Center,
                     maxLines = 2
                 )
@@ -179,7 +170,7 @@ private fun GoalSemanticSectionBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (isFirst) 0.dp else 6.dp)
+            .padding(top = if (isFirst) 0.dp else 8.dp)
             .testTag("pfp_goal_group_${group.kind.name.lowercase()}"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -194,13 +185,13 @@ private fun GoalSemanticSectionBlock(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(if (isInheritance) ParchmentGoldContainer else MintSageContainer),
+                    .background(ObsidianPalette.GoldSoft),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = groupIcon,
                     contentDescription = null,
-                    tint = if (isInheritance) BrassSecondary else EmeraldPrimary,
+                    tint = ObsidianPalette.Gold,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -215,31 +206,28 @@ private fun GoalSemanticSectionBlock(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp
                     ),
-                    color = if (isInheritance) BrassSecondary else EmeraldPrimary,
-                    maxLines = 1,
+                    color = if (isInheritance) ObsidianPalette.Gold else ObsidianPalette.TextPrimary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = group.subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                    color = MutedSageOnSurfaceVariant,
-                    maxLines = 1,
+                    color = ObsidianPalette.TextSecondary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = if (isInheritance) ParchmentGoldContainer else WarmStoneSurfaceVariant,
-                border = BorderStroke(
-                    0.8.dp,
-                    if (isInheritance) BrassSecondary.copy(alpha = 0.45f) else SubtleHairlineOutline
-                )
+                color = ObsidianPalette.CardSurfaceElevated,
+                border = BorderStroke(0.8.dp, ObsidianPalette.BorderSubtle)
             ) {
                 Text(
                     text = "${group.items.size}",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isInheritance) BrassSecondary else EmeraldPrimary,
+                    color = ObsidianPalette.Gold,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -255,15 +243,6 @@ private fun GoalSemanticSectionBlock(
     }
 }
 
-/**
- * Clean Private Wealth PFP Goal Card with bespoke editorial artwork and exact 4 key metrics:
- * - Headline: Стоимость цели (₽/мес for Pension / Passive Income / Rent; reserve amount for Reserve)
- * - 2×2 Metrics Grid:
- *   1. Текущий капитал
- *   2. Пополнение (₽/мес)
- *   3. Капитал в будущем
- *   4. Срок (Месяц и год)
- */
 @Composable
 fun FamilyOfficeGoalCard(
     index: Int,
@@ -307,14 +286,9 @@ fun FamilyOfficeGoalCard(
         PortfolioAnalytics.resolveCategoryForGoal(goal)
     }
 
-    // Headline value & caption strictly enforcing ₽/мес for Pension & Passive Income
     val (headlineValue, headlineCaption) = when {
-        isReserveDone -> {
-            OnboardingFormatters.formatRub(reserveAmount) to "Сформированный финансовый резерв"
-        }
-        isReserve -> {
-            OnboardingFormatters.formatRub(reserveAmount) to "Финансовый резерв"
-        }
+        isReserveDone -> OnboardingFormatters.formatRub(reserveAmount) to "Сформированный финансовый резерв"
+        isReserve -> OnboardingFormatters.formatRub(reserveAmount) to "Финансовый резерв"
         isLife -> {
             val coverage = summary?.targetCoverage ?: goal.nsjCalculation?.totalLimit ?: futureCapital
             OnboardingFormatters.formatRub(coverage) to "Страховое покрытие"
@@ -354,9 +328,11 @@ fun FamilyOfficeGoalCard(
     Surface(
         onClick = onEditClick,
         shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(
+            1.dp,
+            if (hasError) ObsidianPalette.BorderCoral else ObsidianPalette.BorderSubtle
+        ),
         modifier = modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -368,7 +344,6 @@ fun FamilyOfficeGoalCard(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top header: Editorial artwork badge + Goal Title + Big Cost Headline + Edit chevron
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -394,7 +369,7 @@ fun FamilyOfficeGoalCard(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.5.sp
                             ),
-                            color = CharcoalOnBackground,
+                            color = ObsidianPalette.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -404,10 +379,10 @@ fun FamilyOfficeGoalCard(
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (hasError) TerracottaError.copy(alpha = 0.14f) else ParchmentGoldContainer,
+                                color = if (hasError) ObsidianPalette.CoralSoft else ObsidianPalette.GoldSoft,
                                 border = BorderStroke(
                                     0.8.dp,
-                                    if (hasError) TerracottaError.copy(alpha = 0.4f) else BrassSecondary.copy(alpha = 0.45f)
+                                    if (hasError) ObsidianPalette.BorderCoral else ObsidianPalette.BorderGold
                                 )
                             ) {
                                 Text(
@@ -416,7 +391,7 @@ fun FamilyOfficeGoalCard(
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 11.sp
                                     ),
-                                    color = if (hasError) TerracottaError else BrassSecondary,
+                                    color = if (hasError) ObsidianPalette.Coral else ObsidianPalette.Gold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
@@ -424,7 +399,7 @@ fun FamilyOfficeGoalCard(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = "Редактировать цель",
-                                tint = MutedSageOnSurfaceVariant.copy(alpha = 0.72f),
+                                tint = ObsidianPalette.TextMuted,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -437,7 +412,7 @@ fun FamilyOfficeGoalCard(
                             lineHeight = 27.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = CharcoalOnBackground,
+                        color = ObsidianPalette.TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -448,18 +423,18 @@ fun FamilyOfficeGoalCard(
                             fontSize = 12.sp,
                             lineHeight = 16.sp
                         ),
-                        color = MutedSageOnSurfaceVariant,
+                        color = ObsidianPalette.TextSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // Crisp 2×2 structured metrics card: Current Capital, Replenishment, Future Capital, Target Month & Year
+            // Crisp 2×2 dark inset metrics card
             Surface(
                 shape = RoundedCornerShape(15.dp),
-                color = WarmStoneSurfaceVariant.copy(alpha = 0.58f),
-                border = BorderStroke(0.75.dp, SubtleHairlineOutline.copy(alpha = 0.75f)),
+                color = ObsidianPalette.InsetSurface,
+                border = BorderStroke(0.8.dp, ObsidianPalette.BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -475,18 +450,22 @@ fun FamilyOfficeGoalCard(
                         GoalMetricCell(
                             label = "Текущий капитал",
                             value = currentCapitalValue,
-                            valueColor = CharcoalOnBackground,
+                            valueColor = ObsidianPalette.TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         GoalMetricCell(
                             label = "Пополнение",
                             value = replenishmentValue,
-                            valueColor = if (!isReserveDone && monthlyContribution > 0.0) EmeraldPrimary else CharcoalOnBackground,
+                            valueColor = if (!isReserveDone && monthlyContribution > 0.0) {
+                                ObsidianPalette.Gold
+                            } else {
+                                ObsidianPalette.TextPrimary
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.65f))
+                    HorizontalDivider(color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -495,16 +474,16 @@ fun FamilyOfficeGoalCard(
                         GoalMetricCell(
                             label = futureCapitalLabel,
                             value = futureCapitalValue,
-                            valueColor = CharcoalOnBackground,
+                            valueColor = ObsidianPalette.TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         GoalMetricCell(
                             label = fourthMetricLabel,
                             value = fourthMetricValue,
                             valueColor = if (!isReserve && !isLife && !displayTargetMonthYear.isNullOrBlank()) {
-                                EmeraldPrimary
+                                ObsidianPalette.Emerald
                             } else {
-                                CharcoalOnBackground
+                                ObsidianPalette.TextPrimary
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -512,7 +491,6 @@ fun FamilyOfficeGoalCard(
                 }
             }
 
-            // Show verified state benefit pill ONLY if present
             if (benefitTotal > 0.0) {
                 val benefitTitle = when {
                     pdsCofinancing > 0.0 && taxDeduction > 0.0 -> "Вычеты и софинансирование ПДС"
@@ -521,18 +499,19 @@ fun FamilyOfficeGoalCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = ParchmentGoldContainer.copy(alpha = 0.55f),
+                    color = ObsidianPalette.EmeraldSoft,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderEmerald),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.AccountBalance,
                             contentDescription = null,
-                            tint = BrassSecondary,
+                            tint = ObsidianPalette.Emerald,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
@@ -542,7 +521,7 @@ fun FamilyOfficeGoalCard(
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp
                             ),
-                            color = CharcoalOnBackground,
+                            color = ObsidianPalette.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -575,7 +554,7 @@ private fun GoalMetricCell(
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Normal
             ),
-            color = MutedSageOnSurfaceVariant,
+            color = ObsidianPalette.TextSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )

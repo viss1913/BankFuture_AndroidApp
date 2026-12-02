@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.DraftGoal
 import com.example.ui.onboarding.OnboardingFormState
+import com.example.ui.onboarding.components.LocalOnboardingFocusAutoScroll
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.onboarding.goals.SmartGoalAdvisorEngine
@@ -598,10 +601,14 @@ private fun EditorialGoalField(
     helperText: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val autoScroll = LocalOnboardingFocusAutoScroll.current
     var isFocused by remember { mutableStateOf(false) }
+    var fieldCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { fieldCoords = it },
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
@@ -661,7 +668,13 @@ private fun EditorialGoalField(
                         cursorBrush = SolidColor(EmeraldPrimary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { isFocused = it.isFocused }
+                            .onFocusChanged { focusState ->
+                                val nowFocused = focusState.isFocused
+                                if (nowFocused != isFocused) {
+                                    isFocused = nowFocused
+                                    autoScroll?.onFieldFocusChanged(nowFocused, fieldCoords, 12.dp)
+                                }
+                            }
                             .testTag(testTag)
                     )
                 }

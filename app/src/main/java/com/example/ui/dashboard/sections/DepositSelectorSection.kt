@@ -3,7 +3,6 @@ package com.example.ui.dashboard.sections
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -49,17 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.SuccessGreenLight
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 import kotlin.math.pow
 import kotlin.math.roundToLong
@@ -113,9 +101,28 @@ fun DepositSelectorSection(
     }
     val finalTotal = amount + projectedInterest
 
-    // Asv insurance limit 1.4M RUB per bank
+    // ASV insurance limit 1.4M RUB per bank
     val needsBankSplit = amount > 1_400_000.0
     val asvBanksNeeded = if (amount > 0.0) kotlin.math.ceil(amount / 1_400_000.0).toInt().coerceAtLeast(1) else 1
+
+    val subtleChipColors = FilterChipDefaults.filterChipColors(
+        containerColor = ObsidianPalette.InsetSurface,
+        labelColor = ObsidianPalette.TextSecondary,
+        selectedContainerColor = ObsidianPalette.GoldSoft,
+        selectedLabelColor = ObsidianPalette.Gold
+    )
+    val strongChipColors = FilterChipDefaults.filterChipColors(
+        containerColor = ObsidianPalette.InsetSurface,
+        labelColor = ObsidianPalette.TextSecondary,
+        selectedContainerColor = ObsidianPalette.Gold,
+        selectedLabelColor = ObsidianPalette.GoldInk
+    )
+    val chipBorder = FilterChipDefaults.filterChipBorder(
+        enabled = true,
+        selected = false,
+        borderColor = ObsidianPalette.BorderSubtle,
+        selectedBorderColor = ObsidianPalette.BorderGold
+    )
 
     Column(
         modifier = modifier
@@ -125,12 +132,12 @@ fun DepositSelectorSection(
     ) {
         // Hero summary card
         val heroBg = Brush.linearGradient(
-            colors = listOf(Color(0xFF0C3124), EmeraldPrimary, Color(0xFF174A38))
+            colors = listOf(Color(0xFF17202E), Color(0xFF111722), Color(0xFF1B2331))
         )
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = Color.Transparent,
-            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -147,16 +154,16 @@ fun DepositSelectorSection(
                     Icon(
                         imageVector = Icons.Outlined.Savings,
                         contentDescription = null,
-                        tint = Color(0xFFE6CA8B),
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "ОРИЕНТИР ДОХОДНОСТИ ВКЛАДА",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = 0.9.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = Color(0xFFE6CA8B)
+                        color = ObsidianPalette.Gold
                     )
                 }
 
@@ -166,7 +173,7 @@ fun DepositSelectorSection(
                         fontWeight = FontWeight.Bold,
                         fontSize = 27.sp
                     ),
-                    color = IvoryOnPrimary
+                    color = ObsidianPalette.Emerald
                 )
 
                 Row(
@@ -177,12 +184,12 @@ fun DepositSelectorSection(
                         Text(
                             text = "Итого к концу срока",
                             style = MaterialTheme.typography.labelSmall,
-                            color = IvoryOnPrimary.copy(alpha = 0.72f)
+                            color = ObsidianPalette.TextMuted
                         )
                         Text(
                             text = OnboardingFormatters.formatRub(finalTotal),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = IvoryOnPrimary
+                            color = ObsidianPalette.TextPrimary
                         )
                     }
                     Column(
@@ -192,12 +199,12 @@ fun DepositSelectorSection(
                         Text(
                             text = "Ориентир ставки",
                             style = MaterialTheme.typography.labelSmall,
-                            color = IvoryOnPrimary.copy(alpha = 0.72f)
+                            color = ObsidianPalette.TextMuted
                         )
                         Text(
                             text = "~${OnboardingFormatters.formatPercent(effectiveRate)} годовых",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFFE6CA8B)
+                            color = ObsidianPalette.Gold
                         )
                     }
                 }
@@ -207,8 +214,8 @@ fun DepositSelectorSection(
         // Parameters Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -218,7 +225,7 @@ fun DepositSelectorSection(
                 Text(
                     text = "Параметры вклада",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = CharcoalOnBackground
+                    color = ObsidianPalette.TextPrimary
                 )
 
                 OutlinedTextField(
@@ -231,8 +238,15 @@ fun DepositSelectorSection(
                     visualTransformation = thousandMask,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = SubtleHairlineOutline
+                        focusedBorderColor = ObsidianPalette.Gold,
+                        unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+                        focusedContainerColor = ObsidianPalette.InsetSurface,
+                        unfocusedContainerColor = ObsidianPalette.InsetSurface,
+                        focusedTextColor = ObsidianPalette.TextPrimary,
+                        unfocusedTextColor = ObsidianPalette.TextPrimary,
+                        focusedLabelColor = ObsidianPalette.Gold,
+                        unfocusedLabelColor = ObsidianPalette.TextMuted,
+                        cursorColor = ObsidianPalette.Gold
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -258,21 +272,19 @@ fun DepositSelectorSection(
                             selected = selected,
                             onClick = { amountInput = presetVal.toString() },
                             label = { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MintSageContainer,
-                                selectedLabelColor = EmeraldPrimary
-                            )
+                            colors = subtleChipColors,
+                            border = chipBorder
                         )
                     }
                 }
 
-                HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
+                HorizontalDivider(color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f))
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Срок размещения",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = CharcoalOnBackground
+                        color = ObsidianPalette.TextPrimary
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -283,10 +295,8 @@ fun DepositSelectorSection(
                                 selected = termMonths == m,
                                 onClick = { termMonths = m },
                                 label = { Text(label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = EmeraldPrimary,
-                                    selectedLabelColor = IvoryOnPrimary
-                                )
+                                colors = strongChipColors,
+                                border = chipBorder
                             )
                         }
                     }
@@ -296,7 +306,7 @@ fun DepositSelectorSection(
                     Text(
                         text = "Условия",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = CharcoalOnBackground
+                        color = ObsidianPalette.TextPrimary
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -307,20 +317,16 @@ fun DepositSelectorSection(
                                 selected = selectedOption == option,
                                 onClick = { selectedOption = option },
                                 label = { Text(option.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = EmeraldPrimary,
-                                    selectedLabelColor = IvoryOnPrimary
-                                )
+                                colors = strongChipColors,
+                                border = chipBorder
                             )
                         }
                         FilterChip(
                             selected = withCapitalization,
                             onClick = { withCapitalization = !withCapitalization },
                             label = { Text("Капитализация") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MintSageContainer,
-                                selectedLabelColor = EmeraldPrimary
-                            )
+                            colors = subtleChipColors,
+                            border = chipBorder
                         )
                     }
                 }
@@ -330,8 +336,8 @@ fun DepositSelectorSection(
         // ASV Insurance & Tax Note
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = ParchmentGoldContainer.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f)),
+            color = ObsidianPalette.CardSurfaceElevated,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -345,7 +351,7 @@ fun DepositSelectorSection(
                     Icon(
                         imageVector = Icons.Outlined.VerifiedUser,
                         contentDescription = null,
-                        tint = if (needsBankSplit) BrassSecondary else SuccessGreenLight,
+                        tint = if (needsBankSplit) ObsidianPalette.Gold else ObsidianPalette.Emerald,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -355,7 +361,7 @@ fun DepositSelectorSection(
                             "Сумма полностью застрахована АСВ (в пределах 1,4 млн ₽)"
                         },
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = CharcoalOnBackground
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
                 Row(
@@ -365,15 +371,15 @@ fun DepositSelectorSection(
                     Icon(
                         imageVector = Icons.Outlined.Info,
                         contentDescription = null,
-                        tint = MutedSageOnSurfaceVariant,
+                        tint = ObsidianPalette.TextMuted,
                         modifier = Modifier
                             .padding(top = 1.dp)
                             .size(16.dp)
                     )
                     Text(
-                        text = "Доход по вкладам сверх необлагаемого лимита (1 млн ₽ × макс. ключевая ставка ЦБ за год) облагается НДФЛ. Для резерва на 1–3 месяца рассмотрите накопительный счёт или фонд ликвидности.",
+                        text = "Доход по вкладам сверх необлагаемого лимита (1 млн ₽ × макс. ключевая ставка ЦБ за год) облагается НДФЛ. Для резерва на 1–3 месяца рассмотрите фонд денежного рынка или накопительный счёт.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextSecondary
                     )
                 }
             }
@@ -388,8 +394,8 @@ fun DepositSelectorSection(
             },
             shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = EmeraldPrimary,
-                contentColor = IvoryOnPrimary
+                containerColor = ObsidianPalette.Gold,
+                contentColor = ObsidianPalette.GoldInk
             ),
             modifier = Modifier
                 .fillMaxWidth()

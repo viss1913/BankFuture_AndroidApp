@@ -65,16 +65,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EditorialBotanicalCanvas
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
+import com.example.ui.theme.QuestionnaireStageCanvas
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -88,8 +82,7 @@ private data class PdfLoaderStage(
 
 /**
  * Polished Private Banking loader displayed inside ReportViewerDialog while the backend
- * renders a multi-page PDF (or HTML) report. Athena narrates each document assembly stage
- * smoothly until the file arrives.
+ * renders a multi-page PDF (or HTML) report.
  */
 @Composable
 fun AthenaPdfReportLoader(
@@ -163,7 +156,6 @@ fun AthenaPdfReportLoader(
                 else -> (0.20f + (i.toFloat() / stages.size) * 0.72f).coerceAtMost(0.88f)
             }
         }
-        // Subtle breathing crawl near completion if server PDF takes longer than 12s
         while (true) {
             delay(2500L)
             progressTarget = (progressTarget + 0.015f).coerceAtMost(0.97f)
@@ -176,12 +168,13 @@ fun AthenaPdfReportLoader(
         label = "pdf_loader_progress"
     )
     val currentStage = stages[activeStageIdx.coerceIn(0, stages.lastIndex)]
+    val stageTokens = remember { QuestionnaireStyleTokens.forStyle(QuestionnaireVisualStyle.OBSIDIAN_GOLD) }
 
-    EditorialBotanicalCanvas(
+    QuestionnaireStageCanvas(
+        tokens = stageTokens,
         modifier = modifier
             .fillMaxSize()
-            .testTag(if (isPdfMode) "athena_pdf_report_loader" else "athena_html_report_loader"),
-        showLeaf = true
+            .testTag(if (isPdfMode) "athena_pdf_report_loader" else "athena_html_report_loader")
     ) {
         Column(
             modifier = Modifier
@@ -199,8 +192,8 @@ fun AthenaPdfReportLoader(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = ParchmentGoldContainer.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f))
+                    color = ObsidianPalette.GoldSoft,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -210,7 +203,7 @@ fun AthenaPdfReportLoader(
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = null,
-                            tint = BrassSecondary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
@@ -219,7 +212,7 @@ fun AthenaPdfReportLoader(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.85.sp
                             ),
-                            color = EmeraldPrimary
+                            color = ObsidianPalette.Gold
                         )
                     }
                 }
@@ -228,22 +221,13 @@ fun AthenaPdfReportLoader(
 
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = PureCardSurface.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.32f)),
-                    shadowElevation = 2.dp,
+                    color = ObsidianPalette.CardSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        ParchmentGoldContainer.copy(alpha = 0.28f),
-                                        PureCardSurface
-                                    )
-                                )
-                            )
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -266,7 +250,7 @@ fun AthenaPdfReportLoader(
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.5.sp
                                     ),
-                                    color = EmeraldPrimary,
+                                    color = ObsidianPalette.TextPrimary,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
@@ -275,7 +259,7 @@ fun AthenaPdfReportLoader(
                                         fontSize = 13.5.sp,
                                         lineHeight = 19.5.sp
                                     ),
-                                    color = CharcoalOnBackground.copy(alpha = 0.85f),
+                                    color = ObsidianPalette.TextSecondary,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -288,7 +272,7 @@ fun AthenaPdfReportLoader(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(WarmStoneSurfaceVariant)
+                                .background(ObsidianPalette.InsetSurface)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -297,7 +281,7 @@ fun AthenaPdfReportLoader(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(
                                         Brush.horizontalGradient(
-                                            colors = listOf(EmeraldPrimary, BrassSecondary)
+                                            colors = listOf(ObsidianPalette.GoldDeep, ObsidianPalette.Gold)
                                         )
                                     )
                             )
@@ -307,7 +291,7 @@ fun AthenaPdfReportLoader(
                             Text(
                                 text = "PDF с графиками обычно формируется 10–20 секунд",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedSageOnSurfaceVariant,
+                                color = ObsidianPalette.TextMuted,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -316,8 +300,8 @@ fun AthenaPdfReportLoader(
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = PureCardSurface.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    color = ObsidianPalette.CardSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -329,9 +313,9 @@ fun AthenaPdfReportLoader(
                             val isCurrent = idx == activeStageIdx
                             val rowColor by animateColorAsState(
                                 targetValue = when {
-                                    isDone -> EmeraldPrimary
-                                    isCurrent -> CharcoalOnBackground
-                                    else -> MutedSageOnSurfaceVariant.copy(alpha = 0.6f)
+                                    isDone -> ObsidianPalette.Emerald
+                                    isCurrent -> ObsidianPalette.TextPrimary
+                                    else -> ObsidianPalette.TextMuted
                                 },
                                 animationSpec = tween(260),
                                 label = "pdf_stage_color_$idx"
@@ -345,14 +329,14 @@ fun AthenaPdfReportLoader(
                                     isDone -> Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = "Готово",
-                                        tint = EmeraldPrimary,
+                                        tint = ObsidianPalette.Emerald,
                                         modifier = Modifier.size(17.dp)
                                     )
                                     isCurrent -> PdfPulsingDot()
                                     else -> Icon(
                                         imageVector = Icons.Outlined.RadioButtonUnchecked,
                                         contentDescription = "Ожидает",
-                                        tint = SubtleHairlineOutline,
+                                        tint = ObsidianPalette.BorderSubtle,
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -416,8 +400,8 @@ private fun AthenaPdfOrbitalAvatar() {
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        ParchmentGoldContainer.copy(alpha = 0.55f),
-                        MintSageContainer.copy(alpha = 0.35f),
+                        ObsidianPalette.Gold.copy(alpha = 0.25f),
+                        ObsidianPalette.Emerald.copy(alpha = 0.12f),
                         Color.Transparent
                     ),
                     center = center,
@@ -429,14 +413,14 @@ private fun AthenaPdfOrbitalAvatar() {
 
             val outerRadius = maxRadius - 6.dp.toPx()
             drawCircle(
-                color = SubtleHairlineOutline.copy(alpha = 0.65f),
+                color = ObsidianPalette.BorderSubtle,
                 radius = outerRadius,
                 center = center,
                 style = Stroke(width = 1.4.dp.toPx())
             )
 
             drawArc(
-                color = EmeraldPrimary,
+                color = ObsidianPalette.Gold,
                 startAngle = outerAngle,
                 sweepAngle = 112f,
                 useCenter = false,
@@ -447,7 +431,7 @@ private fun AthenaPdfOrbitalAvatar() {
 
             val beaconRad = ((outerAngle + 112f) * PI / 180.0)
             drawCircle(
-                color = BrassSecondary,
+                color = ObsidianPalette.Emerald,
                 radius = 3.8.dp.toPx(),
                 center = Offset(
                     x = center.x + (outerRadius * cos(beaconRad)).toFloat(),
@@ -457,7 +441,7 @@ private fun AthenaPdfOrbitalAvatar() {
 
             val innerRadius = outerRadius - 9.dp.toPx()
             drawArc(
-                color = BrassSecondary.copy(alpha = 0.85f),
+                color = ObsidianPalette.Gold.copy(alpha = 0.55f),
                 startAngle = innerAngle,
                 sweepAngle = 78f,
                 useCenter = false,
@@ -471,8 +455,8 @@ private fun AthenaPdfOrbitalAvatar() {
             modifier = Modifier
                 .size(84.dp)
                 .clip(CircleShape)
-                .background(PureCardSurface)
-                .border(2.dp, BrassSecondary.copy(alpha = 0.72f), CircleShape)
+                .background(ObsidianPalette.CardSurfaceElevated)
+                .border(2.dp, ObsidianPalette.BorderGoldStrong, CircleShape)
                 .padding(3.dp)
         ) {
             Image(
@@ -507,13 +491,13 @@ private fun PdfPulsingDot() {
             modifier = Modifier
                 .size(13.dp)
                 .clip(CircleShape)
-                .background(BrassSecondary.copy(alpha = alpha * 0.28f))
+                .background(ObsidianPalette.Gold.copy(alpha = alpha * 0.28f))
         )
         Box(
             modifier = Modifier
                 .size(7.5.dp)
                 .clip(CircleShape)
-                .background(BrassSecondary.copy(alpha = alpha))
+                .background(ObsidianPalette.Gold.copy(alpha = alpha))
         )
     }
 }

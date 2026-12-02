@@ -422,5 +422,59 @@ class OnboardingFlowRoutingTest {
         assertEquals(8, vm.formState.value.step)
         assertTrue(vm.formState.value.goals.any { it.goalCategory == GoalCategoryType.COUNTRY_HOUSE })
     }
+
+    @Test
+    fun selectLatestPlanClient_respectsLocallyRecalculatedPlanAndNewerServerPlan() {
+        val planA = AgentClientRow(
+            id = 10,
+            firstName = "Первый",
+            hasPlan = true,
+            createdAt = "2026-11-20T10:00:00Z",
+            updatedAt = "2026-11-20T10:00:00Z"
+        )
+        val planB = AgentClientRow(
+            id = 11,
+            firstName = "Второй",
+            hasPlan = true,
+            createdAt = "2026-11-25T10:00:00Z",
+            updatedAt = "2026-11-25T10:00:00Z"
+        )
+
+        // Without local recalc, newer planB wins
+        assertEquals(11, OnboardingViewModel.selectLatestPlanClient(listOf(planA, planB))?.id)
+
+        // After recalculating planA at a later timestamp, planA must win
+        assertEquals(
+            10,
+            OnboardingViewModel.selectLatestPlanClient(
+                clients = listOf(planA, planB),
+                preferredLatestClientId = 10,
+                preferredSavedAtIso = "2026-11-29T12:00:00.000Z"
+            )?.id
+        )
+
+        // If a newer planC is created on server after the local recalc, planC wins
+        val planC = AgentClientRow(
+            id = 12,
+            firstName = "Третий",
+            hasPlan = true,
+            createdAt = "2026-11-30T09:00:00Z",
+            updatedAt = "2026-11-30T09:00:00Z"
+        )
+        assertEquals(
+            12,
+            OnboardingViewModel.selectLatestPlanClient(
+                clients = listOf(planA, planB, planC),
+                preferredLatestClientId = 10,
+                preferredSavedAtIso = "2026-11-29T12:00:00.000Z"
+            )?.id
+        )
+
+        // Timestamp comparison across formats
+        assertTrue(OnboardingViewModel.isTimestampNewer("2026-11-29T12:00:00.000Z", "2026-11-29 11:59:59"))
+        assertFalse(OnboardingViewModel.isTimestampNewer("2026-11-29T11:00:00.000Z", "2026-11-29T12:00:00Z"))
+        assertTrue(OnboardingViewModel.isTimestampNewer("2026-11-29T12:00:00.000Z", null))
+    }
 }
+
 

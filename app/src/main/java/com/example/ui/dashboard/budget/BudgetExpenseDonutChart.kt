@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -38,27 +37,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.TerracottaError
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 import kotlin.math.roundToLong
 
 fun expenseCategoryColor(key: ExpenseCategoryKey): Color = when (key) {
-    ExpenseCategoryKey.HOUSING -> Color(0xFF0E5E46)
-    ExpenseCategoryKey.FOOD -> Color(0xFF2E8B67)
-    ExpenseCategoryKey.DINING -> Color(0xFFD29932)
-    ExpenseCategoryKey.TRANSPORT -> Color(0xFF2B6F99)
-    ExpenseCategoryKey.CREDITS -> Color(0xFFB33A2E)
-    ExpenseCategoryKey.CHILDREN_HEALTH -> Color(0xFF6B539A)
-    ExpenseCategoryKey.LIFESTYLE -> Color(0xFFC26C45)
-    ExpenseCategoryKey.OTHER -> Color(0xFF64757B)
+    ExpenseCategoryKey.HOUSING -> Color(0xFF34C78E)
+    ExpenseCategoryKey.FOOD -> Color(0xFF4FD1C5)
+    ExpenseCategoryKey.DINING -> Color(0xFFE5C478)
+    ExpenseCategoryKey.TRANSPORT -> Color(0xFF5CA9FF)
+    ExpenseCategoryKey.CREDITS -> Color(0xFFF0786B)
+    ExpenseCategoryKey.CHILDREN_HEALTH -> Color(0xFFB088F9)
+    ExpenseCategoryKey.LIFESTYLE -> Color(0xFFF3A953)
+    ExpenseCategoryKey.OTHER -> Color(0xFF8C9BB0)
 }
 
 @Composable
@@ -75,8 +66,8 @@ fun BudgetExpenseDonutChart(
     if (activeSlices.isEmpty() || total <= 0.0) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = WarmStoneSurfaceVariant.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = modifier.fillMaxWidth()
         ) {
             Column(
@@ -89,12 +80,12 @@ fun BudgetExpenseDonutChart(
                 Text(
                     text = "Нет данных для диаграммы",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
                 Text(
                     text = "Загрузите CSV-выписку или укажите траты по категориям на первом шаге.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedSageOnSurfaceVariant,
+                    color = ObsidianPalette.TextSecondary,
                     textAlign = TextAlign.Center
                 )
             }
@@ -106,8 +97,8 @@ fun BudgetExpenseDonutChart(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = modifier
             .fillMaxWidth()
             .testTag("budget_expense_donut_chart")
@@ -124,13 +115,13 @@ fun BudgetExpenseDonutChart(
                 Text(
                     text = "Расходы по категориям",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
                 if (highlighted != null) {
                     Text(
                         text = "Сбросить выбор",
                         style = MaterialTheme.typography.labelMedium,
-                        color = BrassSecondary,
+                        color = ObsidianPalette.Gold,
                         modifier = Modifier.clickable { selectedIdx = -1 }
                     )
                 }
@@ -157,7 +148,7 @@ fun BudgetExpenseDonutChart(
                         val sweep = (rawSweep - gapDegrees).coerceAtLeast(2f)
                         val isSelected = idx == selectedIdx
                         val sliceColor = expenseCategoryColor(slice.key)
-                        val effectiveAlpha = if (selectedIdx == -1 || isSelected) 1f else 0.35f
+                        val effectiveAlpha = if (selectedIdx == -1 || isSelected) 1f else 0.30f
 
                         drawArc(
                             color = sliceColor.copy(alpha = effectiveAlpha),
@@ -187,7 +178,7 @@ fun BudgetExpenseDonutChart(
                             letterSpacing = 0.6.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = if (highlighted != null) expenseCategoryColor(highlighted.key) else BrassSecondary,
+                        color = if (highlighted != null) expenseCategoryColor(highlighted.key) else ObsidianPalette.Gold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -197,7 +188,7 @@ fun BudgetExpenseDonutChart(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = EmeraldPrimary,
+                        color = ObsidianPalette.TextPrimary,
                         maxLines = 1
                     )
                     if (highlighted != null) {
@@ -205,13 +196,13 @@ fun BudgetExpenseDonutChart(
                         Text(
                             text = "$pct% всех трат",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSageOnSurfaceVariant
+                            color = ObsidianPalette.TextSecondary
                         )
                     } else {
                         Text(
                             text = "${activeSlices.size} категорий",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSageOnSurfaceVariant
+                            color = ObsidianPalette.TextSecondary
                         )
                     }
                 }
@@ -227,10 +218,10 @@ fun BudgetExpenseDonutChart(
                     Surface(
                         onClick = { selectedIdx = if (isSelected) -1 else idx },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) MintSageContainer.copy(alpha = 0.65f) else WarmStoneSurfaceVariant.copy(alpha = 0.42f),
+                        color = if (isSelected) ObsidianPalette.CardSurfaceElevated else ObsidianPalette.InsetSurface,
                         border = BorderStroke(
-                            width = if (isSelected) 1.2.dp else 0.8.dp,
-                            color = if (isSelected) sliceColor else SubtleHairlineOutline
+                            width = if (isSelected) 1.2.dp else 1.dp,
+                            color = if (isSelected) sliceColor else ObsidianPalette.BorderSubtle
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -255,15 +246,15 @@ fun BudgetExpenseDonutChart(
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                     ),
-                                    color = CharcoalOnBackground,
-                                    maxLines = 1,
+                                    color = ObsidianPalette.TextPrimary,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (entry.key.isDiscretionary) {
                                     Text(
                                         text = "Гибкая категория",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = BrassSecondary
+                                        color = ObsidianPalette.Gold
                                     )
                                 }
                             }
@@ -271,12 +262,12 @@ fun BudgetExpenseDonutChart(
                                 Text(
                                     text = OnboardingFormatters.formatRub(entry.amount),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = EmeraldPrimary
+                                    color = ObsidianPalette.TextPrimary
                                 )
                                 Text(
                                     text = "$sharePct%",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MutedSageOnSurfaceVariant
+                                    color = ObsidianPalette.TextMuted
                                 )
                             }
                         }
@@ -302,10 +293,10 @@ fun CashflowAllocationStripCard(
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = PureCardSurface,
+        color = ObsidianPalette.CardSurface,
         border = BorderStroke(
             1.dp,
-            if (isDeficit) TerracottaError.copy(alpha = 0.40f) else SubtleHairlineOutline
+            if (isDeficit) ObsidianPalette.BorderCoral else ObsidianPalette.BorderSubtle
         ),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -319,7 +310,7 @@ fun CashflowAllocationStripCard(
                     letterSpacing = 0.7.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
-                color = BrassSecondary
+                color = ObsidianPalette.Gold
             )
 
             // Stacked horizontal bar
@@ -328,7 +319,7 @@ fun CashflowAllocationStripCard(
                     .fillMaxWidth()
                     .height(12.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(WarmStoneSurfaceVariant),
+                    .background(ObsidianPalette.InsetSurface),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (spentFrac > 0.01f) {
@@ -336,7 +327,7 @@ fun CashflowAllocationStripCard(
                         modifier = Modifier
                             .weight(spentFrac)
                             .height(12.dp)
-                            .background(if (isDeficit) TerracottaError else BrassSecondary)
+                            .background(if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.Gold)
                     )
                 }
                 if (planFrac > 0.01f) {
@@ -344,7 +335,7 @@ fun CashflowAllocationStripCard(
                         modifier = Modifier
                             .weight(planFrac)
                             .height(12.dp)
-                            .background(EmeraldPrimary)
+                            .background(ObsidianPalette.Sapphire)
                     )
                 }
                 if (freeFrac > 0.01f) {
@@ -352,7 +343,7 @@ fun CashflowAllocationStripCard(
                         modifier = Modifier
                             .weight(freeFrac)
                             .height(12.dp)
-                            .background(Color(0xFF4CA87E))
+                            .background(ObsidianPalette.Emerald)
                     )
                 }
             }
@@ -362,17 +353,17 @@ fun CashflowAllocationStripCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 CashflowLegendItem(
-                    color = if (isDeficit) TerracottaError else BrassSecondary,
+                    color = if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.Gold,
                     label = "Траты",
                     value = OnboardingFormatters.formatRub(summary.totalSpent)
                 )
                 CashflowLegendItem(
-                    color = EmeraldPrimary,
+                    color = ObsidianPalette.Sapphire,
                     label = "План ПФП",
                     value = OnboardingFormatters.formatRub(summary.plannedMonthlyContribution)
                 )
                 CashflowLegendItem(
-                    color = if (isDeficit) TerracottaError else Color(0xFF4CA87E),
+                    color = if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.Emerald,
                     label = if (isDeficit) "Дефицит" else "Запас",
                     value = OnboardingFormatters.formatRub(kotlin.math.abs(summary.surplusAfterPlan)),
                     alignEnd = true
@@ -403,14 +394,14 @@ private fun CashflowLegendItem(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedSageOnSurfaceVariant
+                color = ObsidianPalette.TextMuted
             )
         }
         Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = CharcoalOnBackground
+            color = ObsidianPalette.TextPrimary
         )
     }
 }

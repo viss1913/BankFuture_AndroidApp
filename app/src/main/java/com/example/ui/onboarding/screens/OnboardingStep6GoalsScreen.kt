@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -67,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -84,6 +88,7 @@ import com.example.ui.onboarding.components.AthenaScripts
 import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.onboarding.components.GoalHeroBanner
 import com.example.ui.onboarding.components.GoalTypeVisualBadge
+import com.example.ui.onboarding.components.ProvideOnboardingFocusAutoScroll
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.onboarding.goals.GoalFlowSubStep
@@ -1365,15 +1370,31 @@ private fun GoalConfigureBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.testTag("goal_configure_bottom_sheet")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        val sheetScrollState = rememberScrollState()
+        val sheetImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        ProvideOnboardingFocusAutoScroll(
+            scrollState = sheetScrollState,
+            resetKey = mode
+        ) { sheetAutoScroll ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(sheetScrollState)
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { sheetAutoScroll.containerCoords = it }
+                        .padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 4.dp,
+                            bottom = if (sheetImeVisible || sheetAutoScroll.isDockingActive) 180.dp else 24.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1472,11 +1493,13 @@ private fun GoalConfigureBottomSheet(
                     .heightIn(min = 52.dp)
                     .testTag("goal_sheet_confirm_btn")
             ) {
-                Text(
-                    text = if (isEdit) "Сохранить изменения" else "Добавить в план",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1
-                )
+                    Text(
+                        text = if (isEdit) "Сохранить изменения" else "Добавить в план",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1
+                    )
+                }
+            }
             }
         }
     }

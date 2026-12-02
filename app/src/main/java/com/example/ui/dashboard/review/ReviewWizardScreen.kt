@@ -71,13 +71,15 @@ import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
 import com.example.ui.dashboard.ReportUiState
 import com.example.ui.onboarding.components.AthenaStepUiReveal
+import androidx.compose.material3.ButtonDefaults
 import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EditorialBotanicalCanvas
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.LocalQuestionnaireTokens
 import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.QuestionnaireStageCanvas
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
@@ -155,7 +157,11 @@ fun ReviewWizardScreen(
             .takeIf { it >= 0 } ?: 0
     }
 
-    EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+    val stageTokens = LocalQuestionnaireTokens.current
+    QuestionnaireStageCanvas(
+        tokens = stageTokens,
+        modifier = Modifier.fillMaxSize()
+    ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
@@ -518,9 +524,15 @@ private fun ReviewWizardBottomBar(
     onNext: () -> Unit,
     onEnterDashboard: () -> Unit
 ) {
+    val obsidianBarBg = Color(0xF50B0F16)
+    val obsidianBorder = Color(0xFF283142)
+    val champagneGold = Color(0xFFE5C478)
+    val champagneInk = Color(0xFF14110A)
+    val ivoryText = Color(0xFFF6F1E6)
+
     Surface(
-        color = AlabasterBackground.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline)
+        color = obsidianBarBg,
+        border = BorderStroke(1.dp, obsidianBorder.copy(alpha = 0.75f))
     ) {
         Row(
             modifier = Modifier
@@ -535,6 +547,8 @@ private fun ReviewWizardBottomBar(
                     OutlinedButton(
                         onClick = onPrevious,
                         shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, obsidianBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ivoryText),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .heightIn(min = 50.dp)
@@ -549,6 +563,10 @@ private fun ReviewWizardBottomBar(
                     Button(
                         onClick = onNext,
                         shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = champagneGold,
+                            contentColor = champagneInk
+                        ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -556,11 +574,11 @@ private fun ReviewWizardBottomBar(
                             .testTag("wizard_to_action_steps_btn")
                     ) {
                         Text(
-                            text = "Конкретные шаги",
+                            text = "Запустить план",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontSize = 14.sp,
                                 lineHeight = 17.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             ),
                             textAlign = TextAlign.Center,
                             maxLines = 2,
@@ -578,6 +596,8 @@ private fun ReviewWizardBottomBar(
                     OutlinedButton(
                         onClick = onPrevious,
                         shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, obsidianBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ivoryText),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .heightIn(min = 50.dp)
@@ -592,6 +612,10 @@ private fun ReviewWizardBottomBar(
                     Button(
                         onClick = onEnterDashboard,
                         shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = champagneGold,
+                            contentColor = champagneInk
+                        ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -603,7 +627,7 @@ private fun ReviewWizardBottomBar(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontSize = 14.sp,
                                 lineHeight = 17.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             ),
                             textAlign = TextAlign.Center,
                             maxLines = 2,
@@ -621,6 +645,8 @@ private fun ReviewWizardBottomBar(
                     OutlinedButton(
                         onClick = onPrevious,
                         shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, obsidianBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ivoryText),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .heightIn(min = 52.dp)
@@ -635,6 +661,10 @@ private fun ReviewWizardBottomBar(
                     Button(
                         onClick = onNext,
                         shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = champagneGold,
+                            contentColor = champagneInk
+                        ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -646,7 +676,7 @@ private fun ReviewWizardBottomBar(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontSize = 14.5.sp,
                                 lineHeight = 18.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             ),
                             textAlign = TextAlign.Center,
                             maxLines = 2,

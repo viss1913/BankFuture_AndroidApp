@@ -72,6 +72,7 @@ import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
+import com.example.ui.onboarding.components.LocalOnboardingFocusAutoScroll
 import com.example.ui.theme.TerracottaError
 import com.example.util.OnboardingFormatters
 import kotlinx.coroutines.delay
@@ -88,59 +89,13 @@ fun OnboardingStep3BudgetScreen(
 ) {
     val thousandMask = remember { ThousandSeparatorVisualTransformation() }
     val focusManager = LocalFocusManager.current
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val isImeVisible = imeBottomPx > 0
+    val autoScroll = LocalOnboardingFocusAutoScroll.current
     val spouseFocusRequester = remember { FocusRequester() }
 
     var personalIncomeCardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var spouseIncomeCardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isPersonalIncomeFocused by remember { mutableStateOf(false) }
     var isSpouseIncomeFocused by remember { mutableStateOf(false) }
-    var wasImeVisible by remember { mutableStateOf(false) }
-    var scrollRequestToken by remember { mutableIntStateOf(0) }
-    var scrollLockActive by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isImeVisible, isPersonalIncomeFocused, isSpouseIncomeFocused, state.hasSpouse) {
-        if (isImeVisible && !wasImeVisible && state.hasSpouse && (isPersonalIncomeFocused || isSpouseIncomeFocused)) {
-            scrollLockActive = true
-            scrollRequestToken++
-        }
-        wasImeVisible = isImeVisible
-    }
-
-    LaunchedEffect(
-        scrollRequestToken,
-        scrollLockActive,
-        imeBottomPx,
-        scrollState?.maxValue,
-        scrollContentCoords,
-        personalIncomeCardCoords
-    ) {
-        if (!scrollLockActive || !state.hasSpouse) return@LaunchedEffect
-        val activeScroll = scrollState ?: return@LaunchedEffect
-        val topMarginPx = with(density) { 4.dp.toPx() }
-        withFrameNanos { }
-        delay(90L)
-        val root = scrollContentCoords
-        val cardCoords = personalIncomeCardCoords
-        if (root != null && cardCoords != null && root.isAttached && cardCoords.isAttached) {
-            val rawTargetY = root.localPositionOf(cardCoords, Offset.Zero).y
-            val desiredScroll = (rawTargetY - topMarginPx).roundToInt().coerceIn(0, activeScroll.maxValue)
-            if (kotlin.math.abs(activeScroll.value - desiredScroll) > 4) {
-                activeScroll.animateScrollTo(
-                    value = desiredScroll,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                )
-            }
-        }
-    }
-
-    LaunchedEffect(scrollRequestToken) {
-        if (scrollRequestToken > 0) {
-            delay(850L)
-            scrollLockActive = false
-        }
-    }
 
     val partnerIncomeTitle = partnerIncomeCardTitle(state.gender)
     val athenaMessage = remember(
@@ -285,11 +240,14 @@ fun OnboardingStep3BudgetScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { focusState ->
-                            val newlyFocused = focusState.isFocused && !isPersonalIncomeFocused
-                            isPersonalIncomeFocused = focusState.isFocused
-                            if (newlyFocused && state.hasSpouse) {
-                                scrollLockActive = true
-                                scrollRequestToken++
+                            val nowFocused = focusState.isFocused
+                            if (nowFocused != isPersonalIncomeFocused) {
+                                isPersonalIncomeFocused = nowFocused
+                                autoScroll?.onFieldFocusChanged(
+                                    isFocused = nowFocused,
+                                    anchorCoords = personalIncomeCardCoords,
+                                    topMarginDp = 8.dp
+                                )
                             }
                         }
                         .testTag("onboarding_income_input")
@@ -361,6 +319,9 @@ fun OnboardingStep3BudgetScreen(
                 border = BorderStroke(1.dp, SubtleHairlineOutline),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        spouseIncomeCardCoords = coords
+                    }
                     .animateContentSize(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
                     .testTag("onboarding_spouse_income_card")
             ) {
@@ -445,11 +406,14 @@ fun OnboardingStep3BudgetScreen(
                             .fillMaxWidth()
                             .focusRequester(spouseFocusRequester)
                             .onFocusChanged { focusState ->
-                                val newlyFocused = focusState.isFocused && !isSpouseIncomeFocused
-                                isSpouseIncomeFocused = focusState.isFocused
-                                if (newlyFocused && state.hasSpouse) {
-                                    scrollLockActive = true
-                                    scrollRequestToken++
+                                val nowFocused = focusState.isFocused
+                                if (nowFocused != isSpouseIncomeFocused) {
+                                    isSpouseIncomeFocused = nowFocused
+                                    autoScroll?.onFieldFocusChanged(
+                                        isFocused = nowFocused,
+                                        anchorCoords = spouseIncomeCardCoords,
+                                        topMarginDp = 8.dp
+                                    )
                                 }
                             }
                             .testTag("onboarding_spouse_income_input")
@@ -476,11 +440,6 @@ fun OnboardingStep3BudgetScreen(
                     }
                 }
             }
-        }
-
-        // Guaranteed scroll runway while IME is open or focusing so Personal & Partner cards sit cleanly at top
-        if (state.hasSpouse && (isImeVisible || scrollLockActive)) {
-            Spacer(modifier = Modifier.height(220.dp))
         }
             }
         }

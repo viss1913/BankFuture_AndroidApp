@@ -952,28 +952,32 @@ private fun PensionParamColumn(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp
+            ),
             color = MutedSageOnSurfaceVariant,
-            maxLines = 1
+            maxLines = 2
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(
                 fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold
             ),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2
         )
         if (!subValue.isNullOrBlank()) {
             Text(
                 text = subValue,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                ),
                 color = MutedSageOnSurfaceVariant,
-                maxLines = 1,
-                softWrap = false
+                maxLines = 2
             )
         }
     }
@@ -1367,50 +1371,29 @@ private fun PensionPartnerInstrumentCard(
                 )
 
                 if (details.portfolioInstruments.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = WarmStoneSurfaceVariant.copy(alpha = 0.62f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "Состав портфеля на этапе накопления:",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = MutedSageOnSurfaceVariant
+                    val slices = remember(details.portfolioInstruments, details.monthlyReplenishment, details.initialCapital) {
+                        val baseAmount = if (details.monthlyReplenishment > 0.0) {
+                            details.monthlyReplenishment
+                        } else {
+                            details.initialCapital
+                        }
+                        val suffix = if (details.monthlyReplenishment > 0.0) "/мес" else ""
+                        details.portfolioInstruments.map { (instrumentName, sharePct) ->
+                            PortfolioSliceItem(
+                                name = instrumentName,
+                                sharePercent = sharePct.toDouble(),
+                                amountRub = if (baseAmount > 0.0) baseAmount * sharePct / 100.0 else null,
+                                amountSuffix = suffix
                             )
-                            details.portfolioInstruments.forEach { (instrumentName, sharePct) ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = instrumentName,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                                        color = CharcoalOnBackground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "$sharePct%",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = EmeraldPrimary
-                                    )
-                                }
-                            }
                         }
                     }
+                    PortfolioCompositionDiagramBlock(
+                        slices = slices,
+                        sectionLabel = "СОСТАВ ПОРТФЕЛЯ НА ЭТАПЕ НАКОПЛЕНИЯ",
+                        centerValue = "~$accumStr",
+                        centerCaption = "ожид. доходность",
+                        testTagPrefix = "pension_portfolio"
+                    )
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

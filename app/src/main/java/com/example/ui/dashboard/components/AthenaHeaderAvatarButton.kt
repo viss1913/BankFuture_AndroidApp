@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -30,10 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.AlabasterBackground
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
+import com.example.ui.theme.ObsidianPalette
 
 /**
  * Compact circular AI Athena avatar button for optional header placement.
@@ -64,17 +60,17 @@ fun AthenaHeaderAvatarButton(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .border(1.5.dp, BrassSecondary, CircleShape)
+                    .border(1.5.dp, ObsidianPalette.Gold, CircleShape)
             )
             Box(
                 modifier = Modifier
                     .size(11.dp)
                     .align(Alignment.BottomEnd)
                     .clip(CircleShape)
-                    .background(AlabasterBackground)
+                    .background(ObsidianPalette.CanvasTop)
                     .padding(1.5.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF22C55E))
+                    .background(ObsidianPalette.Emerald)
             )
         }
     }
@@ -82,7 +78,7 @@ fun AthenaHeaderAvatarButton(
 
 /**
  * Floating bottom-right AI Athena pill button anchored above the bottom bar on every tab
- * so clients can summon Athena Live Chat with one thumb tap at any time.
+ * styled in Obsidian & Champagne Gold.
  */
 @Composable
 fun AthenaFloatingChatFab(
@@ -93,9 +89,9 @@ fun AthenaFloatingChatFab(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
-        color = EmeraldPrimary,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.2.dp, Color(0xFFE6CA8B).copy(alpha = 0.72f)),
+        color = ObsidianPalette.CardSurfaceElevated,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.2.dp, ObsidianPalette.BorderGoldStrong),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag(testTag)
@@ -105,7 +101,7 @@ fun AthenaFloatingChatFab(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(modifier = Modifier.size(40.dp)) {
+            Box(modifier = Modifier.size(38.dp)) {
                 Image(
                     painter = painterResource(id = R.drawable.img_athena_avatar),
                     contentDescription = "Спросить Афину",
@@ -113,17 +109,17 @@ fun AthenaFloatingChatFab(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .border(1.5.dp, Color(0xFFE6CA8B), CircleShape)
+                        .border(1.5.dp, ObsidianPalette.Gold, CircleShape)
                 )
                 Box(
                     modifier = Modifier
-                        .size(11.dp)
+                        .size(10.dp)
                         .align(Alignment.BottomEnd)
                         .clip(CircleShape)
-                        .background(EmeraldPrimary)
+                        .background(ObsidianPalette.CardSurfaceElevated)
                         .padding(1.5.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF34D399))
+                        .background(ObsidianPalette.Emerald)
                 )
             }
 
@@ -133,7 +129,7 @@ fun AthenaFloatingChatFab(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.5.sp
                 ),
-                color = IvoryOnPrimary,
+                color = ObsidianPalette.TextPrimary,
                 maxLines = 1,
                 softWrap = false
             )

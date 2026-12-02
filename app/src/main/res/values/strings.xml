@@ -122,4 +122,13 @@
     <string name="profile_workspace_title">Контур финансового планирования</string>
     <string name="profile_workspace_subtitle">Вход выполнен. Ваши права и проектный контур активны для следующих разделов Family Office:</string>
     <string name="profile_server_card_title">Подключение к API</string>
+
+    <!-- Design concepts gallery -->
+    <string name="design_gallery_pill_label">4 макета</string>
+    <string name="design_gallery_cd">Открыть галерею 4 дизайн-концептов анкеты</string>
+    <string name="design_gallery_title">Дизайн-концепты анкеты</string>
+    <string name="design_gallery_apply">Применить в анкете</string>
+    <string name="design_gallery_apply_and_open">Применить и открыть анкету</string>
+    <string name="design_gallery_applied_badge">Активный стиль</string>
+    <string name="design_gallery_zoom_hint">Нажмите на макет, чтобы развернуть на весь экран</string>
 </resources>

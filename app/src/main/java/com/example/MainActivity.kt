@@ -38,15 +38,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,13 +88,20 @@ import com.example.ui.dashboard.budget.MonthlyCheckInStep
 import com.example.ui.dashboard.budget.MonthlyCheckInViewModel
 import com.example.ui.dashboard.chat.AthenaChatViewModel
 import com.example.ui.dashboard.review.ReviewWizardCallbacks
+import com.example.data.local.SessionPreferences
 import com.example.ui.onboarding.OnboardingViewModel
 import com.example.ui.onboarding.WorkspaceLoadState
+import com.example.ui.onboarding.components.DesignConceptsGalleryOverlay
 import com.example.ui.onboarding.screens.FamilyOfficeWorkspaceScreen
 import com.example.ui.onboarding.screens.GoalsFlowCallbacks
 import com.example.ui.onboarding.screens.OnboardingWizardScreen
 import com.example.ui.onboarding.screens.ReserveStepCallbacks
+import com.example.ui.theme.LocalQuestionnaireStyle
+import com.example.ui.theme.LocalQuestionnaireTokens
 import com.example.ui.theme.PfpAgentTheme
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
+import kotlinx.coroutines.launch
 
 object AuthRoutes {
     const val ROUTE_SPLASH = "splash"
@@ -181,6 +196,16 @@ fun PfpAgentApp(
     val dashboardState by onboardingViewModel.dashboardState.collectAsStateWithLifecycle()
     val chatState by athenaChatViewModel.uiState.collectAsStateWithLifecycle()
     val checkInState by monthlyCheckInViewModel.uiState.collectAsStateWithLifecycle()
+
+    val appContext = LocalContext.current
+    val styleScope = rememberCoroutineScope()
+    val stylePreferences = remember(appContext) { SessionPreferences(appContext.applicationContext) }
+    val savedStyleId by stylePreferences.questionnaireStyleFlow.collectAsStateWithLifecycle(initialValue = null)
+    val activeQuestionnaireStyle = remember(savedStyleId) { QuestionnaireVisualStyle.fromId(savedStyleId) }
+    val activeQuestionnaireTokens = remember(activeQuestionnaireStyle) {
+        QuestionnaireStyleTokens.forStyle(activeQuestionnaireStyle)
+    }
+    var showDesignGallery by remember { mutableStateOf(false) }
 
     LaunchedEffect(dashboardState.dashboard) {
         dashboardState.dashboard?.let { dash ->
@@ -282,6 +307,10 @@ fun PfpAgentApp(
         }
     }
 
+    CompositionLocalProvider(
+        LocalQuestionnaireStyle provides activeQuestionnaireStyle,
+        LocalQuestionnaireTokens provides activeQuestionnaireTokens
+    ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -487,7 +516,8 @@ fun PfpAgentApp(
                         onOpenProfile = {
                             navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
                         },
-                        onOpenServerConfig = authViewModel::openServerConfigSheet
+                        onOpenServerConfig = authViewModel::openServerConfigSheet,
+                        onOpenDesignConcepts = { showDesignGallery = true }
                     )
                 }
 
@@ -511,7 +541,8 @@ fun PfpAgentApp(
                             onOpenProfile = {
                                 navController.navigate(AuthRoutes.ROUTE_AGENT_PROFILE)
                             },
-                            onOpenServerConfig = authViewModel::openServerConfigSheet
+                            onOpenServerConfig = authViewModel::openServerConfigSheet,
+                            onOpenDesignConcepts = { showDesignGallery = true }
                         )
                     }
                 }
@@ -819,7 +850,8 @@ fun PfpAgentApp(
                                     forceRefresh = true
                                 )
                             }
-                        }
+                        },
+                        onOpenDesignConcepts = { showDesignGallery = true }
                     )
                 }
 
@@ -859,7 +891,33 @@ fun PfpAgentApp(
                 onSave = authViewModel::saveServerConfig,
                 onDismiss = authViewModel::closeServerConfigSheet
             )
+
+            AnimatedVisibility(
+                visible = showDesignGallery,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                val isCurrentlyInOnboarding = navController.currentBackStackEntry?.destination?.route == AuthRoutes.ROUTE_CLIENT_ONBOARDING
+                DesignConceptsGalleryOverlay(
+                    currentStyle = activeQuestionnaireStyle,
+                    showOpenQuestionnaireAction = !isCurrentlyInOnboarding && sessionState is SessionState.Authenticated,
+                    onApplyStyle = { selectedStyle, openQuestionnaire ->
+                        styleScope.launch {
+                            stylePreferences.saveQuestionnaireStyle(selectedStyle.id)
+                        }
+                        showDesignGallery = false
+                        if (openQuestionnaire) {
+                            monthlyCheckInViewModel.closeCheckIn()
+                            athenaChatViewModel.closeChat()
+                            onboardingViewModel.closeDashboard()
+                            onboardingViewModel.startNewClientOnboarding(voluntary = true)
+                        }
+                    },
+                    onDismiss = { showDesignGallery = false }
+                )
+            }
         }
+    }
     }
 }
 

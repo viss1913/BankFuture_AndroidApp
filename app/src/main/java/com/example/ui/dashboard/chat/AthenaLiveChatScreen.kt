@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -108,19 +107,10 @@ import com.example.data.model.AiChatMessageUi
 import com.example.data.model.AiChatRole
 import com.example.ui.auth.components.InlineFeedbackBanner
 import com.example.ui.onboarding.components.AthenaLeafSeal
-import com.example.ui.theme.AlabasterBackground
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EditorialBotanicalCanvas
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.TerracottaError
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
+import com.example.ui.theme.QuestionnaireStageCanvas
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
 import com.example.util.OnboardingFormatters
 import kotlinx.coroutines.delay
 
@@ -152,7 +142,9 @@ fun AthenaLiveChatScreen(
         }
     }
 
-    EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+    val stageTokens = remember { QuestionnaireStyleTokens.forStyle(QuestionnaireVisualStyle.OBSIDIAN_GOLD) }
+
+    QuestionnaireStageCanvas(tokens = stageTokens, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -199,14 +191,14 @@ fun AthenaLiveChatScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 CircularProgressIndicator(
-                                    color = EmeraldPrimary,
+                                    color = ObsidianPalette.Gold,
                                     strokeWidth = 2.5.dp,
                                     modifier = Modifier.size(32.dp)
                                 )
                                 Text(
                                     text = "Загружаем историю диалога...",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MutedSageOnSurfaceVariant
+                                    color = ObsidianPalette.TextSecondary
                                 )
                             }
                         }
@@ -269,14 +261,14 @@ fun AthenaLiveChatScreen(
                             Surface(
                                 onClick = { onSendQuickPrompt(prompt) },
                                 shape = RoundedCornerShape(999.dp),
-                                color = PureCardSurface,
-                                border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.42f)),
+                                color = ObsidianPalette.CardSurfaceElevated,
+                                border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                                 modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Text(
                                     text = prompt,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = EmeraldPrimary,
+                                    color = ObsidianPalette.TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -301,19 +293,19 @@ fun AthenaLiveChatScreen(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            containerColor = PureCardSurface,
+            containerColor = ObsidianPalette.CardSurfaceElevated,
             title = {
                 Text(
                     text = "Очистить историю чата?",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
             },
             text = {
                 Text(
                     text = "Все предыдущие сообщения с ${state.branding.displayName} по этому финансовому плану будут удалены, и вы сможете начать диалог с чистого листа.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSageOnSurfaceVariant
+                    color = ObsidianPalette.TextSecondary
                 )
             },
             confirmButton = {
@@ -322,15 +314,18 @@ fun AthenaLiveChatScreen(
                         showClearConfirm = false
                         onClearHistory()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TerracottaError),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianPalette.Coral,
+                        contentColor = ObsidianPalette.GoldInk
+                    ),
                     modifier = Modifier.testTag("athena_chat_clear_confirm_btn")
                 ) {
-                    Text("Очистить")
+                    Text("Очистить", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
-                    Text("Отмена", color = EmeraldPrimary)
+                    Text("Отмена", color = ObsidianPalette.Gold)
                 }
             }
         )
@@ -347,8 +342,8 @@ private fun AthenaChatHeader(
     onSelectGoalContext: (Int?) -> Unit
 ) {
     Surface(
-        color = AlabasterBackground.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.BarSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
@@ -370,8 +365,8 @@ private fun AthenaChatHeader(
                     Surface(
                         onClick = { onOpenDrawer?.invoke() ?: onClose() },
                         shape = CircleShape,
-                        color = PureCardSurface,
-                        border = BorderStroke(1.dp, SubtleHairlineOutline),
+                        color = ObsidianPalette.CardSurfaceElevated,
+                        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag(
@@ -394,7 +389,7 @@ private fun AthenaChatHeader(
                                 } else {
                                     "Вернуться на дашборд"
                                 },
-                                tint = EmeraldPrimary,
+                                tint = ObsidianPalette.Gold,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -408,17 +403,17 @@ private fun AthenaChatHeader(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape)
-                                .border(1.5.dp, BrassSecondary, CircleShape)
+                                .border(1.5.dp, ObsidianPalette.Gold, CircleShape)
                         )
                         Box(
                             modifier = Modifier
                                 .size(11.dp)
                                 .align(Alignment.BottomEnd)
                                 .clip(CircleShape)
-                                .background(AlabasterBackground)
+                                .background(ObsidianPalette.BarSurface)
                                 .padding(2.dp)
                                 .clip(CircleShape)
-                                .background(if (state.isStreaming) BrassSecondary else Color(0xFF1F9D68))
+                                .background(if (state.isStreaming) ObsidianPalette.Gold else ObsidianPalette.Emerald)
                         )
                     }
 
@@ -433,14 +428,14 @@ private fun AthenaChatHeader(
                             Text(
                                 text = state.branding.displayName,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = EmeraldPrimary,
+                                color = ObsidianPalette.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (state.isLocalPreviewMode) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = ParchmentGoldContainer
+                                    color = ObsidianPalette.GoldSoft
                                 ) {
                                     Text(
                                         text = "ДЕМО",
@@ -448,7 +443,7 @@ private fun AthenaChatHeader(
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold
                                         ),
-                                        color = BrassSecondary,
+                                        color = ObsidianPalette.Gold,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -461,7 +456,7 @@ private fun AthenaChatHeader(
                                 else -> state.branding.tagline
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (state.isStreaming) BrassSecondary else MutedSageOnSurfaceVariant,
+                            color = if (state.isStreaming) ObsidianPalette.Gold else ObsidianPalette.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -478,7 +473,7 @@ private fun AthenaChatHeader(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Обновить историю чата",
-                                tint = EmeraldPrimary
+                                tint = ObsidianPalette.Gold
                             )
                         }
                     }
@@ -494,7 +489,7 @@ private fun AthenaChatHeader(
                             Icon(
                                 imageVector = Icons.Outlined.DeleteOutline,
                                 contentDescription = "Очистить историю чата",
-                                tint = MutedSageOnSurfaceVariant
+                                tint = ObsidianPalette.TextMuted
                             )
                         }
                     }
@@ -503,8 +498,8 @@ private fun AthenaChatHeader(
                 // Active Plan Context Pill
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MintSageContainer.copy(alpha = 0.60f),
-                    border = BorderStroke(0.8.dp, EmeraldPrimary.copy(alpha = 0.22f)),
+                    color = ObsidianPalette.CardSurfaceElevated,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -517,7 +512,7 @@ private fun AthenaChatHeader(
                         Icon(
                             imageVector = Icons.Outlined.AutoAwesome,
                             contentDescription = null,
-                            tint = EmeraldPrimary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(15.dp)
                         )
                         val monthlyPart = if (state.totalMonthlyReplenishment > 0.0) {
@@ -533,14 +528,14 @@ private fun AthenaChatHeader(
                                 "Контекст: ${state.activeClientName} • Целей: ${state.goalsCount}$monthlyPart"
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = EmeraldPrimary,
+                            color = ObsidianPalette.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                // Goal Context Selector (passes goal_id on next message)
+                // Goal Context Selector
                 if (state.availableGoals.isNotEmpty()) {
                     LazyRow(
                         modifier = Modifier
@@ -553,10 +548,10 @@ private fun AthenaChatHeader(
                             Surface(
                                 onClick = { onSelectGoalContext(null) },
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (selected) EmeraldPrimary else PureCardSurface,
+                                color = if (selected) ObsidianPalette.Gold else ObsidianPalette.CardSurface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) EmeraldPrimary else SubtleHairlineOutline
+                                    if (selected) ObsidianPalette.Gold else ObsidianPalette.BorderSubtle
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -567,7 +562,7 @@ private fun AthenaChatHeader(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                     ),
-                                    color = if (selected) IvoryOnPrimary else CharcoalOnBackground,
+                                    color = if (selected) ObsidianPalette.GoldInk else ObsidianPalette.TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
@@ -583,10 +578,10 @@ private fun AthenaChatHeader(
                             Surface(
                                 onClick = { onSelectGoalContext(goalCtx.goalId) },
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (selected) EmeraldPrimary else PureCardSurface,
+                                color = if (selected) ObsidianPalette.Gold else ObsidianPalette.CardSurface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) EmeraldPrimary else SubtleHairlineOutline
+                                    if (selected) ObsidianPalette.Gold else ObsidianPalette.BorderSubtle
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -597,7 +592,7 @@ private fun AthenaChatHeader(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                     ),
-                                    color = if (selected) IvoryOnPrimary else CharcoalOnBackground,
+                                    color = if (selected) ObsidianPalette.GoldInk else ObsidianPalette.TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -609,7 +604,7 @@ private fun AthenaChatHeader(
                     }
                 }
 
-                // Passive Topic Highlight Rail from SSE classifier_command (never switches app screens)
+                // Passive Topic Highlight Rail from SSE classifier_command
                 AnimatedVisibility(
                     visible = state.activeCommand != null,
                     enter = fadeIn(tween(180)),
@@ -630,18 +625,10 @@ private fun AthenaChatHeader(
                             val isActive = section == activeSection
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (isActive) {
-                                    ParchmentGoldContainer
-                                } else {
-                                    WarmStoneSurfaceVariant.copy(alpha = 0.55f)
-                                },
+                                color = if (isActive) ObsidianPalette.GoldSoft else ObsidianPalette.InsetSurface,
                                 border = BorderStroke(
                                     width = if (isActive) 1.dp else 0.7.dp,
-                                    color = if (isActive) {
-                                        BrassSecondary.copy(alpha = 0.85f)
-                                    } else {
-                                        SubtleHairlineOutline.copy(alpha = 0.7f)
-                                    }
+                                    color = if (isActive) ObsidianPalette.BorderGoldStrong else ObsidianPalette.BorderSubtle
                                 ),
                                 modifier = Modifier.testTag("athena_chat_topic_${section.name.lowercase()}")
                             ) {
@@ -651,7 +638,7 @@ private fun AthenaChatHeader(
                                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                                         fontSize = 11.sp
                                     ),
-                                    color = if (isActive) EmeraldPrimary else MutedSageOnSurfaceVariant,
+                                    color = if (isActive) ObsidianPalette.Gold else ObsidianPalette.TextMuted,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
@@ -672,9 +659,8 @@ private fun AthenaWelcomeCard(
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = PureCardSurface,
-        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.38f)),
-        shadowElevation = 2.dp,
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("athena_chat_welcome_card")
@@ -694,7 +680,7 @@ private fun AthenaWelcomeCard(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .border(1.5.dp, BrassSecondary, CircleShape)
+                        .border(1.5.dp, ObsidianPalette.Gold, CircleShape)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
@@ -703,7 +689,7 @@ private fun AthenaWelcomeCard(
                             letterSpacing = 0.9.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = BrassSecondary
+                        color = ObsidianPalette.Gold
                     )
                     Text(
                         text = if (state.isClientRole) {
@@ -712,7 +698,7 @@ private fun AthenaWelcomeCard(
                             "Помогу подготовить стратегию по клиенту"
                         },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
             }
@@ -724,7 +710,7 @@ private fun AthenaWelcomeCard(
                     "В контекст уже загружены профиль клиента, все цели, итоговый портфель и расчётные показатели. Спросите о рисках, аргументах для встречи или оптимизации взносов."
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                color = CharcoalOnBackground.copy(alpha = 0.85f)
+                color = ObsidianPalette.TextSecondary
             )
 
             if (state.quickPrompts.isNotEmpty()) {
@@ -735,7 +721,7 @@ private fun AthenaWelcomeCard(
                             letterSpacing = 0.7.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextMuted
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -746,8 +732,8 @@ private fun AthenaWelcomeCard(
                             Surface(
                                 onClick = { onPromptClick(prompt) },
                                 shape = RoundedCornerShape(16.dp),
-                                color = WarmStoneSurfaceVariant.copy(alpha = 0.72f),
-                                border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f)),
+                                color = ObsidianPalette.InsetSurface,
+                                border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("athena_chat_prompt_$idx")
@@ -755,7 +741,7 @@ private fun AthenaWelcomeCard(
                                 Text(
                                     text = prompt,
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = EmeraldPrimary,
+                                    color = ObsidianPalette.TextPrimary,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                 )
                             }
@@ -791,11 +777,12 @@ private fun AthenaChatMessageBubble(
     ) {
         if (isUser) {
             val userGradient = Brush.linearGradient(
-                colors = listOf(Color(0xFF0E392B), EmeraldPrimary)
+                colors = listOf(Color(0xFF253042), Color(0xFF1B2433))
             )
             Surface(
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp),
                 color = Color.Transparent,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                 modifier = Modifier
                     .widthIn(max = 310.dp)
                     .testTag("athena_chat_user_bubble")
@@ -811,22 +798,21 @@ private fun AthenaChatMessageBubble(
                             fontSize = 14.5.sp,
                             lineHeight = 20.5.sp
                         ),
-                        color = IvoryOnPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
             }
         } else {
-            val bubbleBg = if (message.isError) MaterialTheme.colorScheme.errorContainer else PureCardSurface
+            val bubbleBg = if (message.isError) ObsidianPalette.CoralSoft else ObsidianPalette.CardSurface
             val bubbleBorder = if (message.isError) {
-                TerracottaError.copy(alpha = 0.35f)
+                ObsidianPalette.BorderCoral
             } else {
-                BrassSecondary.copy(alpha = 0.30f)
+                ObsidianPalette.BorderSubtle
             }
             Surface(
                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
                 color = bubbleBg,
                 border = BorderStroke(1.dp, bubbleBorder),
-                shadowElevation = if (message.isError) 0.dp else 1.dp,
                 modifier = Modifier
                     .widthIn(max = 340.dp)
                     .testTag("athena_chat_assistant_bubble")
@@ -852,7 +838,7 @@ private fun AthenaChatMessageBubble(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp
                                 ),
-                                color = if (message.isError) TerracottaError else EmeraldPrimary,
+                                color = if (message.isError) ObsidianPalette.Coral else ObsidianPalette.Gold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -862,20 +848,13 @@ private fun AthenaChatMessageBubble(
                                 null
                             }
                             if (section != null) {
+                                val isPlanBadge = section == AdvisorCommandSection.PLAN || section == AdvisorCommandSection.START
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (section == AdvisorCommandSection.PLAN || section == AdvisorCommandSection.START) {
-                                        MintSageContainer.copy(alpha = 0.85f)
-                                    } else {
-                                        ParchmentGoldContainer.copy(alpha = 0.90f)
-                                    },
+                                    color = if (isPlanBadge) ObsidianPalette.EmeraldSoft else ObsidianPalette.GoldSoft,
                                     border = BorderStroke(
                                         0.7.dp,
-                                        if (section == AdvisorCommandSection.PLAN || section == AdvisorCommandSection.START) {
-                                            EmeraldPrimary.copy(alpha = 0.25f)
-                                        } else {
-                                            BrassSecondary.copy(alpha = 0.45f)
-                                        }
+                                        if (isPlanBadge) ObsidianPalette.BorderEmerald else ObsidianPalette.BorderGold
                                     )
                                 ) {
                                     Text(
@@ -884,7 +863,7 @@ private fun AthenaChatMessageBubble(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.SemiBold
                                         ),
-                                        color = EmeraldPrimary,
+                                        color = if (isPlanBadge) ObsidianPalette.Emerald else ObsidianPalette.Gold,
                                         maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
@@ -899,7 +878,7 @@ private fun AthenaChatMessageBubble(
                                     copied = true
                                 },
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (copied) MintSageContainer else Color.Transparent
+                                color = if (copied) ObsidianPalette.EmeraldSoft else Color.Transparent
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
@@ -909,14 +888,14 @@ private fun AthenaChatMessageBubble(
                                     Icon(
                                         imageVector = if (copied) Icons.Default.Check else Icons.Outlined.ContentCopy,
                                         contentDescription = "Скопировать ответ",
-                                        tint = if (copied) EmeraldPrimary else MutedSageOnSurfaceVariant,
+                                        tint = if (copied) ObsidianPalette.Emerald else ObsidianPalette.TextMuted,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     if (copied) {
                                         Text(
                                             text = "Скопировано",
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = EmeraldPrimary
+                                            color = ObsidianPalette.Emerald
                                         )
                                     }
                                 }
@@ -935,7 +914,7 @@ private fun AthenaChatMessageBubble(
                         val formatted = remember(displayText, message.isError) {
                             formatAthenaMarkdown(
                                 raw = displayText,
-                                accentColor = if (message.isError) TerracottaError else EmeraldPrimary
+                                accentColor = if (message.isError) ObsidianPalette.Coral else ObsidianPalette.Gold
                             )
                         }
                         Text(
@@ -944,7 +923,7 @@ private fun AthenaChatMessageBubble(
                                 fontSize = 14.5.sp,
                                 lineHeight = 21.sp
                             ),
-                            color = if (message.isError) TerracottaError else CharcoalOnBackground.copy(alpha = 0.90f)
+                            color = if (message.isError) ObsidianPalette.Coral else ObsidianPalette.TextPrimary
                         )
                     }
 
@@ -964,14 +943,14 @@ private fun AthenaChatMessageBubble(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = null,
-                                tint = EmeraldPrimary,
+                                tint = ObsidianPalette.Gold,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Повторить отправку",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = EmeraldPrimary
+                                color = ObsidianPalette.Gold
                             )
                         }
                     }
@@ -1012,18 +991,10 @@ private fun AthenaMessageUiActions(
             Surface(
                 onClick = { onActionClick(action) },
                 shape = RoundedCornerShape(14.dp),
-                color = if (isPrimary) {
-                    MintSageContainer.copy(alpha = 0.72f)
-                } else {
-                    AlabasterBackground.copy(alpha = 0.85f)
-                },
+                color = if (isPrimary) ObsidianPalette.GoldSoft else ObsidianPalette.InsetSurface,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (isPrimary) {
-                        EmeraldPrimary.copy(alpha = 0.34f)
-                    } else {
-                        BrassSecondary.copy(alpha = 0.42f)
-                    }
+                    color = if (isPrimary) ObsidianPalette.BorderGold else ObsidianPalette.BorderSubtle
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1042,14 +1013,14 @@ private fun AthenaMessageUiActions(
                             .size(30.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isPrimary) EmeraldPrimary else ParchmentGoldContainer
+                                if (isPrimary) ObsidianPalette.Gold else ObsidianPalette.CardSurfaceElevated
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (isPrimary) IvoryOnPrimary else EmeraldPrimary,
+                            tint = if (isPrimary) ObsidianPalette.GoldInk else ObsidianPalette.Gold,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1064,7 +1035,7 @@ private fun AthenaMessageUiActions(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.5.sp
                             ),
-                            color = EmeraldPrimary,
+                            color = ObsidianPalette.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1072,7 +1043,7 @@ private fun AthenaMessageUiActions(
                             Text(
                                 text = action.subtitle,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                                color = MutedSageOnSurfaceVariant,
+                                color = ObsidianPalette.TextSecondary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1082,7 +1053,7 @@ private fun AthenaMessageUiActions(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = action.label,
-                        tint = if (isPrimary) EmeraldPrimary else BrassSecondary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1123,14 +1094,14 @@ private fun StreamingThinkingDots() {
                     .size(7.dp)
                     .alpha(alphaVal)
                     .clip(CircleShape)
-                    .background(BrassSecondary)
+                    .background(ObsidianPalette.Gold)
             )
         }
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = "Анализирует ваш финансовый план...",
             style = MaterialTheme.typography.bodySmall,
-            color = MutedSageOnSurfaceVariant
+            color = ObsidianPalette.TextSecondary
         )
     }
 }
@@ -1144,8 +1115,8 @@ private fun AthenaChatComposerBar(
     onStop: () -> Unit
 ) {
     Surface(
-        color = AlabasterBackground.copy(alpha = 0.98f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.BarSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
@@ -1169,7 +1140,7 @@ private fun AthenaChatComposerBar(
                         Text(
                             text = "Спросите Афину о целях, платежах или портфеле...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MutedSageOnSurfaceVariant,
+                            color = ObsidianPalette.TextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1177,11 +1148,13 @@ private fun AthenaChatComposerBar(
                     maxLines = 4,
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = PureCardSurface,
-                        unfocusedContainerColor = PureCardSurface,
-                        focusedBorderColor = EmeraldPrimary,
-                        unfocusedBorderColor = SubtleHairlineOutline,
-                        cursorColor = EmeraldPrimary
+                        focusedContainerColor = ObsidianPalette.InsetSurface,
+                        unfocusedContainerColor = ObsidianPalette.InsetSurface,
+                        focusedBorderColor = ObsidianPalette.Gold,
+                        unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+                        focusedTextColor = ObsidianPalette.TextPrimary,
+                        unfocusedTextColor = ObsidianPalette.TextPrimary,
+                        cursorColor = ObsidianPalette.Gold
                     ),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
@@ -1206,10 +1179,11 @@ private fun AthenaChatComposerBar(
                     },
                     shape = CircleShape,
                     color = when {
-                        isStreaming -> BrassSecondary
-                        canSend -> EmeraldPrimary
-                        else -> WarmStoneSurfaceVariant
+                        isStreaming -> ObsidianPalette.Coral
+                        canSend -> ObsidianPalette.Gold
+                        else -> ObsidianPalette.CardSurfaceElevated
                     },
+                    border = if (!isStreaming && !canSend) BorderStroke(1.dp, ObsidianPalette.BorderSubtle) else null,
                     modifier = Modifier
                         .size(50.dp)
                         .minimumInteractiveComponentSize()
@@ -1219,7 +1193,7 @@ private fun AthenaChatComposerBar(
                         Icon(
                             imageVector = if (isStreaming) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
                             contentDescription = if (isStreaming) "Остановить генерацию" else "Отправить сообщение",
-                            tint = if (isStreaming || canSend) IvoryOnPrimary else MutedSageOnSurfaceVariant,
+                            tint = if (isStreaming || canSend) ObsidianPalette.GoldInk else ObsidianPalette.TextMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1286,7 +1260,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
         if (text[i] == '_' && (i == 0 || text[i - 1].isWhitespace())) {
             val end = text.indexOf('_', startIndex = i + 1)
             if (end > i + 1 && (end + 1 == text.length || !text[end + 1].isLetterOrDigit())) {
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = MutedSageOnSurfaceVariant)) {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = ObsidianPalette.TextSecondary)) {
                     append(text.substring(i + 1, end))
                 }
                 i = end + 1

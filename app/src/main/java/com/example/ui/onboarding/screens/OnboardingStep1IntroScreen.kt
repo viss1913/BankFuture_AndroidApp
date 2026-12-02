@@ -47,6 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -58,20 +61,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.AthenaChoreographyState
-import com.example.ui.onboarding.components.AthenaLeafSeal
+import com.example.ui.onboarding.components.AthenaHeroEmblem
+import com.example.ui.onboarding.components.AthenaStageHeaderContainer
 import com.example.ui.onboarding.components.AthenaStepUiReveal
 import com.example.ui.onboarding.components.AthenaThinkingLoader
 import com.example.ui.onboarding.components.DateDotsVisualTransformation
+import com.example.ui.onboarding.components.LocalOnboardingFocusAutoScroll
+import com.example.ui.onboarding.components.autoScrollToTopOnFocus
 import com.example.ui.onboarding.components.defaultThinkingPhraseForStep
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
 import com.example.ui.theme.EditorialChoicePill
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.InputUnfocusedOutline
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.theme.LocalQuestionnaireTokens
 import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.TerracottaError
 import com.example.util.BirthDateValidation
 import com.example.util.OnboardingFormatters
@@ -88,6 +88,7 @@ fun OnboardingStep1IntroScreen(
     questionToCardSpacing: Dp = 32.dp,
     choreography: AthenaChoreographyState? = null
 ) {
+    val tokens = LocalQuestionnaireTokens.current
     val showNameInputs = state.isVoluntaryLaunch || state.knowledgeStatus?.hasName != true
     val showGenderSelector = state.isVoluntaryLaunch || state.knowledgeStatus?.hasGender != true
     val showBirthDateSection = state.isVoluntaryLaunch || state.knowledgeStatus?.hasBirthDate != true
@@ -97,6 +98,8 @@ fun OnboardingStep1IntroScreen(
     val validation = state.birthDateValidation
     val isBirthDateError = validation is BirthDateValidation.Error
     val focusManager = LocalFocusManager.current
+    val autoScroll = LocalOnboardingFocusAutoScroll.current
+    var nameRowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -113,96 +116,109 @@ fun OnboardingStep1IntroScreen(
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = PureCardSurface,
-        unfocusedContainerColor = PureCardSurface,
-        focusedBorderColor = EmeraldPrimary,
-        unfocusedBorderColor = InputUnfocusedOutline,
+        focusedContainerColor = tokens.inputContainer,
+        unfocusedContainerColor = tokens.inputContainer,
+        focusedBorderColor = tokens.inputFocusedBorder,
+        unfocusedBorderColor = tokens.inputUnfocusedBorder,
+        focusedTextColor = tokens.inputText,
+        unfocusedTextColor = tokens.inputText,
+        cursorColor = tokens.primaryAccent,
         errorBorderColor = TerracottaError,
-        errorContainerColor = PureCardSurface
+        errorContainerColor = tokens.inputContainer
     )
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(questionToCardSpacing)
+        verticalArrangement = Arrangement.spacedBy(questionToCardSpacing.coerceAtMost(24.dp))
     ) {
         val isThinking = choreography?.isThinking == true
         val isTyping = choreography?.isTyping == true
         val displayedSubtitle = choreography?.displayedText ?: questionSubtitle
 
-        // Unified Athena question block (badge + H1 + thinking/streaming subtitle)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 40.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    choreography?.skipToReady()
-                }
-                .testTag("athena_step1_question_block"),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Unified Athena question block (bespoke animated hero emblem + H1 + thinking/streaming subtitle)
+        AthenaStageHeaderContainer(tokens = tokens) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        choreography?.skipToReady()
+                    }
+                    .testTag("athena_step1_question_block"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AthenaLeafSeal(size = 24.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "АФИНА",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = EmeraldPrimary
+                    AthenaHeroEmblem(
+                        size = 44.dp,
+                        isThinking = isThinking,
+                        tokens = tokens
                     )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrassSecondary
-                    )
-                    Text(
-                        text = if (isThinking) "ДУМАЕТ" else "ФИНАНСОВЫЙ СОВЕТНИК",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = if (isThinking) BrassSecondary else MutedSageOnSurfaceVariant
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "АФИНА",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.1.sp
+                                ),
+                                color = tokens.badgePrimaryColor
+                            )
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.badgeSecondaryColor
+                            )
+                            Text(
+                                text = if (isThinking) "ДУМАЕТ" else "ФИНАНСОВЫЙ СОВЕТНИК",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = if (isThinking) tokens.badgePrimaryColor else tokens.badgeMutedColor
+                            )
+                        }
+                    }
                 }
-            }
 
-            Text(
-                text = questionHeadline,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 29.sp,
-                    lineHeight = 35.sp
-                ),
-                color = EmeraldPrimary,
-                modifier = Modifier.testTag("onboarding_step1_headline")
-            )
+                Text(
+                    text = questionHeadline,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 28.sp,
+                        lineHeight = 34.sp
+                    ),
+                    color = tokens.headlineColor,
+                    modifier = Modifier.testTag("onboarding_step1_headline")
+                )
 
-            AnimatedContent(
-                targetState = isThinking,
-                transitionSpec = {
-                    fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(160))
-                },
-                label = "athena_step1_thinking"
-            ) { thinking ->
-                if (thinking) {
-                    AthenaThinkingLoader(label = defaultThinkingPhraseForStep(1))
-                } else {
-                    Text(
-                        text = if (isTyping) "$displayedSubtitle▍" else displayedSubtitle,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp
-                        ),
-                        color = CharcoalOnBackground.copy(alpha = 0.78f)
-                    )
+                AnimatedContent(
+                    targetState = isThinking,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(160))
+                    },
+                    label = "athena_step1_thinking"
+                ) { thinking ->
+                    if (thinking) {
+                        AthenaThinkingLoader(
+                            label = defaultThinkingPhraseForStep(1),
+                            tokens = tokens
+                        )
+                    } else {
+                        Text(
+                            text = if (isTyping) "$displayedSubtitle▍" else displayedSubtitle,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp
+                            ),
+                            color = tokens.bodyColor
+                        )
+                    }
                 }
             }
         }
@@ -210,12 +226,13 @@ fun OnboardingStep1IntroScreen(
         // Central accent input card — reveals smoothly after Athena finishes streaming
         AthenaStepUiReveal(visible = choreography?.isUiVisible ?: true) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = PureCardSurface,
-            tonalElevation = 1.dp,
+            shape = RoundedCornerShape(26.dp),
+            color = tokens.cardSurface,
+            tonalElevation = if (tokens.isDarkCanvas) 0.dp else 1.dp,
+            shadowElevation = if (tokens.isDarkCanvas) 0.dp else 4.dp,
             border = BorderStroke(
                 width = 1.dp,
-                color = if (isBirthDateError) TerracottaError.copy(alpha = 0.35f) else SubtleHairlineOutline
+                color = if (isBirthDateError) TerracottaError.copy(alpha = 0.45f) else tokens.cardBorder
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -227,7 +244,9 @@ fun OnboardingStep1IntroScreen(
             ) {
                 if (showNameInputs) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { nameRowCoords = it },
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedTextField(
@@ -236,7 +255,7 @@ fun OnboardingStep1IntroScreen(
                             placeholder = {
                                 Text(
                                     text = "Имя",
-                                    color = MutedSageOnSurfaceVariant.copy(alpha = 0.65f)
+                                    color = tokens.inputPlaceholder.copy(alpha = 0.72f)
                                 )
                             },
                             singleLine = true,
@@ -248,6 +267,9 @@ fun OnboardingStep1IntroScreen(
                             colors = fieldColors,
                             modifier = Modifier
                                 .weight(1f)
+                                .onFocusChanged { focusState ->
+                                    autoScroll?.onFieldFocusChanged(focusState.isFocused, nameRowCoords, 12.dp)
+                                }
                                 .testTag("onboarding_first_name_input")
                         )
                         OutlinedTextField(
@@ -256,7 +278,7 @@ fun OnboardingStep1IntroScreen(
                             placeholder = {
                                 Text(
                                     text = "Фамилия",
-                                    color = MutedSageOnSurfaceVariant.copy(alpha = 0.65f)
+                                    color = tokens.inputPlaceholder.copy(alpha = 0.72f)
                                 )
                             },
                             singleLine = true,
@@ -268,6 +290,9 @@ fun OnboardingStep1IntroScreen(
                             colors = fieldColors,
                             modifier = Modifier
                                 .weight(1f)
+                                .onFocusChanged { focusState ->
+                                    autoScroll?.onFieldFocusChanged(focusState.isFocused, nameRowCoords, 12.dp)
+                                }
                                 .testTag("onboarding_last_name_input")
                         )
                     }
@@ -283,6 +308,7 @@ fun OnboardingStep1IntroScreen(
                             label = "Мужчина",
                             icon = Icons.Outlined.Male,
                             onClick = { onUpdateForm { it.copy(gender = "male") } },
+                            useQuestionnaireTheme = true,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("onboarding_gender_male")
@@ -292,6 +318,7 @@ fun OnboardingStep1IntroScreen(
                             label = "Женщина",
                             icon = Icons.Outlined.Female,
                             onClick = { onUpdateForm { it.copy(gender = "female") } },
+                            useQuestionnaireTheme = true,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("onboarding_gender_female")
@@ -310,7 +337,7 @@ fun OnboardingStep1IntroScreen(
                                 Text(
                                     text = "ДД.ММ.ГГГГ (например, 14.05.1988)",
                                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                                    color = MutedSageOnSurfaceVariant.copy(alpha = 0.58f)
+                                    color = tokens.inputPlaceholder.copy(alpha = 0.68f)
                                 )
                             },
                             trailingIcon = {
@@ -326,7 +353,7 @@ fun OnboardingStep1IntroScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.CalendarMonth,
                                         contentDescription = "Выбрать дату в календаре",
-                                        tint = if (isBirthDateError) TerracottaError else EmeraldPrimary,
+                                        tint = if (isBirthDateError) TerracottaError else tokens.primaryAccent,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -336,7 +363,7 @@ fun OnboardingStep1IntroScreen(
                             textStyle = MaterialTheme.typography.titleLarge.copy(
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = CharcoalOnBackground,
+                                color = tokens.inputText,
                                 letterSpacing = 0.6.sp
                             ),
                             singleLine = true,
@@ -356,6 +383,7 @@ fun OnboardingStep1IntroScreen(
                             colors = fieldColors,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .autoScrollToTopOnFocus(topMarginDp = 12.dp)
                                 .testTag("onboarding_birthdate_input")
                         )
 
@@ -372,7 +400,7 @@ fun OnboardingStep1IntroScreen(
                                     val ageText = OnboardingFormatters.formatAgeYears(currentValidation.age)
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
-                                        color = MintSageContainer.copy(alpha = 0.55f),
+                                        color = tokens.accentContainer,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("onboarding_birthdate_age_feedback")
@@ -385,7 +413,7 @@ fun OnboardingStep1IntroScreen(
                                             Icon(
                                                 imageVector = Icons.Default.CheckCircle,
                                                 contentDescription = null,
-                                                tint = EmeraldPrimary,
+                                                tint = tokens.accentOnContainer,
                                                 modifier = Modifier
                                                     .padding(top = 2.dp)
                                                     .size(18.dp)
@@ -396,7 +424,7 @@ fun OnboardingStep1IntroScreen(
                                                     fontSize = 14.sp,
                                                     lineHeight = 20.sp
                                                 ),
-                                                color = EmeraldPrimary
+                                                color = tokens.accentOnContainer
                                             )
                                         }
                                     }
@@ -443,7 +471,7 @@ fun OnboardingStep1IntroScreen(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = EmeraldPrimary,
+                            tint = tokens.primaryAccent,
                             modifier = Modifier.size(20.dp)
                         )
                         val genderLabel = when (state.gender) {
@@ -459,7 +487,7 @@ fun OnboardingStep1IntroScreen(
                         Text(
                             text = summaryText,
                             style = MaterialTheme.typography.titleSmall,
-                            color = CharcoalOnBackground
+                            color = tokens.inputText
                         )
                     }
                 }
@@ -517,12 +545,12 @@ fun OnboardingStep1IntroScreen(
                         showDatePicker = false
                     }
                 ) {
-                    Text("Выбрать", color = EmeraldPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Выбрать", color = tokens.primaryAccent, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Отмена", color = MutedSageOnSurfaceVariant)
+                    Text("Отмена", color = tokens.inputPlaceholder)
                 }
             },
             colors = DatePickerDefaults.colors(containerColor = PureCardSurface)
@@ -531,8 +559,8 @@ fun OnboardingStep1IntroScreen(
                 state = pickerState,
                 colors = DatePickerDefaults.colors(
                     containerColor = PureCardSurface,
-                    selectedDayContainerColor = EmeraldPrimary,
-                    todayDateBorderColor = EmeraldPrimary
+                    selectedDayContainerColor = tokens.primaryAccent,
+                    todayDateBorderColor = tokens.primaryAccent
                 )
             )
         }

@@ -102,12 +102,11 @@ import com.example.ui.theme.MutedSageOnSurfaceVariant
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.TerracottaError
+import com.example.ui.onboarding.components.LocalOnboardingFocusAutoScroll
 import com.example.util.BirthDateValidation
 import com.example.util.OnboardingFormatters
 import java.util.Calendar
 import java.util.TimeZone
-import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -126,21 +125,30 @@ fun OnboardingStep2FamilyScreen(
     val dateMask = remember { DateDotsVisualTransformation() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val isImeVisible = imeBottomPx > 0
+    val autoScroll = LocalOnboardingFocusAutoScroll.current
 
     var pickerChildId by remember { mutableStateOf<Long?>(null) }
     var expectNewChildFocus by remember { mutableStateOf(false) }
     var pendingFocusChildId by remember { mutableStateOf<Long?>(null) }
-    var activeScrollTargetChildId by remember { mutableStateOf<Long?>(null) }
-    var scrollRequestToken by remember { mutableIntStateOf(0) }
+    var pendingDockChildId by remember { mutableStateOf<Long?>(null) }
     var childrenCardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val childCardCoordsMap = remember { mutableStateMapOf<Long, LayoutCoordinates>() }
 
+    val requestDockForChild: (Long) -> Unit = { childId ->
+        val targetCoords = if (state.children.size <= 1) {
+            childrenCardCoords
+        } else {
+            childCardCoordsMap[childId] ?: childrenCardCoords
+        }
+        if (targetCoords != null && targetCoords.isAttached) {
+            autoScroll?.requestScrollTo(targetCoords, topMarginDp = 8.dp)
+        } else {
+            pendingDockChildId = childId
+        }
+    }
+
     val handleAddChildClick = {
         expectNewChildFocus = true
-        scrollRequestToken++
         onAddChild()
     }
 
@@ -148,51 +156,21 @@ fun OnboardingStep2FamilyScreen(
         if (expectNewChildFocus && state.children.isNotEmpty()) {
             val newestId = state.children.last().id
             pendingFocusChildId = newestId
-            activeScrollTargetChildId = newestId
-            scrollRequestToken++
+            pendingDockChildId = newestId
             expectNewChildFocus = false
         }
     }
 
-    // Re-settle scroll whenever a new child is added OR IME height / maxValue grows while docking
-    LaunchedEffect(
-        scrollRequestToken,
-        activeScrollTargetChildId,
-        imeBottomPx,
-        scrollState?.maxValue,
-        scrollContentCoords,
-        childrenCardCoords
-    ) {
-        val targetId = activeScrollTargetChildId ?: return@LaunchedEffect
-        val activeScroll = scrollState ?: return@LaunchedEffect
-        val topMarginPx = with(density) { 4.dp.toPx() }
-        withFrameNanos { }
-        // Let BasicTextField's internal BringIntoView finish first so our top-dock scroll wins cleanly
-        delay(100L)
-        val root = scrollContentCoords
-        val isFirstChild = state.children.size <= 1
-        val targetCoords = if (isFirstChild) {
+    LaunchedEffect(pendingDockChildId, childrenCardCoords, childCardCoordsMap.size) {
+        val childId = pendingDockChildId ?: return@LaunchedEffect
+        val targetCoords = if (state.children.size <= 1) {
             childrenCardCoords
         } else {
-            childCardCoordsMap[targetId] ?: childrenCardCoords
+            childCardCoordsMap[childId] ?: childrenCardCoords
         }
-        if (root != null && targetCoords != null && root.isAttached && targetCoords.isAttached) {
-            val rawTargetY = root.localPositionOf(targetCoords, Offset.Zero).y
-            val desiredScroll = (rawTargetY - topMarginPx).roundToInt().coerceIn(0, activeScroll.maxValue)
-            if (kotlin.math.abs(activeScroll.value - desiredScroll) > 4) {
-                activeScroll.animateScrollTo(
-                    value = desiredScroll,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                )
-            }
-        }
-    }
-
-    // Release scroll-docking lock after IME animation settles so user can freely scroll anywhere
-    LaunchedEffect(scrollRequestToken) {
-        if (scrollRequestToken > 0) {
-            delay(850L)
-            activeScrollTargetChildId = null
+        if (targetCoords != null && targetCoords.isAttached) {
+            autoScroll?.requestScrollTo(targetCoords, topMarginDp = 8.dp)
+            pendingDockChildId = null
         }
     }
 
@@ -339,8 +317,7 @@ fun OnboardingStep2FamilyScreen(
                                     },
                                     onShowKeyboard = { keyboardController?.show() },
                                     onFieldFocused = {
-                                        activeScrollTargetChildId = child.id
-                                        scrollRequestToken++
+                                        requestDockForChild(child.id)
                                     },
                                     onCardMeasured = { cardCoords ->
                                         childCardCoordsMap[child.id] = cardCoords
@@ -371,11 +348,6 @@ fun OnboardingStep2FamilyScreen(
                     )
                 }
             }
-        }
-
-        // Guaranteed scroll runway while adding/editing children so the Children card can scroll all the way to the top
-        if (state.children.isNotEmpty() && (isImeVisible || activeScrollTargetChildId != null)) {
-            Spacer(modifier = Modifier.height(260.dp))
         }
             }
         }

@@ -1,7 +1,6 @@
 package com.example.ui.onboarding.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
@@ -31,20 +31,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AgentClientRow
 import com.example.data.model.AuthMeResponse
 import com.example.ui.auth.ServerConfigUiState
+import com.example.ui.theme.ObsidianPalette
+import com.example.ui.theme.QuestionnaireStageCanvas
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -58,7 +64,8 @@ fun FamilyOfficeWorkspaceScreen(
     onOpenClient: (AgentClientRow) -> Unit,
     onStartNewOnboarding: () -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenServerConfig: () -> Unit
+    onOpenServerConfig: () -> Unit,
+    onOpenDesignConcepts: () -> Unit = {}
 ) {
     val filteredClients = clients.filter { client ->
         if (searchQuery.isBlank()) true
@@ -70,24 +77,27 @@ fun FamilyOfficeWorkspaceScreen(
         }
     }
     val activePlansCount = clients.count { it.hasAnyPfp }
+    val obsidianTokens = remember {
+        QuestionnaireStyleTokens.forStyle(QuestionnaireVisualStyle.OBSIDIAN_GOLD)
+    }
 
-    com.example.ui.theme.EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+    QuestionnaireStageCanvas(tokens = obsidianTokens, modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = onStartNewOnboarding,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
-                    containerColor = com.example.ui.theme.EmeraldPrimary,
-                    contentColor = com.example.ui.theme.IvoryOnPrimary,
+                    shape = RoundedCornerShape(999.dp),
+                    containerColor = ObsidianPalette.Gold,
+                    contentColor = ObsidianPalette.GoldInk,
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = null
                         )
                     },
-                    text = { Text("Новый ПФП") },
+                    text = { Text("Новый ПФП", fontWeight = FontWeight.SemiBold) },
                     modifier = Modifier
                         .navigationBarsPadding()
                         .testTag("workspace_new_pfp_fab")
@@ -121,8 +131,8 @@ fun FamilyOfficeWorkspaceScreen(
                             ) {
                                 Text(
                                     text = "FAMILY OFFICE • ПОРТФЕЛЬ ПФП",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = com.example.ui.theme.BrassSecondary
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ObsidianPalette.Gold
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -137,14 +147,14 @@ fun FamilyOfficeWorkspaceScreen(
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
                                             contentDescription = "Обновить список",
-                                            tint = com.example.ui.theme.EmeraldPrimary
+                                            tint = ObsidianPalette.TextSecondary
                                         )
                                     }
                                     Surface(
                                         onClick = onOpenProfile,
                                         shape = CircleShape,
-                                        color = com.example.ui.theme.WarmStoneSurfaceVariant.copy(alpha = 0.85f),
-                                        border = BorderStroke(1.dp, com.example.ui.theme.SubtleHairlineOutline),
+                                        color = ObsidianPalette.CardSurface,
+                                        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .testTag("workspace_profile_btn")
@@ -156,7 +166,7 @@ fun FamilyOfficeWorkspaceScreen(
                                             Icon(
                                                 imageVector = Icons.Default.AccountCircle,
                                                 contentDescription = "Профиль",
-                                                tint = com.example.ui.theme.EmeraldPrimary
+                                                tint = ObsidianPalette.Gold
                                             )
                                         }
                                     }
@@ -166,7 +176,7 @@ fun FamilyOfficeWorkspaceScreen(
                             Text(
                                 text = agentProfile.displayName,
                                 style = MaterialTheme.typography.displayLarge,
-                                color = com.example.ui.theme.EmeraldPrimary
+                                color = ObsidianPalette.TextPrimary
                             )
 
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -187,17 +197,29 @@ fun FamilyOfficeWorkspaceScreen(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = onSearchChange,
-                            placeholder = { Text("Поиск по имени, телефону или email") },
+                            placeholder = {
+                                Text(
+                                    "Поиск по имени, телефону или email",
+                                    color = ObsidianPalette.TextMuted
+                                )
+                            },
                             leadingIcon = {
-                                Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = ObsidianPalette.TextSecondary
+                                )
                             },
                             singleLine = true,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
-                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = com.example.ui.theme.PureCardSurface,
-                                unfocusedContainerColor = com.example.ui.theme.PureCardSurface.copy(alpha = 0.86f),
-                                focusedBorderColor = com.example.ui.theme.EmeraldPrimary,
-                                unfocusedBorderColor = com.example.ui.theme.SubtleHairlineOutline
+                            shape = RoundedCornerShape(999.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ObsidianPalette.CardSurface,
+                                unfocusedContainerColor = ObsidianPalette.InsetSurface,
+                                focusedBorderColor = ObsidianPalette.Gold,
+                                unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+                                focusedTextColor = ObsidianPalette.TextPrimary,
+                                unfocusedTextColor = ObsidianPalette.TextPrimary,
+                                cursorColor = ObsidianPalette.Gold
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -231,9 +253,9 @@ fun FamilyOfficeWorkspaceScreen(
 @Composable
 private fun WorkspaceMetricChip(label: String, value: String) {
     Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
-        color = com.example.ui.theme.MintSageContainer.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, com.example.ui.theme.EmeraldPrimary.copy(alpha = 0.25f))
+        shape = RoundedCornerShape(999.dp),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -243,12 +265,12 @@ private fun WorkspaceMetricChip(label: String, value: String) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = com.example.ui.theme.CharcoalOnBackground
+                color = ObsidianPalette.TextSecondary
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleSmall,
-                color = com.example.ui.theme.EmeraldPrimary
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = ObsidianPalette.Gold
             )
         }
     }
@@ -262,10 +284,9 @@ private fun ClientPlanRowCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(22.dp),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = modifier.testTag("client_card_${client.id}")
     ) {
         Column(
@@ -280,8 +301,8 @@ private fun ClientPlanRowCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = client.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianPalette.TextPrimary
                     )
                     val subtitle = listOfNotNull(
                         client.email?.takeIf { it.isNotBlank() },
@@ -291,31 +312,27 @@ private fun ClientPlanRowCard(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = ObsidianPalette.TextSecondary
                         )
                     }
                 }
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (client.hasAnyPfp) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    }
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (client.hasAnyPfp) ObsidianPalette.EmeraldSoft else ObsidianPalette.GoldSoft,
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (client.hasAnyPfp) ObsidianPalette.BorderEmerald else ObsidianPalette.BorderGold
+                    )
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = if (client.hasAnyPfp) Icons.Default.CheckCircle else Icons.Outlined.TrendingUp,
                             contentDescription = null,
-                            tint = if (client.hasAnyPfp) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            },
+                            tint = if (client.hasAnyPfp) ObsidianPalette.Emerald else ObsidianPalette.Gold,
                             modifier = Modifier.size(14.dp)
                         )
                         val badgeLabel = when {
@@ -326,19 +343,15 @@ private fun ClientPlanRowCard(
                         }
                         Text(
                             text = badgeLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (client.hasAnyPfp) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            }
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (client.hasAnyPfp) ObsidianPalette.Emerald else ObsidianPalette.Gold
                         )
                     }
                 }
             }
 
             if (client.parsedSummaryTotalCapital != null || client.netWorth != null || client.avgMonthlyIncome != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = ObsidianPalette.BorderSubtle)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -357,12 +370,12 @@ private fun ClientPlanRowCard(
                             Text(
                                 text = leftLabel,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = ObsidianPalette.TextSecondary
                             )
                             Text(
                                 text = OnboardingFormatters.formatRub(leftValue),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = ObsidianPalette.Gold
                             )
                         }
                     }
@@ -371,12 +384,12 @@ private fun ClientPlanRowCard(
                             Text(
                                 text = "Чистый капитал",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = ObsidianPalette.TextSecondary
                             )
                             Text(
                                 text = OnboardingFormatters.formatRub(nw),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = ObsidianPalette.TextPrimary
                             )
                         }
                     }
@@ -390,13 +403,13 @@ private fun ClientPlanRowCard(
             ) {
                 Text(
                     text = if (client.hasAnyPfp) "Открыть дашборд ПФП" else "Открыть карточку",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = ObsidianPalette.Gold
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = ObsidianPalette.Gold,
                     modifier = Modifier
                         .padding(start = 4.dp)
                         .size(16.dp)

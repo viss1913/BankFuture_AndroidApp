@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -80,18 +81,10 @@ import androidx.compose.ui.unit.sp
 import com.example.notifications.MonthlyCheckInNotifier
 import com.example.ui.auth.components.InlineFeedbackBanner
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
-import com.example.ui.theme.AlabasterBackground
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EditorialBotanicalCanvas
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
+import com.example.ui.theme.QuestionnaireStageCanvas
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
 import com.example.util.OnboardingFormatters
 
 data class MonthlyCheckInCallbacks(
@@ -167,7 +160,9 @@ fun MonthlyCheckInScreen(
         }
     }
 
-    EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+    val stageTokens = remember { QuestionnaireStyleTokens.forStyle(QuestionnaireVisualStyle.OBSIDIAN_GOLD) }
+
+    QuestionnaireStageCanvas(tokens = stageTokens, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -176,8 +171,8 @@ fun MonthlyCheckInScreen(
         ) {
             // Header + 3-step segmented pill
             Surface(
-                color = AlabasterBackground.copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                color = ObsidianPalette.BarSurface,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
@@ -200,8 +195,8 @@ fun MonthlyCheckInScreen(
                                 Surface(
                                     onClick = { onOpenDrawer?.invoke() ?: callbacks.onCloseCheckIn() },
                                     shape = CircleShape,
-                                    color = PureCardSurface,
-                                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                                    color = ObsidianPalette.CardSurfaceElevated,
+                                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag(
@@ -224,7 +219,7 @@ fun MonthlyCheckInScreen(
                                             } else {
                                                 "Вернуться на дашборд"
                                             },
-                                            tint = EmeraldPrimary,
+                                            tint = ObsidianPalette.Gold,
                                             modifier = Modifier.size(19.dp)
                                         )
                                     }
@@ -234,15 +229,15 @@ fun MonthlyCheckInScreen(
                                 Text(
                                     text = "СЕМЕЙНЫЙ БЮДЖЕТ • ${state.currentMonthLabel.uppercase()}",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        letterSpacing = 0.8.sp,
+                                        letterSpacing = 0.85.sp,
                                         fontWeight = FontWeight.SemiBold
                                     ),
-                                    color = BrassSecondary
+                                    color = ObsidianPalette.Gold
                                 )
                                 Text(
                                     text = "Траты, советы и пополнения",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = EmeraldPrimary,
+                                    color = ObsidianPalette.TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -330,8 +325,8 @@ private fun MonthlyCheckInStepSwitcher(
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = WarmStoneSurfaceVariant.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.InsetSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -345,9 +340,8 @@ private fun MonthlyCheckInStepSwitcher(
                 Surface(
                     onClick = { onSelect(step) },
                     shape = RoundedCornerShape(999.dp),
-                    color = if (isSelected) PureCardSurface else Color.Transparent,
-                    shadowElevation = if (isSelected) 1.dp else 0.dp,
-                    border = if (isSelected) BorderStroke(0.8.dp, SubtleHairlineOutline) else null,
+                    color = if (isSelected) ObsidianPalette.CardSurfaceElevated else Color.Transparent,
+                    border = if (isSelected) BorderStroke(1.dp, ObsidianPalette.BorderGold) else null,
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
@@ -362,7 +356,7 @@ private fun MonthlyCheckInStepSwitcher(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             ),
-                            color = if (isSelected) EmeraldPrimary else MutedSageOnSurfaceVariant,
+                            color = if (isSelected) ObsidianPalette.Gold else ObsidianPalette.TextSecondary,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -394,8 +388,8 @@ private fun ImportExpensesStepContent(
         state.importSuccessMessage?.let { msg ->
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MintSageContainer,
-                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.30f)),
+                color = ObsidianPalette.EmeraldSoft,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderEmerald),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -406,13 +400,13 @@ private fun ImportExpensesStepContent(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = ObsidianPalette.Emerald,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelLarge,
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
             }
@@ -421,8 +415,8 @@ private fun ImportExpensesStepContent(
         // Bank Statement & Screenshot Import Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.42f)),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -432,26 +426,30 @@ private fun ImportExpensesStepContent(
                 Text(
                     text = "ЗАГРУЗКА ИЗ МОБИЛЬНОГО БАНКА",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 0.8.sp,
+                        letterSpacing = 0.85.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = BrassSecondary
+                    color = ObsidianPalette.Gold
                 )
                 Text(
                     text = "Траты за ${state.previousMonthLabel.lowercase()}",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
                 Text(
                     text = "Загрузите скриншот категорий расходов из Т-Банка, Сбера, Альфы, ВТБ или любой файл (фото, PDF, CSV) — Афина разнесёт траты по категориям.",
                     style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                    color = MutedSageOnSurfaceVariant
+                    color = ObsidianPalette.TextSecondary
                 )
 
                 Button(
                     onClick = onPickScreenshot,
                     enabled = !state.isImportingFile,
                     shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianPalette.Gold,
+                        contentColor = ObsidianPalette.GoldInk
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -459,7 +457,7 @@ private fun ImportExpensesStepContent(
                 ) {
                     if (state.isImportingFile) {
                         CircularProgressIndicator(
-                            color = IvoryOnPrimary,
+                            color = ObsidianPalette.GoldInk,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
@@ -472,7 +470,7 @@ private fun ImportExpensesStepContent(
                             modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Загрузить скриншот из банка")
+                        Text("Загрузить скриншот из банка", fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -480,6 +478,8 @@ private fun ImportExpensesStepContent(
                     onClick = onPickAnyFile,
                     enabled = !state.isImportingFile,
                     shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ObsidianPalette.Gold),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -488,19 +488,21 @@ private fun ImportExpensesStepContent(
                     Icon(
                         imageVector = Icons.Outlined.UploadFile,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Выбрать любой файл (фото, PDF, CSV)",
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.Gold
                     )
                 }
 
                 OutlinedButton(
                     onClick = { showPastePanel = !showPastePanel },
                     shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ObsidianPalette.TextPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -509,13 +511,13 @@ private fun ImportExpensesStepContent(
                     Icon(
                         imageVector = Icons.Outlined.ContentPaste,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = ObsidianPalette.TextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (showPastePanel) "Скрыть вставку текста" else "Вставить итоги из приложения банка",
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
 
@@ -535,8 +537,17 @@ private fun ImportExpensesStepContent(
                             maxLines = 6,
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = EmeraldPrimary,
-                                unfocusedBorderColor = SubtleHairlineOutline
+                                focusedBorderColor = ObsidianPalette.Gold,
+                                unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+                                focusedContainerColor = ObsidianPalette.InsetSurface,
+                                unfocusedContainerColor = ObsidianPalette.InsetSurface,
+                                focusedTextColor = ObsidianPalette.TextPrimary,
+                                unfocusedTextColor = ObsidianPalette.TextPrimary,
+                                focusedLabelColor = ObsidianPalette.Gold,
+                                unfocusedLabelColor = ObsidianPalette.TextMuted,
+                                focusedPlaceholderColor = ObsidianPalette.TextMuted,
+                                unfocusedPlaceholderColor = ObsidianPalette.TextMuted,
+                                cursorColor = ObsidianPalette.Gold
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -554,21 +565,26 @@ private fun ImportExpensesStepContent(
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp)
                             ) {
-                                Text("Из буфера", color = EmeraldPrimary)
+                                Text("Из буфера", color = ObsidianPalette.TextPrimary)
                             }
                             Button(
                                 onClick = callbacks.onImportPastedText,
                                 shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ObsidianPalette.Gold,
+                                    contentColor = ObsidianPalette.GoldInk
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp)
                                     .testTag("monthly_checkin_parse_paste_btn")
                             ) {
-                                Text("Распознать")
+                                Text("Распознать", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -579,8 +595,8 @@ private fun ImportExpensesStepContent(
         // Editable 8-Category Quick Entry Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -596,23 +612,23 @@ private fun ImportExpensesStepContent(
                         Text(
                             text = "Итоги по категориям",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = EmeraldPrimary
+                            color = ObsidianPalette.TextPrimary
                         )
                         state.importSourceLabel?.let { src ->
                             Text(
                                 text = src,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = BrassSecondary
+                                color = ObsidianPalette.Gold
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = callbacks.onPrefillFromProfile) {
-                            Text("Из ПФП", color = EmeraldPrimary)
+                            Text("Из ПФП", color = ObsidianPalette.Gold)
                         }
                         if (state.hasLoggedExpenses) {
                             TextButton(onClick = callbacks.onClearCategories) {
-                                Text("Сброс", color = MutedSageOnSurfaceVariant)
+                                Text("Сброс", color = ObsidianPalette.TextMuted)
                             }
                         }
                     }
@@ -633,24 +649,27 @@ private fun ImportExpensesStepContent(
                         Text(
                             text = entry.key.titleRu,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = CharcoalOnBackground,
+                            color = ObsidianPalette.TextPrimary,
                             modifier = Modifier.weight(1f),
                             maxLines = 2
                         )
                         OutlinedTextField(
                             value = entry.amountText,
                             onValueChange = { callbacks.onUpdateCategoryAmount(entry.key, it) },
-                            placeholder = { Text("0") },
-                            suffix = { Text("₽", color = MutedSageOnSurfaceVariant) },
+                            placeholder = { Text("0", color = ObsidianPalette.TextMuted) },
+                            suffix = { Text("₽", color = ObsidianPalette.TextMuted) },
                             singleLine = true,
                             visualTransformation = thousandMask,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = EmeraldPrimary,
-                                unfocusedBorderColor = SubtleHairlineOutline,
-                                focusedContainerColor = AlabasterBackground.copy(alpha = 0.55f),
-                                unfocusedContainerColor = AlabasterBackground.copy(alpha = 0.35f)
+                                focusedBorderColor = ObsidianPalette.Gold,
+                                unfocusedBorderColor = ObsidianPalette.BorderSubtle,
+                                focusedContainerColor = ObsidianPalette.InsetSurface,
+                                unfocusedContainerColor = ObsidianPalette.InsetSurface,
+                                focusedTextColor = ObsidianPalette.TextPrimary,
+                                unfocusedTextColor = ObsidianPalette.TextPrimary,
+                                cursorColor = ObsidianPalette.Gold
                             ),
                             modifier = Modifier
                                 .width(138.dp)
@@ -661,7 +680,8 @@ private fun ImportExpensesStepContent(
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MintSageContainer.copy(alpha = 0.65f),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -674,12 +694,12 @@ private fun ImportExpensesStepContent(
                         Text(
                             text = "Итого расходы за месяц",
                             style = MaterialTheme.typography.labelLarge,
-                            color = EmeraldPrimary
+                            color = ObsidianPalette.TextSecondary
                         )
                         Text(
                             text = OnboardingFormatters.formatRub(state.totalSpent),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = EmeraldPrimary
+                            color = ObsidianPalette.Gold
                         )
                     }
                 }
@@ -689,12 +709,16 @@ private fun ImportExpensesStepContent(
         Button(
             onClick = { callbacks.onSelectStep(MonthlyCheckInStep.BUDGET_REVIEW) },
             shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ObsidianPalette.Gold,
+                contentColor = ObsidianPalette.GoldInk
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
                 .testTag("monthly_checkin_to_review_btn")
         ) {
-            Text("Разобрать бюджет и диаграмму")
+            Text("Разобрать бюджет и диаграмму", fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -723,8 +747,8 @@ private fun BudgetReviewStepContent(
         // Advisor Conclusions & Athena Handoff
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.42f)),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -738,35 +762,36 @@ private fun BudgetReviewStepContent(
                     Icon(
                         imageVector = Icons.Outlined.AutoAwesome,
                         contentDescription = null,
-                        tint = BrassSecondary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "ВЫВОД КОНСУЛЬТАНТА",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = 0.85.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = BrassSecondary
+                        color = ObsidianPalette.Gold
                     )
                 }
 
                 Text(
                     text = summary.headline,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
 
                 summary.insights.forEach { insight ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = WarmStoneSurfaceVariant.copy(alpha = 0.55f),
+                        color = ObsidianPalette.InsetSurface,
+                        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = insight,
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                            color = CharcoalOnBackground.copy(alpha = 0.90f),
+                            color = ObsidianPalette.TextSecondary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                     }
@@ -775,6 +800,10 @@ private fun BudgetReviewStepContent(
                 Button(
                     onClick = callbacks.onDiscussBudgetWithAthena,
                     shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianPalette.Gold,
+                        contentColor = ObsidianPalette.GoldInk
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -783,27 +812,28 @@ private fun BudgetReviewStepContent(
                     Icon(
                         imageVector = Icons.Outlined.ChatBubbleOutline,
                         contentDescription = null,
-                        tint = Color(0xFFF6D58E),
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Обсудить этот бюджет с Афиной")
+                    Text("Обсудить этот бюджет с Афиной", fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
                     onClick = { callbacks.onSelectStep(MonthlyCheckInStep.REPLENISHMENTS) },
                     shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ObsidianPalette.Gold),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("monthly_checkin_to_replenishments_btn")
                 ) {
-                    Text("К списку пополнений на месяц", color = EmeraldPrimary)
+                    Text("К списку пополнений на месяц", color = ObsidianPalette.Gold)
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -831,12 +861,12 @@ private fun ReplenishmentsAndReminderStepContent(
     ) {
         // Monthly Replenishment Progress Hero Card
         val heroGradient = Brush.linearGradient(
-            colors = listOf(Color(0xFF0A2C20), EmeraldPrimary, Color(0xFF154735))
+            colors = listOf(Color(0xFF17202E), Color(0xFF111722), Color(0xFF1B2331))
         )
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = Color.Transparent,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.50f)),
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -853,20 +883,20 @@ private fun ReplenishmentsAndReminderStepContent(
                     Text(
                         text = "ПОПОЛНЕНИЯ • ${state.currentMonthLabel.uppercase()}",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = 0.85.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = Color(0xFFE6CA8B)
+                        color = ObsidianPalette.Gold
                     )
                     if (state.completedMonthsCount > 0) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.14f)
+                            color = ObsidianPalette.GoldSoft
                         ) {
                             Text(
                                 text = "Месяцев по плану: ${state.completedMonthsCount}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF6D58E),
+                                color = ObsidianPalette.Gold,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
@@ -876,13 +906,13 @@ private fun ReplenishmentsAndReminderStepContent(
                 Text(
                     text = "${OnboardingFormatters.formatRub(state.completedReplenishmentsAmount)} из ${OnboardingFormatters.formatRub(state.totalReplenishmentsAmount)}",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = IvoryOnPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
 
                 LinearProgressIndicator(
                     progress = { progress },
-                    color = Color(0xFFF6D58E),
-                    trackColor = Color.White.copy(alpha = 0.16f),
+                    color = ObsidianPalette.Gold,
+                    trackColor = ObsidianPalette.InsetSurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
@@ -896,7 +926,7 @@ private fun ReplenishmentsAndReminderStepContent(
                         "Отмечайте инструменты по мере пополнения, чтобы план шёл точно по графику."
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFD5E2DC)
+                    color = ObsidianPalette.TextSecondary
                 )
             }
         }
@@ -904,8 +934,8 @@ private fun ReplenishmentsAndReminderStepContent(
         // Replenishment Checklist
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -920,11 +950,11 @@ private fun ReplenishmentsAndReminderStepContent(
                     Text(
                         text = "Куда направить взносы",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                     if (totalCount > 0 && doneCount < totalCount) {
                         TextButton(onClick = callbacks.onMarkAllReplenishmentsDone) {
-                            Text("Отметить все", color = BrassSecondary)
+                            Text("Отметить все", color = ObsidianPalette.Gold)
                         }
                     }
                 }
@@ -933,17 +963,17 @@ private fun ReplenishmentsAndReminderStepContent(
                     Text(
                         text = "В текущем плане пока не заданы регулярные ежемесячные пополнения.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextSecondary
                     )
                 } else {
                     state.replenishmentItems.forEachIndexed { idx, item ->
                         Surface(
                             onClick = { callbacks.onToggleReplenishment(item.id) },
                             shape = RoundedCornerShape(16.dp),
-                            color = if (item.isCompleted) MintSageContainer.copy(alpha = 0.70f) else WarmStoneSurfaceVariant.copy(alpha = 0.45f),
+                            color = if (item.isCompleted) ObsidianPalette.EmeraldSoft else ObsidianPalette.InsetSurface,
                             border = BorderStroke(
                                 1.dp,
-                                if (item.isCompleted) EmeraldPrimary.copy(alpha = 0.40f) else SubtleHairlineOutline
+                                if (item.isCompleted) ObsidianPalette.BorderEmerald else ObsidianPalette.BorderSubtle
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -961,21 +991,21 @@ private fun ReplenishmentsAndReminderStepContent(
                                     modifier = Modifier
                                         .size(26.dp)
                                         .clip(CircleShape)
-                                        .background(if (item.isCompleted) EmeraldPrimary else PureCardSurface),
+                                        .background(if (item.isCompleted) ObsidianPalette.Emerald else ObsidianPalette.CardSurface),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (item.isCompleted) {
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = "Выполнено",
-                                            tint = IvoryOnPrimary,
+                                            tint = ObsidianPalette.GoldInk,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     } else {
                                         Surface(
                                             shape = CircleShape,
                                             color = Color.Transparent,
-                                            border = BorderStroke(1.5.dp, BrassSecondary),
+                                            border = BorderStroke(1.5.dp, ObsidianPalette.BorderGoldStrong),
                                             modifier = Modifier.size(26.dp)
                                         ) {}
                                     }
@@ -984,21 +1014,21 @@ private fun ReplenishmentsAndReminderStepContent(
                                     Text(
                                         text = item.title,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = EmeraldPrimary,
+                                        color = ObsidianPalette.TextPrimary,
                                         maxLines = 2
                                     )
                                     Text(
                                         text = item.subtitle,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MutedSageOnSurfaceVariant,
-                                        maxLines = 1,
+                                        color = ObsidianPalette.TextSecondary,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
                                     text = OnboardingFormatters.formatRub(item.amount),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (item.isCompleted) EmeraldPrimary else CharcoalOnBackground
+                                    color = if (item.isCompleted) ObsidianPalette.Emerald else ObsidianPalette.Gold
                                 )
                             }
                         }
@@ -1007,12 +1037,14 @@ private fun ReplenishmentsAndReminderStepContent(
                     OutlinedButton(
                         onClick = callbacks.onOpenProductsTab,
                         shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ObsidianPalette.Gold),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)
                             .testTag("monthly_checkin_open_products_btn")
                     ) {
-                        Text("Открыть счета и партнёрские продукты", color = EmeraldPrimary)
+                        Text("Открыть счета и партнёрские продукты", color = ObsidianPalette.Gold)
                     }
                 }
             }
@@ -1021,8 +1053,8 @@ private fun ReplenishmentsAndReminderStepContent(
         // Monthly Start Reminder Notification Settings Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.40f)),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("monthly_checkin_reminder_card")
@@ -1038,7 +1070,7 @@ private fun ReplenishmentsAndReminderStepContent(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = ParchmentGoldContainer
+                        color = ObsidianPalette.GoldSoft
                     ) {
                         Box(
                             modifier = Modifier.size(38.dp),
@@ -1047,7 +1079,7 @@ private fun ReplenishmentsAndReminderStepContent(
                             Icon(
                                 imageVector = Icons.Outlined.NotificationsActive,
                                 contentDescription = null,
-                                tint = BrassSecondary,
+                                tint = ObsidianPalette.Gold,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1056,20 +1088,23 @@ private fun ReplenishmentsAndReminderStepContent(
                         Text(
                             text = "Напоминание в начале месяца",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = EmeraldPrimary
+                            color = ObsidianPalette.TextPrimary
                         )
                         Text(
                             text = "Напомним обсудить траты с Афиной и пополнить цели",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedSageOnSurfaceVariant
+                            color = ObsidianPalette.TextSecondary
                         )
                     }
                     Switch(
                         checked = state.reminderEnabled,
                         onCheckedChange = onToggleReminder,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = IvoryOnPrimary,
-                            checkedTrackColor = EmeraldPrimary
+                            checkedThumbColor = ObsidianPalette.GoldInk,
+                            checkedTrackColor = ObsidianPalette.Gold,
+                            uncheckedThumbColor = ObsidianPalette.TextMuted,
+                            uncheckedTrackColor = ObsidianPalette.InsetSurface,
+                            uncheckedBorderColor = ObsidianPalette.BorderSubtle
                         ),
                         modifier = Modifier.testTag("monthly_checkin_reminder_switch")
                     )
@@ -1083,7 +1118,7 @@ private fun ReplenishmentsAndReminderStepContent(
                                 letterSpacing = 0.6.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = MutedSageOnSurfaceVariant
+                            color = ObsidianPalette.TextMuted
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1094,7 +1129,11 @@ private fun ReplenishmentsAndReminderStepContent(
                                 Surface(
                                     onClick = { onSelectDay(day) },
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (selected) EmeraldPrimary else WarmStoneSurfaceVariant,
+                                    color = if (selected) ObsidianPalette.Gold else ObsidianPalette.InsetSurface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) ObsidianPalette.Gold else ObsidianPalette.BorderSubtle
+                                    ),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("monthly_checkin_day_$day")
@@ -1102,7 +1141,7 @@ private fun ReplenishmentsAndReminderStepContent(
                                     Text(
                                         text = "$day-е число",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = if (selected) IvoryOnPrimary else CharcoalOnBackground,
+                                        color = if (selected) ObsidianPalette.GoldInk else ObsidianPalette.TextPrimary,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                     )
                                 }
@@ -1114,19 +1153,21 @@ private fun ReplenishmentsAndReminderStepContent(
                 OutlinedButton(
                     onClick = onSendTest,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ObsidianPalette.TextPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
                         .testTag("monthly_checkin_test_notification_btn")
                 ) {
-                    Text("Проверить уведомление сейчас", color = EmeraldPrimary)
+                    Text("Проверить уведомление сейчас", color = ObsidianPalette.TextPrimary)
                 }
 
                 state.reminderStatusMessage?.let { statusMsg ->
                     Text(
                         text = statusMsg,
                         style = MaterialTheme.typography.bodySmall,
-                        color = BrassSecondary,
+                        color = ObsidianPalette.Gold,
                         textAlign = TextAlign.Start
                     )
                 }

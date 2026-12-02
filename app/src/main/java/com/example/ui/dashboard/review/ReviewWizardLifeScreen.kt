@@ -522,18 +522,17 @@ private fun LifeContributionTile(
                 text = "Ваш взнос",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                 color = MutedSageOnSurfaceVariant,
-                maxLines = 1
+                maxLines = 2
             )
             Text(
                 text = "${OnboardingFormatters.formatRub(details.monthlyPremium)}/мес",
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 color = CharcoalOnBackground,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
             Text(
                 text = LifeStoryFormatter.buildContributionSubcaption(details),

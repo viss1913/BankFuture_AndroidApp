@@ -363,10 +363,19 @@ fun ReserveSafetyGaugeCard(
                 }
             }
 
-            // Comparison: Plain account vs Working Reserve
+            // Clean reserve projection (without 3% bank comparison)
+            val totalDeposited = (metrics.initialAmount + metrics.monthlyContribution * metrics.termMonths)
+                .coerceAtLeast(0.0)
+            val pureGain = (metrics.projectedReserve - totalDeposited).coerceAtLeast(0.0)
+            val depositFraction = if (metrics.projectedReserve > 0.0) {
+                (totalDeposited / metrics.projectedReserve).toFloat().coerceIn(0.15f, 1f)
+            } else {
+                1f
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "ПОЧЕМУ ДЕНЬГИ НЕ ЛЕЖАТ НА ОБЫЧНОМ СЧЁТЕ (${termLabelRu(metrics.termMonths).uppercase()})",
+                    text = "КАК РАСТЁТ РЕЗЕРВ (${termLabelRu(metrics.termMonths).uppercase()})",
                     style = MaterialTheme.typography.labelSmall.copy(
                         letterSpacing = 0.5.sp,
                         fontWeight = FontWeight.SemiBold
@@ -375,9 +384,9 @@ fun ReserveSafetyGaugeCard(
                 )
 
                 ComparisonBarRow(
-                    label = "Обычный счёт (~3%)",
-                    amountText = OnboardingFormatters.formatRub(metrics.plainAccountProjected),
-                    fraction = plainRatio,
+                    label = "Ваши вложения",
+                    amountText = OnboardingFormatters.formatRub(totalDeposited),
+                    fraction = depositFraction,
                     barColor = WarmStoneSurfaceVariant.copy(alpha = 0.95f),
                     textColor = MutedSageOnSurfaceVariant
                 )
@@ -389,20 +398,14 @@ fun ReserveSafetyGaugeCard(
                     textColor = EmeraldPrimary
                 )
 
-                if (metrics.extraGainRub > 1_000.0) {
-                    val totalGain = (metrics.projectedReserve - metrics.initialAmount).coerceAtLeast(0.0)
-                    val totalGainNote = if (totalGain > metrics.extraGainRub + 500.0) {
-                        " (общий прирост за ${termLabelRu(metrics.termMonths)}: +${OnboardingFormatters.formatRub(totalGain)})"
-                    } else {
-                        ""
-                    }
+                if (pureGain > 100.0) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = ParchmentGoldContainer.copy(alpha = 0.72f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Выгода к обычному счёту (~3%): +${OnboardingFormatters.formatRub(metrics.extraGainRub)}$totalGainNote при свободном доступе к деньгам.",
+                            text = "Дополнительный процентный доход за ${termLabelRu(metrics.termMonths)}: +${OnboardingFormatters.formatRub(pureGain)} при свободном доступе к деньгам.",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.Medium,
                                 lineHeight = 17.5.sp

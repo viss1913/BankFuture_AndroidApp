@@ -40,16 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.dashboard.MoreSubScreen
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.SuccessGreenContainerLight
-import com.example.ui.theme.SuccessGreenLight
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -75,38 +66,49 @@ fun DashboardMoreSection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("dashboard_more_section"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 4 Primary Financial Services requested by user
+        Text(
+            text = "ФИНАНСОВЫЕ СЕРВИСЫ",
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = 1.0.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
+            ),
+            color = ObsidianPalette.Gold,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
+        // 4 Primary Financial Services
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 MoreMenuRow(
                     icon = Icons.Outlined.QueryStats,
-                    iconTint = EmeraldPrimary,
-                    iconBg = MintSageContainer.copy(alpha = 0.72f),
+                    iconTint = ObsidianPalette.Gold,
+                    iconBg = ObsidianPalette.GoldSoft,
                     title = "Аудит портфеля",
                     subtitle = "Проверка рисков, комиссий и диверсификации",
                     badgeText = "Скоро",
-                    badgeBg = ParchmentGoldContainer,
-                    badgeColor = BrassSecondary,
+                    badgeBg = ObsidianPalette.GoldSoft,
+                    badgeColor = ObsidianPalette.Gold,
                     testTag = "more_portfolio_audit_btn",
                     onClick = { onOpenSubScreen(MoreSubScreen.PORTFOLIO_AUDIT) }
                 )
 
                 HorizontalDivider(
-                    color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                    color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 MoreMenuRow(
                     icon = Icons.Outlined.Savings,
-                    iconTint = Color(0xFF1F6344),
-                    iconBg = Color(0xFFE3F2EA),
+                    iconTint = ObsidianPalette.Emerald,
+                    iconBg = ObsidianPalette.EmeraldSoft,
                     title = "Подобрать депозит",
                     subtitle = if (reserveCapital > 0.0) {
                         "Расчёт доходности на резерв ${OnboardingFormatters.formatRub(reserveCapital)}"
@@ -118,14 +120,14 @@ fun DashboardMoreSection(
                 )
 
                 HorizontalDivider(
-                    color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                    color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 MoreMenuRow(
                     icon = Icons.Outlined.CreditCard,
-                    iconTint = Color(0xFF8A5A19),
-                    iconBg = ParchmentGoldContainer.copy(alpha = 0.85f),
+                    iconTint = ObsidianPalette.Sapphire,
+                    iconBg = ObsidianPalette.SapphireSoft,
                     title = "Кредиты",
                     subtitle = when {
                         totalDebt > 0.0 -> {
@@ -139,14 +141,14 @@ fun DashboardMoreSection(
                 )
 
                 HorizontalDivider(
-                    color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                    color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 MoreMenuRow(
                     icon = Icons.Outlined.ReceiptLong,
-                    iconTint = EmeraldPrimary,
-                    iconBg = Color(0xFFE6EFEA),
+                    iconTint = ObsidianPalette.Emerald,
+                    iconBg = ObsidianPalette.EmeraldSoft,
                     title = "Налоги и вычеты",
                     subtitle = if (totalStateBenefits > 0.0) {
                         "Доступно к возврату: +${OnboardingFormatters.formatRub(totalStateBenefits)}"
@@ -154,42 +156,53 @@ fun DashboardMoreSection(
                         "ИИС-3, ПДС, НСЖ, вычеты на детей и отчёты ПФП"
                     },
                     badgeText = if (totalStateBenefits > 0.0) "+${OnboardingFormatters.formatRub(totalStateBenefits)}" else null,
-                    badgeBg = SuccessGreenContainerLight,
-                    badgeColor = SuccessGreenLight,
+                    badgeBg = ObsidianPalette.EmeraldSoft,
+                    badgeColor = ObsidianPalette.Emerald,
                     testTag = "more_taxes_btn",
                     onClick = { onOpenSubScreen(MoreSubScreen.TAXES) }
                 )
             }
         }
 
+        Text(
+            text = "УПРАВЛЕНИЕ И КАБИНЕТ",
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = 1.0.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
+            ),
+            color = ObsidianPalette.TextMuted,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
         // Account & Planning Utilities
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (hasReviewWizard) {
                     MoreMenuRow(
                         icon = Icons.Outlined.AutoAwesome,
-                        iconTint = BrassSecondary,
-                        iconBg = ParchmentGoldContainer.copy(alpha = 0.72f),
+                        iconTint = ObsidianPalette.Gold,
+                        iconBg = ObsidianPalette.GoldSoft,
                         title = "Презентация плана от Афины",
                         subtitle = "Пошаговый разбор целей и инструментов",
                         testTag = "more_review_wizard_btn",
                         onClick = onLaunchReviewWizard
                     )
                     HorizontalDivider(
-                        color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                        color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
 
                 MoreMenuRow(
                     icon = Icons.Outlined.NotificationsActive,
-                    iconTint = EmeraldPrimary,
-                    iconBg = MintSageContainer.copy(alpha = 0.60f),
+                    iconTint = ObsidianPalette.Gold,
+                    iconBg = ObsidianPalette.GoldSoft,
                     title = "Напоминания о сверке месяца",
                     subtitle = "Настройка даты уведомления и пополнений",
                     testTag = "more_reminders_btn",
@@ -197,14 +210,14 @@ fun DashboardMoreSection(
                 )
 
                 HorizontalDivider(
-                    color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                    color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 MoreMenuRow(
                     icon = Icons.Outlined.AccountCircle,
-                    iconTint = EmeraldPrimary,
-                    iconBg = MintSageContainer.copy(alpha = 0.60f),
+                    iconTint = ObsidianPalette.TextPrimary,
+                    iconBg = ObsidianPalette.CardSurfaceElevated,
                     title = "Профиль и кабинет",
                     subtitle = clientName,
                     testTag = "more_profile_btn",
@@ -212,14 +225,14 @@ fun DashboardMoreSection(
                 )
 
                 HorizontalDivider(
-                    color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                    color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 MoreMenuRow(
                     icon = Icons.Outlined.Refresh,
-                    iconTint = EmeraldPrimary,
-                    iconBg = MintSageContainer.copy(alpha = 0.60f),
+                    iconTint = ObsidianPalette.Emerald,
+                    iconBg = ObsidianPalette.EmeraldSoft,
                     title = "Создать новый финансовый план",
                     subtitle = "Пройти анкету и рассчитать новый ПФП",
                     testTag = "more_recalculate_pfp_btn",
@@ -228,13 +241,13 @@ fun DashboardMoreSection(
 
                 if (!isClientRole && canNavigateBackToClients) {
                     HorizontalDivider(
-                        color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                        color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     MoreMenuRow(
                         icon = Icons.Outlined.PeopleOutline,
-                        iconTint = EmeraldPrimary,
-                        iconBg = MintSageContainer.copy(alpha = 0.60f),
+                        iconTint = ObsidianPalette.Sapphire,
+                        iconBg = ObsidianPalette.SapphireSoft,
                         title = "Список клиентов",
                         subtitle = "Вернуться в рабочее пространство агента",
                         testTag = "more_clients_list_btn",
@@ -243,14 +256,14 @@ fun DashboardMoreSection(
                 }
 
                 HorizontalDivider(
-                    color = SubtleHairlineOutline.copy(alpha = 0.7f),
+                    color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 MoreMenuRow(
                     icon = Icons.Outlined.Code,
-                    iconTint = MutedSageOnSurfaceVariant,
-                    iconBg = Color(0xFFF0EFEA),
+                    iconTint = ObsidianPalette.TextMuted,
+                    iconBg = ObsidianPalette.InsetSurface,
                     title = "Диагностика ПФП и цикл",
                     subtitle = "Инспектор данных и симуляция месяцев",
                     testTag = "more_raw_json_btn",
@@ -271,8 +284,8 @@ private fun MoreMenuRow(
     testTag: String,
     onClick: () -> Unit,
     badgeText: String? = null,
-    badgeBg: Color = ParchmentGoldContainer,
-    badgeColor: Color = BrassSecondary
+    badgeBg: Color = ObsidianPalette.GoldSoft,
+    badgeColor: Color = ObsidianPalette.Gold
 ) {
     Surface(
         onClick = onClick,
@@ -315,7 +328,7 @@ private fun MoreMenuRow(
                         fontSize = 15.sp,
                         lineHeight = 19.sp
                     ),
-                    color = CharcoalOnBackground,
+                    color = ObsidianPalette.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -325,7 +338,7 @@ private fun MoreMenuRow(
                         fontSize = 12.sp,
                         lineHeight = 16.sp
                     ),
-                    color = MutedSageOnSurfaceVariant,
+                    color = ObsidianPalette.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -353,7 +366,7 @@ private fun MoreMenuRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MutedSageOnSurfaceVariant.copy(alpha = 0.7f),
+                tint = ObsidianPalette.TextMuted,
                 modifier = Modifier.size(18.dp)
             )
         }

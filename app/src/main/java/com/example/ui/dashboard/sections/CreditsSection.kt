@@ -33,23 +33,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ClientCreditItemDto
 import com.example.data.model.ClientDashboardData
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.SuccessGreenContainerLight
-import com.example.ui.theme.SuccessGreenLight
-import com.example.ui.theme.TerracottaError
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 import kotlin.math.roundToInt
 
@@ -87,8 +77,8 @@ fun CreditsSection(
         if (credits.isEmpty() && totalDebt <= 0.0) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = PureCardSurface,
-                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                color = ObsidianPalette.CardSurface,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -102,37 +92,39 @@ fun CreditsSection(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(CircleShape)
-                            .background(SuccessGreenContainerLight),
+                            .background(ObsidianPalette.EmeraldSoft),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = SuccessGreenLight,
+                            tint = ObsidianPalette.Emerald,
                             modifier = Modifier.size(28.dp)
                         )
                     }
                     Text(
                         text = "Кредитов нет — долговая нагрузка 0%",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = CharcoalOnBackground
+                        color = ObsidianPalette.TextPrimary,
+                        textAlign = TextAlign.Center
                     )
                     Text(
                         text = "У вас нет активных кредитных обязательств в финансовом плане. Весь свободный денежный поток работает на достижение ваших целей.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                        color = ObsidianPalette.TextSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
         } else {
             // Debt Summary Card
             val heroBg = Brush.linearGradient(
-                colors = listOf(Color(0xFF0C3124), EmeraldPrimary, Color(0xFF174A38))
+                colors = listOf(Color(0xFF17202E), Color(0xFF111722), Color(0xFF1B2331))
             )
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = Color.Transparent,
-                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -145,10 +137,10 @@ fun CreditsSection(
                     Text(
                         text = "КРЕДИТНЫЙ ПОРТФЕЛЬ",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = 0.9.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = Color(0xFFE6CA8B)
+                        color = ObsidianPalette.Gold
                     )
                     Text(
                         text = OnboardingFormatters.formatRub(totalDebt),
@@ -156,7 +148,7 @@ fun CreditsSection(
                             fontWeight = FontWeight.Bold,
                             fontSize = 27.sp
                         ),
-                        color = IvoryOnPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -166,12 +158,12 @@ fun CreditsSection(
                             Text(
                                 text = "Платёж в месяц",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = IvoryOnPrimary.copy(alpha = 0.72f)
+                                color = ObsidianPalette.TextMuted
                             )
                             Text(
                                 text = "${OnboardingFormatters.formatRub(totalMonthlyPayment)}/мес",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = IvoryOnPrimary
+                                color = ObsidianPalette.TextPrimary
                             )
                         }
                         Column(
@@ -181,7 +173,7 @@ fun CreditsSection(
                             Text(
                                 text = if (householdIncome > 0.0) "Долговая нагрузка (ПДН)" else "Средняя ставка",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = IvoryOnPrimary.copy(alpha = 0.72f)
+                                color = ObsidianPalette.TextMuted
                             )
                             Text(
                                 text = if (householdIncome > 0.0) {
@@ -193,9 +185,9 @@ fun CreditsSection(
                                 },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = when {
-                                    dtiPercent >= 40 -> Color(0xFFFCA5A5)
-                                    dtiPercent >= 25 -> Color(0xFFE6CA8B)
-                                    else -> Color(0xFF86EFAC)
+                                    dtiPercent >= 40 -> ObsidianPalette.Coral
+                                    dtiPercent >= 25 -> ObsidianPalette.Gold
+                                    else -> ObsidianPalette.Emerald
                                 }
                             )
                         }
@@ -224,8 +216,8 @@ fun CreditsSection(
             },
             shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = EmeraldPrimary,
-                contentColor = IvoryOnPrimary
+                containerColor = ObsidianPalette.Gold,
+                contentColor = ObsidianPalette.GoldInk
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -266,8 +258,8 @@ private fun CreditItemCard(
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = PureCardSurface,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
@@ -286,15 +278,15 @@ private fun CreditItemCard(
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(
-                            if (isHighRate) TerracottaError.copy(alpha = 0.12f)
-                            else MintSageContainer.copy(alpha = 0.72f)
+                            if (isHighRate) ObsidianPalette.CoralSoft
+                            else ObsidianPalette.SapphireSoft
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.CreditCard,
                         contentDescription = null,
-                        tint = if (isHighRate) TerracottaError else EmeraldPrimary,
+                        tint = if (isHighRate) ObsidianPalette.Coral else ObsidianPalette.Sapphire,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -303,33 +295,33 @@ private fun CreditItemCard(
                     Text(
                         text = credit.name.ifBlank { typeLabel },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = CharcoalOnBackground,
-                        maxLines = 1,
+                        color = ObsidianPalette.TextPrimary,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = typeLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextMuted
                     )
                 }
 
                 if (credit.rate > 0.0) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isHighRate) TerracottaError.copy(alpha = 0.12f) else ParchmentGoldContainer
+                        color = if (isHighRate) ObsidianPalette.CoralSoft else ObsidianPalette.GoldSoft
                     ) {
                         Text(
                             text = "${OnboardingFormatters.formatPercent(credit.rate)}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isHighRate) TerracottaError else BrassSecondary,
+                            color = if (isHighRate) ObsidianPalette.Coral else ObsidianPalette.Gold,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.7f))
+            HorizontalDivider(color = ObsidianPalette.BorderSubtle.copy(alpha = 0.7f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -339,12 +331,12 @@ private fun CreditItemCard(
                     Text(
                         text = "Остаток долга",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextMuted
                     )
                     Text(
                         text = OnboardingFormatters.formatRub(credit.balance),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = CharcoalOnBackground
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
                 Column(
@@ -354,12 +346,12 @@ private fun CreditItemCard(
                     Text(
                         text = "Платёж в месяц",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextMuted
                     )
                     Text(
                         text = "${OnboardingFormatters.formatRub(credit.monthlyPayment)}/мес",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.Gold
                     )
                 }
             }

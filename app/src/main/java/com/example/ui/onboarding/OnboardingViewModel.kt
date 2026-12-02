@@ -84,6 +84,10 @@ import com.example.util.ClientNameResolver
 import com.example.util.OnboardingFormatters
 import com.example.util.PfpAnalyticsTracker
 import com.example.ui.onboarding.screens.normalizeOnboardingGender
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Job
@@ -113,6 +117,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     private var budgetBalancerJob: Job? = null
     private var postCalcRecalcJob: Job? = null
+    private var postCalcRecalcSeq: Long = 0L
 
     private val _dashboardState = MutableStateFlow(DashboardUiState())
     val dashboardState: StateFlow<DashboardUiState> = _dashboardState.asStateFlow()
@@ -149,11 +154,75 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         checkExistingPlans(profile, autoOpenLatestPlan = autoOpenLatestPlan)
     }
 
+    private fun currentUserKey(profile: AuthMeResponse? = _formState.value.currentAgentProfile): Int {
+        return profile?.id ?: profile?.agentId ?: profile?.clientId ?: -1
+    }
+
+    private fun recordLatestPlanActivity(
+        clientId: Int,
+        calculation: CalculationResponse?,
+        isRecalculation: Boolean,
+        savedAtIso: String = nowUtcIso()
+    ) {
+        if (clientId <= 0) return
+        val userKey = currentUserKey()
+        if (isLocalPreviewMode) {
+            val idx = localPreviewClients.indexOfFirst { it.id == clientId }
+            if (idx >= 0) {
+                val existing = localPreviewClients[idx]
+                val totalCap = calculation?.summary?.totalCapital?.takeIf { it > 0.0 }
+                    ?: existing.parsedSummaryTotalCapital
+                val goalsCount = calculation?.goals?.size?.takeIf { it > 0 }
+                    ?: existing.parsedSummaryGoalsCount
+                localPreviewClients[idx] = existing.copy(
+                    updatedAt = savedAtIso,
+                    lastRebalanceAt = if (isRecalculation) savedAtIso else existing.lastRebalanceAt,
+                    parsedSummaryGoalsCount = goalsCount,
+                    parsedSummaryTotalCapital = totalCap
+                )
+            }
+            return
+        }
+        val knownMaxId = maxOf(
+            clientId,
+            (_workspaceState.value as? WorkspaceLoadState.Ready)?.clients?.maxOfOrNull { it.id } ?: 0
+        )
+        viewModelScope.launch {
+            sessionPreferences.saveLastActivePlanClient(
+                userKey = userKey,
+                clientId = clientId,
+                savedAtIso = savedAtIso,
+                knownMaxClientId = knownMaxId
+            )
+            if (isRecalculation && calculation != null && calculation.goals.isNotEmpty()) {
+                val json = repository.serializeCalculation(calculation.copy(generatedAt = savedAtIso))
+                if (!json.isNullOrBlank()) {
+                    sessionPreferences.saveRecalculatedPlanSnapshot(
+                        clientId = clientId,
+                        calculationJson = json,
+                        savedAtIso = savedAtIso
+                    )
+                }
+            } else if (!isRecalculation) {
+                sessionPreferences.clearRecalculatedPlanSnapshot(clientId)
+            }
+        }
+    }
+
+    private suspend fun executePersistentClientFallback(
+        request: com.example.data.model.CalculationRequest
+    ): ApiResult<CalculationResponse> {
+        val persisted = repository.submitMyPlanCalculation(request)
+        if (persisted is ApiResult.Success) return persisted
+        return repository.calculateClientPlan(request)
+    }
+
     private fun checkExistingPlans(
         profile: AuthMeResponse?,
         autoOpenLatestPlan: Boolean = true
     ) {
         val isClientRole = isCurrentUserClientRole(profile)
+        val userKey = currentUserKey(profile)
         if (isLocalPreviewMode) {
             val clients = localPreviewClients.toList()
             val latestPlanClient = selectLatestPlanClient(clients)
@@ -175,7 +244,15 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
         viewModelScope.launch {
             _workspaceState.value = WorkspaceLoadState.Loading
-            when (val res = repository.fetchPlansForProfile(profile = profile, page = 1, limit = 50)) {
+            val latestPlanRef = sessionPreferences.getLastActivePlanClient(userKey)
+            when (
+                val res = repository.fetchPlansForProfile(
+                    profile = profile,
+                    page = 1,
+                    limit = 100,
+                    knownLatestClientId = latestPlanRef?.clientId
+                )
+            ) {
                 is ApiResult.Success -> {
                     val allClients = res.data.data
                     val role = profile?.role?.trim()?.lowercase()
@@ -190,7 +267,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     } else {
                         allClients
                     }
-                    val latestPlanClient = selectLatestPlanClient(relevantClients)
+                    val latestPlanClient = selectLatestPlanClient(
+                        clients = relevantClients,
+                        preferredLatestClientId = latestPlanRef?.clientId,
+                        preferredSavedAtIso = latestPlanRef?.savedAtIso,
+                        preferredKnownMaxClientId = latestPlanRef?.knownMaxClientId
+                    )
                     if (latestPlanClient == null) {
                         val matchingDraft = relevantClients.firstOrNull { row ->
                             (profile?.clientId != null && row.id == profile.clientId) ||
@@ -2251,11 +2333,19 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     hasPlan = true,
                     hasPlanSummary = true,
                     hasGoals = true,
+                    lastRebalanceAt = nowUtcIso(),
+                    createdAt = nowUtcIso(),
+                    updatedAt = nowUtcIso(),
                     maritalStatus = state.maritalStatus,
                     parsedSummaryGoalsCount = calculatedGoals.size,
                     parsedSummaryTotalCapital = totalCap,
                     riskProfileResult = mergedRiskDto
                 )
+            )
+            recordLatestPlanActivity(
+                clientId = newClientId,
+                calculation = localDashboard.calculation,
+                isRecalculation = false
             )
             lastSubmittedFirstRunRequest = request
             val initialWizard = attachPostCalcBalancerIfNeeded(
@@ -2424,14 +2514,20 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         dashboard = builtDashboard,
                         reviewWizard = initialWizard
                     )
+                    recordLatestPlanActivity(
+                        clientId = createdClientId ?: 0,
+                        calculation = builtDashboard.calculation,
+                        isRecalculation = false
+                    )
                     evaluateAndRunPlanLifecycleIfNeeded(
                         dashboard = builtDashboard,
                         openedFromFirstRun = true
                     )
                     _formState.update { current ->
                         val updatedProfile = if (createdClientId != null &&
+                            createdClientId > 0 &&
                             current.currentAgentProfile != null &&
-                            current.currentAgentProfile.clientId == null
+                            (isClientRole || current.currentAgentProfile.clientId == null)
                         ) {
                             current.currentAgentProfile.copy(clientId = createdClientId)
                         } else {
@@ -2543,7 +2639,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             ) {
                 is ApiResult.Success -> {
-                    val enrichedDashboard = if (isClientRole && profile != null) {
+                    var enrichedDashboard = if (isClientRole && profile != null) {
                         res.data.copy(
                             firstName = res.data.firstName?.takeIf { it.isNotBlank() }
                                 ?: profile.firstName?.takeIf { it.isNotBlank() },
@@ -2554,6 +2650,26 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         )
                     } else {
                         res.data
+                    }
+                    val storedRecalc = sessionPreferences.getRecalculatedPlanSnapshot(clientRow.id)
+                    if (storedRecalc != null) {
+                        val serverLatestTimestamp = latestTimestampOf(
+                            clientRow.lastRebalanceAt,
+                            clientRow.planGeneratedAt,
+                            enrichedDashboard.lastRebalanceAt,
+                            enrichedDashboard.calculation?.generatedAt
+                        )
+                        if (isTimestampNewer(storedRecalc.savedAtIso, serverLatestTimestamp)) {
+                            val restoredCalc = repository.deserializeCalculation(storedRecalc.calculationJson)
+                            if (restoredCalc != null && restoredCalc.goals.isNotEmpty()) {
+                                enrichedDashboard = enrichedDashboard.copy(
+                                    calculation = restoredCalc.copy(
+                                        generatedAt = restoredCalc.generatedAt ?: storedRecalc.savedAtIso
+                                    ),
+                                    lastRebalanceAt = storedRecalc.savedAtIso
+                                )
+                            }
+                        }
                     }
                     _dashboardState.update { current ->
                         if (current.clientId == clientRow.id && current.isOpen) {
@@ -2576,7 +2692,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     }
                     if (_dashboardState.value.clientId == clientRow.id && _dashboardState.value.isOpen) {
                         evaluateAndRunPlanLifecycleIfNeeded(
-                            dashboard = res.data,
+                            dashboard = enrichedDashboard,
                             openedFromFirstRun = false
                         )
                     }
@@ -2612,7 +2728,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             ) {
                 is ApiResult.Success -> {
-                    val enrichedDashboard = if (isClientRole && profile != null) {
+                    var enrichedDashboard = if (isClientRole && profile != null) {
                         res.data.copy(
                             firstName = res.data.firstName?.takeIf { it.isNotBlank() }
                                 ?: profile.firstName?.takeIf { it.isNotBlank() },
@@ -2623,6 +2739,24 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         )
                     } else {
                         res.data
+                    }
+                    val storedRecalc = sessionPreferences.getRecalculatedPlanSnapshot(clientId)
+                    if (storedRecalc != null) {
+                        val serverLatestTimestamp = latestTimestampOf(
+                            enrichedDashboard.lastRebalanceAt,
+                            enrichedDashboard.calculation?.generatedAt
+                        )
+                        if (isTimestampNewer(storedRecalc.savedAtIso, serverLatestTimestamp)) {
+                            val restoredCalc = repository.deserializeCalculation(storedRecalc.calculationJson)
+                            if (restoredCalc != null && restoredCalc.goals.isNotEmpty()) {
+                                enrichedDashboard = enrichedDashboard.copy(
+                                    calculation = restoredCalc.copy(
+                                        generatedAt = restoredCalc.generatedAt ?: storedRecalc.savedAtIso
+                                    ),
+                                    lastRebalanceAt = storedRecalc.savedAtIso
+                                )
+                            }
+                        }
                     }
                     _dashboardState.update { state ->
                         val refreshedWizard = ReviewWizardCalculator.buildInitialState(
@@ -3306,7 +3440,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
                 if (needsFullFallback) {
-                    finalResult = repository.calculateClientPlan(scenario.fullRequestWithLife)
+                    finalResult = executePersistentClientFallback(scenario.fullRequestWithLife)
                 }
             } else {
                 finalResult = repository.calculateClientPlan(scenario.fullRequestWithLife)
@@ -3513,19 +3647,28 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
 
+            val savedAtIso = nowUtcIso()
+            val stampedCalc = newCalculation.copy(generatedAt = savedAtIso)
             val updatedDashboard = dash.copy(
-                calculation = newCalculation,
+                calculation = stampedCalc,
                 rawGoals = mutableRawGoals,
+                lastRebalanceAt = savedAtIso,
                 rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
             )
 
             if (isLocalPreviewMode) {
                 localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
             }
+            recordLatestPlanActivity(
+                clientId = updatedDashboard.clientId,
+                calculation = stampedCalc,
+                isRecalculation = true,
+                savedAtIso = savedAtIso
+            )
 
             val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
                 dashboard = updatedDashboard,
-                calculation = newCalculation,
+                calculation = stampedCalc,
                 autoOpen = true
             )
 
@@ -3582,6 +3725,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun keepPlanAsIsAfterCalculation() {
+        postCalcRecalcSeq += 1L
         postCalcRecalcJob?.cancel()
         postCalcRecalcJob = null
         _dashboardState.update { state ->
@@ -3597,7 +3741,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun backToPostCalcBalancerDecision() {
         val current = _dashboardState.value.reviewWizard.postCalcBalancer
-        if (current.isRecalculating || current.isCommitting) return
+        if (current.isCommitting) return
         _dashboardState.update { state ->
             state.copy(
                 reviewWizard = state.reviewWizard.copy(
@@ -3611,39 +3755,61 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun stepPostCalcGoalAmount(goalIndex: Int, direction: Int) {
-        updatePostCalcTunableItem(goalIndex) { item ->
-            PostCalcGoalBalancerEngine.stepAmount(item, direction)
+        if (updatePostCalcTunableItem(goalIndex) { item ->
+                PostCalcGoalBalancerEngine.stepAmount(item, direction)
+            }
+        ) {
+            scheduleAutoRecalculatePostCalcGoals(debounceMs = 260L)
         }
     }
 
     fun updatePostCalcGoalAmountInput(goalIndex: Int, rawText: String) {
-        updatePostCalcTunableItem(goalIndex) { item ->
-            PostCalcGoalBalancerEngine.updateAmountInput(item, rawText)
+        val hasDigits = rawText.any { it.isDigit() }
+        if (updatePostCalcTunableItem(goalIndex) { item ->
+                PostCalcGoalBalancerEngine.updateAmountInput(item, rawText)
+            } && hasDigits
+        ) {
+            scheduleAutoRecalculatePostCalcGoals(debounceMs = 580L)
         }
     }
 
     fun stepPostCalcGoalTerm(goalIndex: Int, deltaYears: Int) {
-        updatePostCalcTunableItem(goalIndex) { item ->
-            PostCalcGoalBalancerEngine.stepTermYears(item, deltaYears)
+        if (updatePostCalcTunableItem(goalIndex) { item ->
+                PostCalcGoalBalancerEngine.stepTermYears(item, deltaYears)
+            }
+        ) {
+            scheduleAutoRecalculatePostCalcGoals(debounceMs = 260L)
         }
     }
 
     fun updatePostCalcGoalTermInput(goalIndex: Int, rawText: String) {
-        updatePostCalcTunableItem(goalIndex) { item ->
-            PostCalcGoalBalancerEngine.updateTermInput(item, rawText)
+        val hasDigits = rawText.any { it.isDigit() }
+        if (updatePostCalcTunableItem(goalIndex) { item ->
+                PostCalcGoalBalancerEngine.updateTermInput(item, rawText)
+            } && hasDigits
+        ) {
+            scheduleAutoRecalculatePostCalcGoals(debounceMs = 580L)
         }
     }
 
     private fun updatePostCalcTunableItem(
         goalIndex: Int,
         transform: (com.example.ui.dashboard.review.TunableGoalItem) -> com.example.ui.dashboard.review.TunableGoalItem
-    ) {
+    ): Boolean {
+        var changed = false
         _dashboardState.update { state ->
             val balancer = state.reviewWizard.postCalcBalancer
-            if (balancer.isRecalculating || balancer.isCommitting) return@update state
+            if (!balancer.isActive || balancer.isCommitting) return@update state
             val updatedItems = balancer.items.map { item ->
-                if (item.goalIndex == goalIndex) transform(item) else item
+                if (item.goalIndex == goalIndex) {
+                    val next = transform(item)
+                    if (next != item) changed = true
+                    next
+                } else {
+                    item
+                }
             }
+            if (!changed) return@update state
             state.copy(
                 reviewWizard = state.reviewWizard.copy(
                     postCalcBalancer = balancer.copy(
@@ -3653,15 +3819,15 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 )
             )
         }
+        return changed
     }
 
-    fun recalculatePostCalcGoals() {
+    private fun scheduleAutoRecalculatePostCalcGoals(debounceMs: Long) {
         val currentState = _dashboardState.value
-        val dashboard = currentState.dashboard ?: return
-        val calculation = dashboard.calculation ?: return
         val balancer = currentState.reviewWizard.postCalcBalancer
-        if (!balancer.isActive || balancer.isRecalculating || balancer.isCommitting) return
+        if (!balancer.isActive || balancer.isCommitting) return
 
+        val seq = ++postCalcRecalcSeq
         postCalcRecalcJob?.cancel()
         _dashboardState.update { state ->
             state.copy(
@@ -3674,6 +3840,29 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
 
+        postCalcRecalcJob = viewModelScope.launch {
+            if (debounceMs > 0L) {
+                kotlinx.coroutines.delay(debounceMs)
+            }
+            if (seq != postCalcRecalcSeq) return@launch
+            executePostCalcRecalculation(seq)
+        }
+    }
+
+    fun recalculatePostCalcGoals() {
+        val currentState = _dashboardState.value
+        val balancer = currentState.reviewWizard.postCalcBalancer
+        if (!balancer.isActive || balancer.isCommitting) return
+        scheduleAutoRecalculatePostCalcGoals(debounceMs = 0L)
+    }
+
+    private suspend fun executePostCalcRecalculation(seq: Long) {
+        val currentState = _dashboardState.value
+        val dashboard = currentState.dashboard ?: return
+        val calculation = dashboard.calculation ?: return
+        val balancer = currentState.reviewWizard.postCalcBalancer
+        if (!balancer.isActive || balancer.isCommitting) return
+
         val itemsSnapshot = balancer.items
         if (isLocalPreviewMode) {
             var localCalc = calculation
@@ -3681,8 +3870,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 val sub = PostCalcGoalBalancerEngine.buildGoalEditSubmission(item)
                 localCalc = GoalEditHelper.applyLocalPreviewRecalculation(localCalc, sub)
             }
+            if (seq != postCalcRecalcSeq) return
             val allIndices = localCalc.goals.indices.toList()
             _dashboardState.update { state ->
+                if (!state.reviewWizard.postCalcBalancer.isActive) return@update state
                 val updated = PostCalcGoalBalancerEngine.applyRecalculatedResponse(
                     state = state.reviewWizard.postCalcBalancer,
                     requestGoalIndices = allIndices,
@@ -3712,33 +3903,34 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             }
         }.sum()
 
-        postCalcRecalcJob = viewModelScope.launch {
-            when (val res = repository.calculateClientPlan(statelessReq)) {
-                is ApiResult.Success -> {
-                    _dashboardState.update { state ->
-                        if (!state.reviewWizard.postCalcBalancer.isActive) return@update state
-                        val updated = PostCalcGoalBalancerEngine.applyRecalculatedResponse(
-                            state = state.reviewWizard.postCalcBalancer,
-                            requestGoalIndices = includedIndices,
-                            recalculatedResponse = res.data,
-                            excludedLifeMonthlyOnly = excludedLifeMonthly
-                        )
-                        state.copy(
-                            reviewWizard = state.reviewWizard.copy(postCalcBalancer = updated)
-                        )
-                    }
+        when (val res = repository.calculateClientPlan(statelessReq)) {
+            is ApiResult.Success -> {
+                if (seq != postCalcRecalcSeq) return
+                _dashboardState.update { state ->
+                    if (!state.reviewWizard.postCalcBalancer.isActive) return@update state
+                    val updated = PostCalcGoalBalancerEngine.applyRecalculatedResponse(
+                        state = state.reviewWizard.postCalcBalancer,
+                        requestGoalIndices = includedIndices,
+                        recalculatedResponse = res.data,
+                        excludedLifeMonthlyOnly = excludedLifeMonthly
+                    )
+                    state.copy(
+                        reviewWizard = state.reviewWizard.copy(postCalcBalancer = updated)
+                    )
                 }
-                is ApiResult.Error -> {
-                    _dashboardState.update { state ->
-                        state.copy(
-                            reviewWizard = state.reviewWizard.copy(
-                                postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
-                                    isRecalculating = false,
-                                    errorMessage = res.message
-                                )
+            }
+            is ApiResult.Error -> {
+                if (seq != postCalcRecalcSeq) return
+                _dashboardState.update { state ->
+                    if (!state.reviewWizard.postCalcBalancer.isActive) return@update state
+                    state.copy(
+                        reviewWizard = state.reviewWizard.copy(
+                            postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                                isRecalculating = false,
+                                errorMessage = res.message
                             )
                         )
-                    }
+                    )
                 }
             }
         }
@@ -3749,7 +3941,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         val dashboard = currentState.dashboard ?: return
         val calculation = dashboard.calculation ?: return
         val balancer = currentState.reviewWizard.postCalcBalancer
-        if (!balancer.isActive || balancer.isCommitting || balancer.isRecalculating) return
+        if (!balancer.isActive || balancer.isCommitting) return
+
+        // Cancel any pending debounced preview recalculation so we commit immediately with the latest values.
+        postCalcRecalcSeq += 1L
+        postCalcRecalcJob?.cancel()
+        postCalcRecalcJob = null
 
         val modifiedItems = balancer.items.filter { it.isModifiedFromInitial }
         if (modifiedItems.isEmpty()) {
@@ -3761,6 +3958,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             state.copy(
                 reviewWizard = state.reviewWizard.copy(
                     postCalcBalancer = state.reviewWizard.postCalcBalancer.copy(
+                        isRecalculating = false,
                         isCommitting = true,
                         errorMessage = null
                     )
@@ -3813,7 +4011,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
                 if (needsFullFallback) {
-                    finalResult = repository.calculateClientPlan(fullReq)
+                    finalResult = executePersistentClientFallback(fullReq)
                 }
             } else {
                 finalResult = repository.calculateClientPlan(fullReq)
@@ -3916,19 +4114,28 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
 
+            val savedAtIso = nowUtcIso()
+            val stampedCalc = newCalculation.copy(generatedAt = savedAtIso)
             val updatedDashboard = dash.copy(
-                calculation = newCalculation,
+                calculation = stampedCalc,
                 rawGoals = mutableRawGoals,
+                lastRebalanceAt = savedAtIso,
                 rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
             )
 
             if (isLocalPreviewMode) {
                 localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
             }
+            recordLatestPlanActivity(
+                clientId = updatedDashboard.clientId,
+                calculation = stampedCalc,
+                isRecalculation = true,
+                savedAtIso = savedAtIso
+            )
 
             val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
                 dashboard = updatedDashboard,
-                calculation = newCalculation,
+                calculation = stampedCalc,
                 autoOpen = true
             )
 
@@ -4118,7 +4325,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     is ApiResult.Success -> addRes
                     is ApiResult.Error -> {
                         if (addRes.code == 404 || addRes.code == 405) {
-                            repository.calculateClientPlan(request)
+                            executePersistentClientFallback(request)
                         } else {
                             addRes
                         }
@@ -4280,7 +4487,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     goalRecalcResult is ApiResult.Success -> goalRecalcResult
                     goalRecalcResult is ApiResult.Error &&
                         (goalRecalcResult.code == 404 || goalRecalcResult.code == 405) -> {
-                        repository.calculateClientPlan(fullPlanRequest)
+                        executePersistentClientFallback(fullPlanRequest)
                     }
                     else -> goalRecalcResult
                 }
@@ -4369,23 +4576,32 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
 
+            val savedAtIso = nowUtcIso()
+            val stampedCalc = newCalculation.copy(generatedAt = savedAtIso)
             val updatedDashboard = dash.copy(
-                calculation = newCalculation,
+                calculation = stampedCalc,
                 rawGoals = updatedRawGoals,
+                lastRebalanceAt = savedAtIso,
                 rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
             )
 
             if (isLocalPreviewMode) {
                 localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
             }
+            recordLatestPlanActivity(
+                clientId = updatedDashboard.clientId,
+                calculation = stampedCalc,
+                isRecalculation = true,
+                savedAtIso = savedAtIso
+            )
 
             val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
                 dashboard = updatedDashboard,
-                calculation = newCalculation,
+                calculation = stampedCalc,
                 autoOpen = false
             )
 
-            val goalsCount = newCalculation.goals.size
+            val goalsCount = stampedCalc.goals.size
             state.copy(
                 dashboard = updatedDashboard,
                 editingGoalIndex = null,
@@ -4547,7 +4763,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
                 if (fallbackNeeded || latestSuccess == null) {
-                    repository.calculateClientPlan(request)
+                    executePersistentClientFallback(request)
                 } else {
                     latestSuccess
                 }
@@ -4652,7 +4868,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
                 if (needsFallback || lastSuccess == null) {
-                    repository.calculateClientPlan(plan.fullCalculationRequest)
+                    executePersistentClientFallback(plan.fullCalculationRequest)
                 } else {
                     lastSuccess
                 }
@@ -4752,16 +4968,25 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     ) {
         _dashboardState.update { state ->
             val dash = state.dashboard ?: return@update state
+            val savedAtIso = nowUtcIso()
+            val stampedCalc = newCalculation.copy(generatedAt = savedAtIso)
             val updatedDashboard = dash.copy(
-                calculation = newCalculation,
+                calculation = stampedCalc,
+                lastRebalanceAt = savedAtIso,
                 rawDebugExchange = newCalculation.rawDebugExchange ?: dash.rawDebugExchange
             )
             if (isLocalPreviewMode) {
                 localPreviewDashboards[updatedDashboard.clientId] = updatedDashboard
             }
+            recordLatestPlanActivity(
+                clientId = updatedDashboard.clientId,
+                calculation = stampedCalc,
+                isRecalculation = true,
+                savedAtIso = savedAtIso
+            )
             val rebuiltWizard = ReviewWizardCalculator.buildInitialState(
                 dashboard = updatedDashboard,
-                calculation = newCalculation,
+                calculation = stampedCalc,
                 autoOpen = false
             )
             state.copy(
@@ -5254,27 +5479,151 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             random: kotlin.random.Random = kotlin.random.Random
         ): Long = random.nextLong(MIN_PLAN_CALC_DURATION_MS, MAX_PLAN_CALC_DURATION_MS + 1L)
 
+        fun nowUtcIso(): String {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("UTC")
+            return fmt.format(Date())
+        }
+
+        private val FRACTIONAL_SECONDS_REGEX = Regex("""(\d{2}:\d{2}:\d{2})\.(\d+)""")
+        private val SHORT_TZ_HOURS_REGEX = Regex("""([+-]\d{2})$""")
+        private val COMPACT_TZ_REGEX = Regex("""([+-]\d{2})(\d{2})$""")
+
         private fun normalizeTimestampForSort(raw: String?): String? {
             val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            return if (trimmed.length >= 11 && trimmed[10] == ' ') {
+            var result = if (trimmed.length >= 11 && trimmed[10] == ' ') {
                 trimmed.substring(0, 10) + "T" + trimmed.substring(11)
             } else {
                 trimmed
             }
+            // Normalize fractional seconds to exactly 3 digits so SimpleDateFormat("SSS")
+            // never misparses microseconds (e.g. .123456Z) or 1-2 digit fractions (.5Z).
+            result = FRACTIONAL_SECONDS_REGEX.replace(result) { m ->
+                val base = m.groupValues[1]
+                val frac = m.groupValues[2].padEnd(3, '0').take(3)
+                "$base.$frac"
+            }
+            result = SHORT_TZ_HOURS_REGEX.replace(result) { m -> "${m.groupValues[1]}:00" }
+            result = COMPACT_TZ_REGEX.replace(result) { m -> "${m.groupValues[1]}:${m.groupValues[2]}" }
+            return result
         }
 
-        fun selectLatestPlanClient(clients: List<AgentClientRow>): AgentClientRow? {
-            val withPlan = clients.filter { it.hasAnyPfp }
-            if (withPlan.isEmpty()) return null
-            return withPlan.maxWithOrNull(
-                compareBy<AgentClientRow> { row ->
-                    listOfNotNull(
-                        normalizeTimestampForSort(row.updatedAt),
-                        normalizeTimestampForSort(row.lastRebalanceAt),
-                        normalizeTimestampForSort(row.createdAt)
-                    ).maxOrNull().orEmpty()
-                }.thenBy { it.id }
+        fun parseTimestampEpochMillis(raw: String?): Long? {
+            val normalized = normalizeTimestampForSort(raw) ?: return null
+            val patterns = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS",
+                "yyyy-MM-dd'T'HH:mm:ss",
+                "yyyy-MM-dd"
             )
+            for (pattern in patterns) {
+                val parsed = runCatching {
+                    val sdf = SimpleDateFormat(pattern, Locale.US)
+                    sdf.isLenient = false
+                    if (!pattern.contains("XXX")) {
+                        sdf.timeZone = TimeZone.getTimeZone("UTC")
+                    }
+                    sdf.parse(normalized)?.time
+                }.getOrNull()
+                if (parsed != null) return parsed
+            }
+            return null
+        }
+
+        fun latestTimestampOf(vararg candidates: String?): String? {
+            return candidates
+                .mapNotNull { normalizeTimestampForSort(it) }
+                .maxWithOrNull(
+                    compareBy<String> { parseTimestampEpochMillis(it) ?: Long.MIN_VALUE }
+                        .thenBy { it }
+                )
+        }
+
+        fun isTimestampNewer(candidateIso: String?, baselineIso: String?): Boolean {
+            val candidate = normalizeTimestampForSort(candidateIso) ?: return false
+            val baseline = normalizeTimestampForSort(baselineIso) ?: return true
+            val candidateMs = parseTimestampEpochMillis(candidate)
+            val baselineMs = parseTimestampEpochMillis(baseline)
+            return if (candidateMs != null && baselineMs != null) {
+                candidateMs > baselineMs
+            } else {
+                candidate > baseline
+            }
+        }
+
+        fun selectLatestPlanClient(
+            clients: List<AgentClientRow>,
+            preferredLatestClientId: Int? = null,
+            preferredSavedAtIso: String? = null,
+            preferredKnownMaxClientId: Int? = null
+        ): AgentClientRow? {
+            val allWithPlan = clients.filter { it.hasAnyPfp }
+            if (allWithPlan.isEmpty()) return null
+            val confirmedPlans = allWithPlan.filter {
+                it.hasPlan == true || !it.lastRebalanceAt.isNullOrBlank() || it.hasPlanSummary
+            }
+            val withPlan = if (confirmedPlans.isNotEmpty()) confirmedPlans else allWithPlan
+
+            // Backend contract for GET /api/pfp/clients (attachCrmClientDates):
+            // - last_rebalance_at = last recalculation or first-run (goals_summary.generated_at, or
+            //   clients.updated_at for legacy snapshots lacking generated_at; null if no plan).
+            // - created_at = client card creation timestamp.
+            // - updated_at = ANY card save (not plan recalculation) — MUST NOT override last_rebalance_at!
+            fun serverPlanTimestampOf(row: AgentClientRow): String? {
+                return latestTimestampOf(row.lastRebalanceAt, row.planGeneratedAt)
+                    ?: normalizeTimestampForSort(row.createdAt)
+                    ?: normalizeTimestampForSort(row.updatedAt)
+            }
+
+            fun effectiveTimestampOf(row: AgentClientRow): String? {
+                val preferredIso = if (preferredLatestClientId != null && row.id == preferredLatestClientId) {
+                    preferredSavedAtIso
+                } else {
+                    null
+                }
+                return latestTimestampOf(serverPlanTimestampOf(row), preferredIso)
+            }
+
+            val highestIdRow = withPlan.maxBy { it.id }
+            val highestIdServerTs = serverPlanTimestampOf(highestIdRow)
+
+            // If this device recorded a newly created or locally recalculated plan, prefer it unless
+            // the server has a strictly newer plan calculation/recalculation (by last_rebalance_at / created_at)
+            // or a brand-new client id that did not exist when this plan was saved.
+            val preferredRow = preferredLatestClientId?.let { id -> withPlan.firstOrNull { it.id == id } }
+            if (preferredRow != null && !preferredSavedAtIso.isNullOrBlank()) {
+                val knownMaxId = maxOf(preferredRow.id, preferredKnownMaxClientId ?: preferredRow.id)
+                val hasNewerServerPlan = withPlan.any { other ->
+                    if (other.id == preferredRow.id) return@any false
+                    val otherServerTs = serverPlanTimestampOf(other)
+                    if (otherServerTs != null) {
+                        isTimestampNewer(otherServerTs, preferredSavedAtIso)
+                    } else {
+                        other.id > knownMaxId
+                    }
+                }
+                if (!hasNewerServerPlan) {
+                    return preferredRow
+                }
+            }
+
+            // Fallback guard if a brand-new row lacks server timestamps completely.
+            if (highestIdServerTs == null) {
+                return highestIdRow
+            }
+
+            return withPlan
+                .filter { effectiveTimestampOf(it) != null }
+                .maxWithOrNull(
+                    compareBy<AgentClientRow> { row ->
+                        parseTimestampEpochMillis(effectiveTimestampOf(row)) ?: Long.MIN_VALUE
+                    }.thenBy { row ->
+                        effectiveTimestampOf(row).orEmpty()
+                    }.thenBy { it.id }
+                ) ?: highestIdRow
         }
 
         fun syncCreditsFromExpenses(

@@ -69,7 +69,8 @@ class PfpRepository(
     suspend fun fetchPlansForProfile(
         profile: AuthMeResponse?,
         page: Int = 1,
-        limit: Int = 50
+        limit: Int = 100,
+        knownLatestClientId: Int? = null
     ): ApiResult<AgentClientsListResponse> {
         val config = preferences.sessionFlow.first()
         inMemoryToken = config.jwtToken
@@ -83,7 +84,72 @@ class PfpRepository(
             (profile != null && profile.agentId == null && role !in setOf("agent", "admin", "super_admin"))
 
         if (isClientRole) {
-            return fetchSingleClientPlan(api, projectKey, profile?.clientId)
+            return fetchClientRolePlans(
+                api = api,
+                projectKey = projectKey,
+                primaryClientId = profile?.clientId,
+                knownLatestClientId = knownLatestClientId
+            )
+        }
+
+        suspend fun enrichWithLatestClientAndTailPages(
+            firstPage: AgentClientsListResponse,
+            fetchPage: suspend (Int) -> retrofit2.Response<okhttp3.ResponseBody>
+        ): AgentClientsListResponse {
+            val mergedById = linkedMapOf<Int, AgentClientRow>()
+            firstPage.data.forEach { mergedById[it.id] = it }
+
+            val pagination = firstPage.pagination
+            val effectiveLimit = (pagination?.limit ?: limit).coerceAtLeast(1)
+            val computedPagesFromTotal = if ((pagination?.total ?: 0) > firstPage.data.size) {
+                ((pagination!!.total + effectiveLimit - 1) / effectiveLimit)
+            } else {
+                0
+            }
+            val effectiveTotalPages = maxOf(pagination?.totalPages ?: 0, computedPagesFromTotal)
+
+            if (page == 1 && effectiveTotalPages > 1) {
+                val pagesToFetch = if (effectiveTotalPages <= 10) {
+                    (2..effectiveTotalPages).toList()
+                } else {
+                    buildList {
+                        addAll(2..4)
+                        addAll((effectiveTotalPages - 2)..effectiveTotalPages)
+                    }.filter { it in 2..effectiveTotalPages }.distinct()
+                }
+                for (targetPage in pagesToFetch) {
+                    val pageResp = runCatching { fetchPage(targetPage) }.getOrNull()
+                    if (pageResp != null && pageResp.isSuccessful) {
+                        val rawPage = pageResp.body()?.string().orEmpty()
+                        PfpDashboardParser.parseClientsListJson(rawPage).data.forEach {
+                            mergedById[it.id] = it
+                        }
+                    }
+                }
+            } else if (page == 1 && firstPage.data.size >= limit) {
+                // Backend returned a full page without totalPages metadata — probe subsequent pages up to a safe cap
+                var probePage = 2
+                while (probePage <= 10) {
+                    val pageResp = runCatching { fetchPage(probePage) }.getOrNull()
+                    if (pageResp == null || !pageResp.isSuccessful) break
+                    val rawPage = pageResp.body()?.string().orEmpty()
+                    val parsedPage = PfpDashboardParser.parseClientsListJson(rawPage)
+                    if (parsedPage.data.isEmpty()) break
+                    val beforeSize = mergedById.size
+                    parsedPage.data.forEach { mergedById[it.id] = it }
+                    if (mergedById.size == beforeSize || parsedPage.data.size < limit) break
+                    probePage += 1
+                }
+            }
+
+            if (knownLatestClientId != null && knownLatestClientId > 0 && !mergedById.containsKey(knownLatestClientId)) {
+                val latestCard = fetchClientCard(knownLatestClientId)
+                if (latestCard != null) {
+                    mergedById[latestCard.id] = latestCard
+                }
+            }
+
+            return firstPage.copy(data = mergedById.values.toList())
         }
 
         return try {
@@ -95,7 +161,16 @@ class PfpRepository(
             )
             if (primaryResponse.isSuccessful) {
                 val raw = primaryResponse.body()?.string().orEmpty()
-                return ApiResult.Success(PfpDashboardParser.parseClientsListJson(raw))
+                val firstPage = PfpDashboardParser.parseClientsListJson(raw)
+                val enriched = enrichWithLatestClientAndTailPages(firstPage) { targetPage ->
+                    api.getClientsRaw(
+                        projectKey = projectKey,
+                        page = targetPage,
+                        limit = limit,
+                        includeChatAi = "0"
+                    )
+                }
+                return ApiResult.Success(enriched)
             }
 
             val code = primaryResponse.code()
@@ -109,7 +184,15 @@ class PfpRepository(
                 )
                 if (fallbackResponse.isSuccessful) {
                     val raw = fallbackResponse.body()?.string().orEmpty()
-                    return ApiResult.Success(PfpDashboardParser.parseClientsListJson(raw))
+                    val firstPage = PfpDashboardParser.parseClientsListJson(raw)
+                    val enriched = enrichWithLatestClientAndTailPages(firstPage) { targetPage ->
+                        api.getAgentClientsFallbackRaw(
+                            projectKey = projectKey,
+                            page = targetPage,
+                            limit = limit
+                        )
+                    }
+                    return ApiResult.Success(enriched)
                 }
             }
 
@@ -117,8 +200,13 @@ class PfpRepository(
             val missingAgentInToken = code == 400 && (
                 lowerError.contains("agent") || lowerError.contains("агент")
                 )
-            if (missingAgentInToken || (code == 403 && profile?.clientId != null)) {
-                return fetchSingleClientPlan(api, projectKey, profile?.clientId)
+            if (missingAgentInToken || (code == 403 && (profile?.clientId != null || knownLatestClientId != null))) {
+                return fetchClientRolePlans(
+                    api = api,
+                    projectKey = projectKey,
+                    primaryClientId = profile?.clientId,
+                    knownLatestClientId = knownLatestClientId
+                )
             }
 
             ApiResult.Error(clientFactory.parseErrorMessage(errorBody, code), code)
@@ -126,6 +214,34 @@ class PfpRepository(
             ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
         } catch (e: Exception) {
             ApiResult.Error(e.localizedMessage ?: "Не удалось обработать список планов")
+        }
+    }
+
+    private suspend fun fetchClientRolePlans(
+        api: PfpApi,
+        projectKey: String,
+        primaryClientId: Int?,
+        knownLatestClientId: Int?
+    ): ApiResult<AgentClientsListResponse> {
+        val candidateIds = listOfNotNull(
+            primaryClientId?.takeIf { it > 0 },
+            knownLatestClientId?.takeIf { it > 0 }
+        ).distinct()
+        if (candidateIds.isEmpty()) {
+            return ApiResult.Success(AgentClientsListResponse(data = emptyList()))
+        }
+        val rows = linkedMapOf<Int, AgentClientRow>()
+        var firstError: ApiResult.Error? = null
+        for (id in candidateIds) {
+            when (val single = fetchSingleClientPlan(api, projectKey, id)) {
+                is ApiResult.Success -> single.data.data.forEach { rows[it.id] = it }
+                is ApiResult.Error -> if (firstError == null) firstError = single
+            }
+        }
+        return if (rows.isNotEmpty() || firstError == null) {
+            ApiResult.Success(AgentClientsListResponse(data = rows.values.toList()))
+        } else {
+            firstError
         }
     }
 
@@ -677,6 +793,63 @@ class PfpRepository(
         } catch (e: Exception) {
             ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка пересчёта")
         }
+    }
+
+    suspend fun submitMyPlanCalculation(
+        request: CalculationRequest
+    ): ApiResult<CalculationResponse> {
+        val config = preferences.sessionFlow.first()
+        inMemoryToken = config.jwtToken
+        val baseUrl = AuthValidators.normalizeBaseUrl(config.baseUrl)
+            ?: return ApiResult.Error("Сначала укажите базовый URL сервера API")
+        val projectKey = config.projectKey.ifBlank { SessionPreferences.DEFAULT_PROJECT_KEY }
+        val api = clientFactory.getPfpApi(baseUrl)
+        return try {
+            val response = api.submitMyPlanFirstRunRaw(projectKey = projectKey, body = request)
+            if (response.isSuccessful) {
+                val raw = response.body()?.string().orEmpty()
+                val parsed = parseCalculationEnvelope(raw)
+                if (parsed != null) {
+                    val reqJson = runCatching {
+                        clientFactory.moshi.adapter(CalculationRequest::class.java).toJson(request)
+                    }.getOrNull()
+                    ApiResult.Success(
+                        parsed.copy(
+                            rawDebugExchange = formatDebugExchange(
+                                endpoint = "POST ${baseUrl}my/plan/first-run",
+                                projectKey = projectKey,
+                                requestJson = reqJson,
+                                responseJson = raw
+                            )
+                        )
+                    )
+                } else {
+                    ApiResult.Error("Не удалось разобрать ответ сохранения пересчёта плана", response.code())
+                }
+            } else {
+                val errorText = response.errorBody()?.string()
+                ApiResult.Error(
+                    clientFactory.parseErrorMessage(errorText, response.code()),
+                    response.code()
+                )
+            }
+        } catch (e: IOException) {
+            ApiResult.Error("Нет соединения с сервером: ${e.localizedMessage ?: "проверьте интернет"}")
+        } catch (e: Exception) {
+            ApiResult.Error(e.localizedMessage ?: "Непредвиденная ошибка сохранения пересчёта")
+        }
+    }
+
+    fun serializeCalculation(calculation: CalculationResponse): String? {
+        return runCatching {
+            clientFactory.moshi.adapter(CalculationResponse::class.java).toJson(calculation)
+        }.getOrNull()
+    }
+
+    fun deserializeCalculation(rawJson: String): CalculationResponse? {
+        return runCatching {
+            clientFactory.moshi.adapter(CalculationResponse::class.java).fromJson(rawJson)
+        }.getOrNull() ?: PfpDashboardParser.parseCalculationResponseJson(rawJson)
     }
 
     suspend fun recalculateGoal(

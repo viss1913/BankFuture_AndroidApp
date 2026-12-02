@@ -8,13 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,17 +35,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.sp
 import com.example.data.model.CalculatedGoalResultDto
 import com.example.ui.dashboard.PortfolioAnalytics
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 import java.util.Calendar
 import java.util.TreeMap
@@ -74,20 +69,11 @@ data class AllocationSlice(
     val color: Color
 )
 
-val DashboardChartPalette = listOf(
-    Color(0xFF0E6B50), // Deep Emerald
-    Color(0xFFD4A23F), // Warm Gold
-    Color(0xFF2B6F99), // Royal Slate Blue
-    Color(0xFF7B4E9A), // Plum Violet
-    Color(0xFF3E8E68), // Jade Mint
-    Color(0xFFC25D45), // Terracotta
-    Color(0xFF496A73)  // Pewter Teal
-)
+val DashboardChartPalette = ObsidianPalette.ChartPalette
 
 fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<TrajectoryPoint> {
     if (goals.isEmpty()) return emptyList()
 
-    // Try aggregating exact monthly_schedule points grouped by year
     val schedulePointsByYear = TreeMap<Int, MutableMap<Int, Triple<Double, Double, Double>>>()
     var hasSchedules = false
     for ((gIdx, goal) in goals.withIndex()) {
@@ -123,7 +109,6 @@ fun buildTrajectoryPoints(goals: List<CalculatedGoalResultDto>): List<Trajectory
         }
     }
 
-    // Smooth compound projection fallback when compact saved goals_summary omits monthly_schedule
     val currentYear = Calendar.getInstance().get(Calendar.YEAR)
     val maxYears = goals.maxOfOrNull { ((it.termMonths ?: it.summary?.targetMonths ?: 12) + 11) / 12 }
         ?.coerceIn(1, 35) ?: 5
@@ -199,46 +184,49 @@ fun CapitalTrajectoryChart(
     val selectedPoint = points[clampedIndex]
     val maxCap = remember(points) { max(points.maxOf { it.totalCapital }, 1.0) }
 
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val goldColor = Color(0xFFD4A23F)
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val capitalLineColor = ObsidianPalette.Emerald
+    val investedLineColor = ObsidianPalette.Gold
+    val gridColor = ObsidianPalette.BorderSubtle
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = "Траектория капитала",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "Прогноз роста капитала",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianPalette.TextPrimary
                     )
                     Text(
-                        text = "Нажмите на точку графика, чтобы посмотреть год",
+                        text = "Коснитесь графика, чтобы посмотреть любой год",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = ObsidianPalette.TextSecondary
                     )
                 }
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    shape = RoundedCornerShape(999.dp),
+                    color = ObsidianPalette.GoldSoft,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderGold)
                 ) {
                     Text(
                         text = "${selectedPoint.label} г.",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianPalette.Gold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -246,83 +234,80 @@ fun CapitalTrajectoryChart(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderEmerald),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = "Капитал (${selectedPoint.label})",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSageOnSurfaceVariant,
+                            color = ObsidianPalette.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = OnboardingFormatters.formatRub(selectedPoint.totalCapital),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = EmeraldPrimary,
-                            maxLines = 1,
-                            softWrap = false,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            ),
+                            color = ObsidianPalette.Emerald,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ParchmentGoldContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderGold),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = "Ваши вложения",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSageOnSurfaceVariant,
+                            color = ObsidianPalette.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = OnboardingFormatters.formatRub(selectedPoint.totalInvested),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = BrassSecondary,
-                            maxLines = 1,
-                            softWrap = false,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            ),
+                            color = ObsidianPalette.Gold,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            if (selectedPoint.investmentGain > 0.0 || selectedPoint.totalStateSupport > 0.0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (selectedPoint.investmentGain > 0.0) {
-                        Text(
-                            text = "Доход от инвестиций: +${OnboardingFormatters.formatRub(selectedPoint.investmentGain)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = EmeraldPrimary
-                        )
-                    }
-                    if (selectedPoint.totalStateSupport > 0.0) {
-                        Text(
-                            text = "Льготы: +${OnboardingFormatters.formatRub(selectedPoint.totalStateSupport)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BrassSecondary
-                        )
-                    }
-                }
+            if (selectedPoint.investmentGain > 0.0) {
+                Text(
+                    text = "Инвестиционный доход: +${OnboardingFormatters.formatRub(selectedPoint.investmentGain)}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = ObsidianPalette.Emerald
+                )
             }
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp)
+                    .height(172.dp)
                     .pointerInput(points) {
                         detectTapGestures { offset ->
                             val usableW = size.width.toFloat().coerceAtLeast(1f)
@@ -334,7 +319,7 @@ fun CapitalTrajectoryChart(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(176.dp)
+                        .height(172.dp)
                 ) {
                     val leftPad = 8.dp.toPx()
                     val rightPad = 12.dp.toPx()
@@ -344,12 +329,11 @@ fun CapitalTrajectoryChart(
                     val chartW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
                     val chartH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
 
-                    // Horizontal reference grid lines
                     val gridSteps = 3
                     for (step in 0..gridSteps) {
                         val y = topPad + chartH * (step.toFloat() / gridSteps.toFloat())
                         drawLine(
-                            color = gridColor.copy(alpha = 0.7f),
+                            color = gridColor.copy(alpha = 0.65f),
                             start = Offset(leftPad, y),
                             end = Offset(leftPad + chartW, y),
                             strokeWidth = 1.dp.toPx(),
@@ -388,8 +372,8 @@ fun CapitalTrajectoryChart(
                         path = areaPath,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                primaryColor.copy(alpha = 0.28f),
-                                primaryColor.copy(alpha = 0.02f)
+                                capitalLineColor.copy(alpha = 0.28f),
+                                capitalLineColor.copy(alpha = 0.02f)
                             ),
                             startY = topPad,
                             endY = topPad + chartH
@@ -416,7 +400,7 @@ fun CapitalTrajectoryChart(
 
                     drawPath(
                         path = investedPath,
-                        color = goldColor.copy(alpha = 0.85f),
+                        color = investedLineColor.copy(alpha = 0.85f),
                         style = Stroke(
                             width = 2.dp.toPx(),
                             cap = StrokeCap.Round,
@@ -426,7 +410,7 @@ fun CapitalTrajectoryChart(
 
                     drawPath(
                         path = linePath,
-                        color = primaryColor,
+                        color = capitalLineColor,
                         style = Stroke(
                             width = 3.dp.toPx(),
                             cap = StrokeCap.Round,
@@ -434,33 +418,32 @@ fun CapitalTrajectoryChart(
                         )
                     )
 
-                    // Selected point indicator
                     val selOffset = coords[clampedIndex]
                     val selInvestedOffset = investedCoords[clampedIndex]
                     drawLine(
-                        color = goldColor.copy(alpha = 0.7f),
+                        color = investedLineColor.copy(alpha = 0.65f),
                         start = Offset(selOffset.x, topPad),
                         end = Offset(selOffset.x, topPad + chartH),
-                        strokeWidth = 1.5.dp.toPx(),
+                        strokeWidth = 1.4.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
                     )
                     drawCircle(
-                        color = Color.White,
-                        radius = 5.dp.toPx(),
+                        color = ObsidianPalette.CardSurface,
+                        radius = 5.5.dp.toPx(),
                         center = selInvestedOffset
                     )
                     drawCircle(
-                        color = goldColor,
-                        radius = 3.5.dp.toPx(),
+                        color = investedLineColor,
+                        radius = 3.6.dp.toPx(),
                         center = selInvestedOffset
                     )
                     drawCircle(
-                        color = Color.White,
-                        radius = 7.dp.toPx(),
+                        color = ObsidianPalette.CardSurface,
+                        radius = 7.5.dp.toPx(),
                         center = selOffset
                     )
                     drawCircle(
-                        color = primaryColor,
+                        color = capitalLineColor,
                         radius = 5.dp.toPx(),
                         center = selOffset
                     )
@@ -474,56 +457,55 @@ fun CapitalTrajectoryChart(
                 Text(
                     text = "${points.first().label} г.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = ObsidianPalette.TextMuted
                 )
                 Text(
                     text = "${points[points.size / 2].label} г.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = ObsidianPalette.TextMuted
                 )
                 Text(
                     text = "${points.last().label} г.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = ObsidianPalette.TextMuted
                 )
             }
 
-            // Legend
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(primaryColor)
+                            .background(capitalLineColor)
                     )
                     Text(
                         text = "Итоговый капитал",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextSecondary
                     )
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(goldColor)
+                            .background(investedLineColor)
                     )
                     Text(
-                        text = "Ваши вложения (пунктир)",
+                        text = "Ваши вложения",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextSecondary
                     )
                 }
             }
@@ -549,9 +531,8 @@ fun AllocationDonutChart(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -561,26 +542,25 @@ fun AllocationDonutChart(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = ObsidianPalette.TextPrimary
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = ObsidianPalette.TextSecondary
                 )
             }
 
-            Row(
+            Box(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                contentAlignment = Alignment.Center
             ) {
                 Box(
-                    modifier = Modifier.size(134.dp),
+                    modifier = Modifier.size(152.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.size(134.dp)) {
+                    Canvas(modifier = Modifier.size(152.dp)) {
                         val strokeW = 20.dp.toPx()
                         val inset = strokeW / 2f + 2.dp.toPx()
                         val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
@@ -603,60 +583,61 @@ fun AllocationDonutChart(
                     }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 12.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp)
                     ) {
                         Text(
                             text = centerTopLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = ObsidianPalette.TextSecondary
                         )
                         Text(
                             text = centerValue,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = ObsidianPalette.TextPrimary,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+            }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    slices.forEach { slice ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(slice.color)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                slices.forEach { slice ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 5.dp)
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(slice.color)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = slice.name,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = ObsidianPalette.TextPrimary,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = slice.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val detailParts = buildList {
-                                    add("${OnboardingFormatters.formatPercent(slice.sharePercent)}")
-                                    slice.amount?.takeIf { it > 0.0 }?.let { add(OnboardingFormatters.formatRub(it)) }
-                                    slice.yieldPercent?.takeIf { it > 0.0 }?.let {
-                                        add("дох. ${OnboardingFormatters.formatPercent(it)}")
-                                    }
+                            val detailParts = buildList {
+                                add(OnboardingFormatters.formatPercent(slice.sharePercent))
+                                slice.amount?.takeIf { it > 0.0 }?.let { add(OnboardingFormatters.formatRub(it)) }
+                                slice.yieldPercent?.takeIf { it > 0.0 }?.let {
+                                    add("~${OnboardingFormatters.formatPercent(it)}")
                                 }
-                                Text(
-                                    text = detailParts.joinToString(" • "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
+                            Text(
+                                text = detailParts.joinToString(" • "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ObsidianPalette.TextSecondary
+                            )
                         }
                     }
                 }

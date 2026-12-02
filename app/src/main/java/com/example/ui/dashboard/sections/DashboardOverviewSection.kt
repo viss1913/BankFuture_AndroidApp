@@ -1,13 +1,21 @@
 package com.example.ui.dashboard.sections
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,52 +23,67 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
-import com.example.data.model.PortfolioInstrumentLine
-import com.example.ui.dashboard.ConsolidatedInstrumentRow
+import com.example.data.model.RiskProfileResultDto
 import com.example.ui.dashboard.PlanStateBenefits
 import com.example.ui.dashboard.PortfolioAnalytics
-import com.example.ui.dashboard.components.AllocationDonutChart
 import com.example.ui.dashboard.components.AllocationSlice
 import com.example.ui.dashboard.components.CapitalTrajectoryChart
 import com.example.ui.dashboard.components.DashboardChartPalette
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.TerracottaError
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
-import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
+private enum class PortfolioAllocationView(val label: String) {
+    INITIAL("Старт"),
+    MONTHLY("В месяц")
+}
+
+/**
+ * Calm, scannable Private Banking Portfolio overview in Obsidian & Champagne Gold:
+ * 1. Hero Summary Card (Initial Capital + Monthly Replenishment + Expected Yield + 1-line Budget Comfort)
+ * 2. Single Interactive Allocation Card with [Старт | В месяц] toggle — zero 3x instrument duplication!
+ * 3. Capital Growth Trajectory Chart
+ * 4. Progressive Disclosure Accordions (collapsed by default) for State Benefits & Risk Profile
+ */
 @Composable
 fun DashboardOverviewSection(
     dashboard: ClientDashboardData,
@@ -69,215 +92,343 @@ fun DashboardOverviewSection(
 ) {
     val summary = calculation?.summary
     val goals = calculation?.goals.orEmpty()
-    val consolidated = summary?.consolidatedPortfolio
 
-    val consolidatedRows = remember(summary, goals) {
-        PortfolioAnalytics.buildConsolidatedPortfolioRows(summary, goals)
+    val effectiveInitial = remember(summary, goals) {
+        summary?.consolidatedPortfolio?.totalInitialCapital
+            ?: goals.sumOf(PortfolioAnalytics::effectiveInitialCapital)
     }
-
-    val assetsAllocationSlices = remember(consolidated, goals) {
-        PortfolioAnalytics.buildConsolidatedInitialAllocation(summary, goals)
-            .toAllocationSlices(colorOffset = 0, fallbackLabel = "Инструмент")
+    val effectiveMonthly = remember(summary, goals) {
+        summary?.consolidatedPortfolio?.totalMonthlyReplenishment?.takeIf { it > 0.0 }
+            ?: goals.sumOf(PortfolioAnalytics::effectiveMonthlyReplenishment)
     }
-
-    val cashFlowSlices = remember(consolidated, goals) {
-        PortfolioAnalytics.buildConsolidatedMonthlyAllocation(summary, goals)
-            .toAllocationSlices(colorOffset = 1, fallbackLabel = "Взнос")
-    }
-
-    val totalInit = consolidated?.totalInitialCapital
-        ?: goals.sumOf(PortfolioAnalytics::effectiveInitialCapital)
-    val totalMonthly = consolidated?.totalMonthlyReplenishment?.takeIf { it > 0.0 }
-        ?: goals.sumOf(PortfolioAnalytics::effectiveMonthlyReplenishment)
-
-    val weightedYield = remember(goals) {
-        val pairs = goals.mapNotNull { g ->
-            val y = PortfolioAnalytics.effectiveGoalYieldPercent(g)?.takeIf { it > 0.0 } ?: return@mapNotNull null
-            val w = PortfolioAnalytics.effectiveTargetOrProjectedCapital(g).coerceAtLeast(1.0)
-            w to y
-        }
-        val totalW = pairs.sumOf { it.first }
-        if (totalW > 0.0) pairs.sumOf { it.first * it.second } / totalW else null
-    }
-
     val stateBenefits = remember(summary, goals) {
         PortfolioAnalytics.effectivePlanStateBenefits(summary, goals)
     }
 
+    val initialSlices = remember(summary, goals, effectiveInitial) {
+        val raw = PortfolioAnalytics.buildConsolidatedInitialAllocation(summary, goals)
+        val totalAmt = raw.sumOf { (it.amount ?: 0.0).coerceAtLeast(0.0) }
+        raw.mapIndexed { idx, row ->
+            val share = row.share?.takeIf { it > 0.0 }
+                ?: if (totalAmt > 0.0 && (row.amount ?: 0.0) > 0.0) ((row.amount ?: 0.0) / totalAmt) * 100.0
+                else if (raw.isNotEmpty()) 100.0 / raw.size else 0.0
+            AllocationSlice(
+                name = row.name?.takeIf { it.isNotBlank() } ?: "Инструмент ${idx + 1}",
+                sharePercent = share,
+                amount = row.amount,
+                yieldPercent = row.yield,
+                shortTermYield = row.shortTermYield,
+                productType = row.productType,
+                color = DashboardChartPalette[idx % DashboardChartPalette.size]
+            )
+        }
+    }
+    val monthlySlices = remember(summary, goals, effectiveMonthly) {
+        val raw = PortfolioAnalytics.buildConsolidatedMonthlyAllocation(summary, goals)
+        val totalAmt = raw.sumOf { (it.amount ?: 0.0).coerceAtLeast(0.0) }
+        raw.mapIndexed { idx, row ->
+            val share = row.share?.takeIf { it > 0.0 }
+                ?: if (totalAmt > 0.0 && (row.amount ?: 0.0) > 0.0) ((row.amount ?: 0.0) / totalAmt) * 100.0
+                else if (raw.isNotEmpty()) 100.0 / raw.size else 0.0
+            AllocationSlice(
+                name = row.name?.takeIf { it.isNotBlank() } ?: "Инструмент ${idx + 1}",
+                sharePercent = share,
+                amount = row.amount,
+                yieldPercent = row.yield,
+                shortTermYield = row.shortTermYield,
+                productType = row.productType,
+                color = DashboardChartPalette[idx % DashboardChartPalette.size]
+            )
+        }
+    }
+
+    val weightedYield = remember(goals, initialSlices, monthlySlices) {
+        var weightSum = 0.0
+        var yieldSum = 0.0
+        goals.forEach { goal ->
+            val y = PortfolioAnalytics.effectiveGoalYieldPercent(goal) ?: return@forEach
+            if (y > 0.0) {
+                val w = (
+                    PortfolioAnalytics.effectiveInitialCapital(goal) +
+                        PortfolioAnalytics.effectiveMonthlyReplenishment(goal) * 12.0
+                    ).coerceAtLeast(1.0)
+                weightSum += w
+                yieldSum += y * w
+            }
+        }
+        if (weightSum > 0.0) {
+            yieldSum / weightSum
+        } else {
+            val slices = initialSlices.ifEmpty { monthlySlices }
+            val sw = slices.sumOf { if ((it.yieldPercent ?: 0.0) > 0.0) it.sharePercent.coerceAtLeast(0.0) else 0.0 }
+            if (sw > 0.0) {
+                slices.sumOf {
+                    val y = it.yieldPercent ?: 0.0
+                    if (y > 0.0) y * it.sharePercent.coerceAtLeast(0.0) else 0.0
+                } / sw
+            } else {
+                null
+            }
+        }
+    }
+
+    val riskResult = dashboard.riskProfileResult
+    val riskProfileCode = riskResult?.riskProfileExtended?.takeIf { it.isNotBlank() }
+        ?: riskResult?.riskProfile?.takeIf { it.isNotBlank() }
+        ?: goals.firstOrNull { !it.riskProfileExtended.isNullOrBlank() || !it.riskProfile.isNullOrBlank() }
+            ?.let { it.riskProfileExtended?.takeIf { s -> s.isNotBlank() } ?: it.riskProfile }
+
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("portfolio_overview_section"),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Consolidated Final Portfolio card ONLY (no per-goal portfolios!)
-        if (consolidatedRows.isNotEmpty()) {
-            ConsolidatedFinalPortfolioCard(
-                rows = consolidatedRows,
-                totalInitial = totalInit,
-                totalMonthly = totalMonthly,
-                weightedYieldPercent = weightedYield
+        // 1. Calm Hero Portfolio Summary (merges key KPIs + 1-line budget comfort status)
+        PortfolioHeroSummaryCard(
+            dashboard = dashboard,
+            initialCapital = effectiveInitial,
+            monthlyReplenishment = effectiveMonthly,
+            expectedYieldPercent = weightedYield
+        )
+
+        // 2. Single Unified Interactive Portfolio Composition (no 3x repetition!)
+        if (initialSlices.isNotEmpty() || monthlySlices.isNotEmpty()) {
+            UnifiedPortfolioStructureCard(
+                initialSlices = initialSlices,
+                monthlySlices = monthlySlices,
+                totalInitial = effectiveInitial,
+                totalMonthly = effectiveMonthly
             )
+        } else {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = ObsidianPalette.CardSurface,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Инструменты портфеля появятся после расчёта финансового плана.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ObsidianPalette.TextSecondary,
+                    modifier = Modifier.padding(18.dp)
+                )
+            }
         }
 
-        if (assetsAllocationSlices.isNotEmpty()) {
-            AllocationDonutChart(
-                title = if (totalInit > 0.0) {
-                    "Итоговый портфель • Стартовый капитал"
-                } else {
-                    "Целевая структура итогового портфеля"
-                },
-                subtitle = if (totalInit > 0.0) {
-                    "Единое распределение стартовой суммы по всем целям"
-                } else {
-                    "Единое соотношение инструментов по плану"
-                },
-                centerTopLabel = if (totalInit > 0.0) "Старт" else "Микс",
-                centerValue = if (totalInit > 0.0) {
-                    OnboardingFormatters.formatRub(totalInit)
-                } else {
-                    "100%"
-                },
-                slices = assetsAllocationSlices
-            )
-        }
+        // 3. Growth Trajectory Chart
+        CapitalTrajectoryChart(goals = goals)
 
-        if (cashFlowSlices.isNotEmpty()) {
-            AllocationDonutChart(
-                title = "Итоговый портфель • Пополнения в месяц",
-                subtitle = "Куда направляются ежемесячные взносы по всем целям",
-                centerTopLabel = "В мес.",
-                centerValue = OnboardingFormatters.formatRub(totalMonthly),
-                slices = cashFlowSlices
-            )
-        }
-
-        if (goals.isNotEmpty()) {
-            CapitalTrajectoryChart(goals = goals)
-        }
-
-        // Only show verified state benefits card if real benefits > 0 (never phantom PDS on stocks/bonds!)
+        // 4. Progressive Disclosure Accordions (collapsed by default for breathing room)
         if (stateBenefits.total > 0.0) {
-            VerifiedStateBenefitsCard(benefits = stateBenefits)
+            CollapsibleBenefitsAccordion(benefits = stateBenefits)
         }
 
-        dashboard.riskProfileResult?.let { riskRes ->
-            val explanation = riskRes.explanation
-            val resolvedCode = riskRes.riskProfileExtended ?: riskRes.riskProfile
-            val hasScores = riskRes.baseScore != null || riskRes.behaviorScore != null || riskRes.finalScore != null
-            if (explanation != null || hasScores || !resolvedCode.isNullOrBlank()) {
+        if (!riskProfileCode.isNullOrBlank() || riskResult != null) {
+            CollapsibleRiskProfileAccordion(
+                riskProfileCode = riskProfileCode,
+                riskResult = riskResult
+            )
+        }
+    }
+}
+
+@Composable
+private fun PortfolioHeroSummaryCard(
+    dashboard: ClientDashboardData,
+    initialCapital: Double,
+    monthlyReplenishment: Double,
+    expectedYieldPercent: Double?
+) {
+    val income = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
+        .coerceAtLeast(0.0)
+    val fixedOutflow = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
+    val hasBudgetCheck = income > 0.0 && monthlyReplenishment > 0.0
+    val remainder = income - fixedOutflow - monthlyReplenishment
+    val isDeficit = hasBudgetCheck && remainder < -1.0
+    val isTight = hasBudgetCheck && !isDeficit && (fixedOutflow + monthlyReplenishment) / income >= 0.88
+
+    val heroGradient = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF1A2231),
+            Color(0xFF131924),
+            Color(0xFF10151F)
+        )
+    )
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("portfolio_hero_summary_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(heroGradient)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ИТОГОВЫЙ ПОРТФЕЛЬ",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = ObsidianPalette.Gold
+                )
+
+                expectedYieldPercent?.takeIf { it > 0.0 }?.let { yld ->
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = ObsidianPalette.EmeraldSoft,
+                        border = BorderStroke(0.8.dp, ObsidianPalette.BorderEmerald)
+                    ) {
+                        Text(
+                            text = "~${OnboardingFormatters.formatPercent(yld)} годовых",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp
+                            ),
+                            color = ObsidianPalette.Emerald,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // Two spacious primary metrics
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = PureCardSurface,
-                    tonalElevation = 1.dp,
-                    border = BorderStroke(1.dp, SubtleHairlineOutline),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(16.dp),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderSubtle),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = explanation?.title ?: "Аналитика риск-профиля",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = CharcoalOnBackground
-                                )
-                            }
-                            if (!resolvedCode.isNullOrBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MintSageContainer
-                                ) {
-                                    Text(
-                                        text = RiskProfileAdvisor.labelRu(resolvedCode),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = EmeraldPrimary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                        if (hasScores) {
-                            val scoreParts = buildList {
-                                riskRes.baseScore?.let {
-                                    add("Базовая ёмкость: ${String.format(Locale.US, "%.2f", it)}")
-                                }
-                                riskRes.behaviorScore?.let { b ->
-                                    val coef = riskRes.behaviorCoefficient?.let { c ->
-                                        " (×${String.format(Locale.US, "%.2f", c)})"
-                                    }.orEmpty()
-                                    add("Поведение: ${String.format(Locale.US, "%.2f", b)}$coef")
-                                }
-                                riskRes.finalScore?.let {
-                                    add("Итог: ${String.format(Locale.US, "%.2f", it)}")
-                                }
-                            }
-                            Text(
-                                text = scoreParts.joinToString(" • "),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = EmeraldPrimary
-                            )
-                        }
-                        explanation?.summary?.takeIf { it.isNotBlank() }?.let {
-                            Text(
-                                text = it,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MutedSageOnSurfaceVariant
-                            )
-                        }
-                        if (explanation?.keyFactors?.isNotEmpty() == true) {
-                            HorizontalDivider(color = SubtleHairlineOutline)
-                            Text(
-                                text = "Ключевые факторы",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = EmeraldPrimary
-                            )
-                            explanation.keyFactors.forEach { factor ->
-                                Text(
-                                    text = "• $factor",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSageOnSurfaceVariant
-                                )
-                            }
-                        }
-                        if (explanation?.recommendations?.isNotEmpty() == true) {
-                            HorizontalDivider(color = SubtleHairlineOutline)
-                            Text(
-                                text = "Рекомендации",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = EmeraldPrimary
-                            )
-                            explanation.recommendations.forEach { rec ->
-                                Text(
-                                    text = "• $rec",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = CharcoalOnBackground
-                                )
-                            }
-                        }
-                        explanation?.caution?.takeIf { it.isNotBlank() }?.let { caution ->
-                            Text(
-                                text = caution,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedSageOnSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "Стартовый капитал",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianPalette.TextSecondary,
+                            maxLines = 2
+                        )
+                        Text(
+                            text = if (initialCapital > 0.0) {
+                                OnboardingFormatters.formatRub(initialCapital)
+                            } else {
+                                "0 ₽"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp
+                            ),
+                            color = ObsidianPalette.TextPrimary,
+                            maxLines = 2
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(0.8.dp, ObsidianPalette.BorderGold),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Пополнение в месяц",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianPalette.TextSecondary,
+                            maxLines = 2
+                        )
+                        Text(
+                            text = if (monthlyReplenishment > 0.0) {
+                                OnboardingFormatters.formatRub(monthlyReplenishment)
+                            } else {
+                                "0 ₽"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp
+                            ),
+                            color = ObsidianPalette.Gold,
+                            maxLines = 2
+                        )
+                    }
+                }
+            }
+
+            // Compact 1-line budget comfort pill (replaces separate heavy BudgetHealthCard)
+            if (hasBudgetCheck) {
+                val pillBg = when {
+                    isDeficit -> ObsidianPalette.CoralSoft
+                    isTight -> ObsidianPalette.GoldSoft
+                    else -> ObsidianPalette.EmeraldSoft
+                }
+                val pillBorder = when {
+                    isDeficit -> ObsidianPalette.BorderCoral
+                    isTight -> ObsidianPalette.BorderGold
+                    else -> ObsidianPalette.BorderEmerald
+                }
+                val pillColor = when {
+                    isDeficit -> ObsidianPalette.Coral
+                    isTight -> ObsidianPalette.Gold
+                    else -> ObsidianPalette.Emerald
+                }
+                val statusText = when {
+                    isDeficit -> "Дефицит бюджета: −${OnboardingFormatters.formatRub(abs(remainder))}/мес"
+                    isTight -> "Нагрузка впритык • остаток +${OnboardingFormatters.formatRub(remainder)}/мес"
+                    else -> "Комфортная нагрузка • свободно +${OnboardingFormatters.formatRub(remainder)}/мес"
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = pillBg,
+                    border = BorderStroke(0.8.dp, pillBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("portfolio_budget_comfort_strip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isDeficit || isTight) Icons.Outlined.WarningAmber else Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = pillColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 17.sp
+                            ),
+                            color = ObsidianPalette.TextPrimary,
+                            maxLines = 2
+                        )
                     }
                 }
             }
@@ -286,8 +437,673 @@ fun DashboardOverviewSection(
 }
 
 /**
- * Compact Budget Reality Check for the main dashboard:
- * compares household income & fixed expenses against total monthly PFP contributions.
+ * Single interactive Portfolio Structure card with a calm [Старт | В месяц] switcher,
+ * animated Donut Chart, and spacious multi-line instrument rows (no clipping, no duplication).
+ */
+@Composable
+private fun UnifiedPortfolioStructureCard(
+    initialSlices: List<AllocationSlice>,
+    monthlySlices: List<AllocationSlice>,
+    totalInitial: Double,
+    totalMonthly: Double
+) {
+    val hasInitial = initialSlices.isNotEmpty()
+    val hasMonthly = monthlySlices.isNotEmpty()
+
+    var selectedView by remember(hasInitial, hasMonthly) {
+        mutableStateOf(
+            if (hasInitial) PortfolioAllocationView.INITIAL else PortfolioAllocationView.MONTHLY
+        )
+    }
+    val effectiveView = when {
+        selectedView == PortfolioAllocationView.INITIAL && hasInitial -> PortfolioAllocationView.INITIAL
+        selectedView == PortfolioAllocationView.MONTHLY && hasMonthly -> PortfolioAllocationView.MONTHLY
+        hasInitial -> PortfolioAllocationView.INITIAL
+        else -> PortfolioAllocationView.MONTHLY
+    }
+
+    val activeSlices = if (effectiveView == PortfolioAllocationView.INITIAL) initialSlices else monthlySlices
+    val activeTotal = if (effectiveView == PortfolioAllocationView.INITIAL) totalInitial else totalMonthly
+    val isMonthlyView = effectiveView == PortfolioAllocationView.MONTHLY
+
+    var selectedSliceIdx by remember(effectiveView, activeSlices) { mutableIntStateOf(-1) }
+    var animPlayed by remember(effectiveView) { mutableStateOf(false) }
+    LaunchedEffect(effectiveView) { animPlayed = true }
+    val sweepProgress by animateFloatAsState(
+        targetValue = if (animPlayed) 1f else 0f,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "portfolio_donut_sweep"
+    )
+
+    val totalShare = remember(activeSlices) {
+        activeSlices.sumOf { it.sharePercent }.takeIf { it > 0.0 } ?: 100.0
+    }
+    val focusedSlice = activeSlices.getOrNull(selectedSliceIdx)
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+            .testTag("portfolio_unified_structure_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Card header
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = "Состав портфеля",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp
+                    ),
+                    color = ObsidianPalette.TextPrimary
+                )
+                Text(
+                    text = if (isMonthlyView) {
+                        "Куда направляется ежемесячное пополнение"
+                    } else {
+                        "Как распределяется стартовый капитал"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ObsidianPalette.TextSecondary
+                )
+            }
+
+            // Switcher shown ONLY when both Start and Monthly allocations exist
+            if (hasInitial && hasMonthly) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PortfolioAllocationView.entries.forEach { mode ->
+                            val isSelected = mode == effectiveView
+                            Surface(
+                                onClick = {
+                                    selectedView = mode
+                                    selectedSliceIdx = -1
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isSelected) ObsidianPalette.CardSurfaceElevated else Color.Transparent,
+                                border = if (isSelected) BorderStroke(0.9.dp, ObsidianPalette.BorderGold) else null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("portfolio_alloc_mode_${mode.name.lowercase()}")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (mode == PortfolioAllocationView.INITIAL) {
+                                            "Стартовый капитал"
+                                        } else {
+                                            "Ежемесячно"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = if (isSelected) ObsidianPalette.Gold else ObsidianPalette.TextSecondary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Centered generous Donut Chart
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(176.dp)
+                        .clickable { selectedSliceIdx = -1 },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.size(176.dp)) {
+                        val baseStroke = 22.dp.toPx()
+                        val highlightStroke = 27.dp.toPx()
+                        val inset = highlightStroke / 2f + 2.dp.toPx()
+                        val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                        val gapAngle = if (activeSlices.size > 1) 2.6f else 0f
+                        var startAngle = -90f
+
+                        activeSlices.forEachIndexed { idx, slice ->
+                            val sweep = ((slice.sharePercent / totalShare) * 360.0).toFloat() * sweepProgress
+                            val actualSweep = (sweep - gapAngle).coerceAtLeast(1.2f)
+                            val isFocused = selectedSliceIdx == idx
+                            val dimmed = selectedSliceIdx >= 0 && !isFocused
+                            drawArc(
+                                color = if (dimmed) slice.color.copy(alpha = 0.28f) else slice.color,
+                                startAngle = startAngle,
+                                sweepAngle = actualSweep,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(
+                                    width = if (isFocused) highlightStroke else baseStroke,
+                                    cap = StrokeCap.Butt
+                                )
+                            )
+                            startAngle += sweep
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    ) {
+                        if (focusedSlice != null) {
+                            Text(
+                                text = OnboardingFormatters.formatPercent(focusedSlice.sharePercent),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp
+                                ),
+                                color = focusedSlice.color,
+                                maxLines = 1
+                            )
+                            focusedSlice.amount?.takeIf { it > 0.0 }?.let { amt ->
+                                Text(
+                                    text = if (isMonthlyView) {
+                                        "${OnboardingFormatters.formatRub(amt)}/мес"
+                                    } else {
+                                        OnboardingFormatters.formatRub(amt)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = ObsidianPalette.TextPrimary,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = if (isMonthlyView) "В месяц" else "Всего",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ObsidianPalette.TextSecondary
+                            )
+                            Text(
+                                text = if (activeTotal > 0.0) {
+                                    OnboardingFormatters.formatRub(activeTotal)
+                                } else {
+                                    "100%"
+                                },
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.5.sp
+                                ),
+                                color = ObsidianPalette.TextPrimary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Spacious, readable instrument rows — full names, zero clipping
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                activeSlices.forEachIndexed { idx, slice ->
+                    val isSelected = selectedSliceIdx == idx
+                    val fraction = (slice.sharePercent / totalShare).toFloat().coerceIn(0.02f, 1f)
+
+                    Surface(
+                        onClick = {
+                            selectedSliceIdx = if (selectedSliceIdx == idx) -1 else idx
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) ObsidianPalette.CardSurfaceElevated else ObsidianPalette.InsetSurface,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.2.dp else 0.8.dp,
+                            color = if (isSelected) slice.color.copy(alpha = 0.72f) else ObsidianPalette.BorderSubtle
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("portfolio_instrument_row_$idx")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 5.dp)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(slice.color)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = slice.name,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            lineHeight = 20.sp
+                                        ),
+                                        color = ObsidianPalette.TextPrimary,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val metaParts = buildList {
+                                        slice.productType?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                        slice.yieldPercent?.takeIf { it > 0.0 }?.let {
+                                            add("~${OnboardingFormatters.formatPercent(it)} годовых")
+                                        }
+                                    }
+                                    if (metaParts.isNotEmpty()) {
+                                        Text(
+                                            text = metaParts.joinToString(" • "),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontSize = 12.sp,
+                                                lineHeight = 16.sp
+                                            ),
+                                            color = ObsidianPalette.TextSecondary,
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = OnboardingFormatters.formatPercent(slice.sharePercent),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp
+                                        ),
+                                        color = if (isSelected) slice.color else ObsidianPalette.TextPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    slice.amount?.takeIf { it > 0.0 }?.let { amt ->
+                                        Text(
+                                            text = if (isMonthlyView) {
+                                                "${OnboardingFormatters.formatRub(amt)}/мес"
+                                            } else {
+                                                OnboardingFormatters.formatRub(amt)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 12.sp
+                                            ),
+                                            color = ObsidianPalette.TextSecondary,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Calm 4dp proportional bar
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(ObsidianPalette.BorderSubtle.copy(alpha = 0.55f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction)
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(slice.color)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleBenefitsAccordion(
+    benefits: PlanStateBenefits
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Surface(
+        onClick = { expanded = !expanded },
+        shape = RoundedCornerShape(20.dp),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderEmerald),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+            .testTag("portfolio_benefits_accordion")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(ObsidianPalette.EmeraldSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AccountBalance,
+                        contentDescription = null,
+                        tint = ObsidianPalette.Emerald,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Вычеты и господдержка",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianPalette.TextPrimary,
+                        maxLines = 2
+                    )
+                    Text(
+                        text = "+${OnboardingFormatters.formatRub(benefits.total)} за горизонт плана",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianPalette.Emerald
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Свернуть" else "Подробнее",
+                    tint = ObsidianPalette.TextSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HorizontalDivider(color = ObsidianPalette.BorderSubtle)
+                    if (benefits.pdsCofinancing > 0.0) {
+                        AccordionKeyValueRow(
+                            label = "Софинансирование ПДС",
+                            value = "+${OnboardingFormatters.formatRub(benefits.pdsCofinancing)}"
+                        )
+                    }
+                    if (benefits.pdsDeduction > 0.0) {
+                        AccordionKeyValueRow(
+                            label = "Налоговый вычет ПДС",
+                            value = "+${OnboardingFormatters.formatRub(benefits.pdsDeduction)}"
+                        )
+                    }
+                    if (benefits.iisDeduction > 0.0) {
+                        AccordionKeyValueRow(
+                            label = "Налоговый вычет ИИС",
+                            value = "+${OnboardingFormatters.formatRub(benefits.iisDeduction)}"
+                        )
+                    }
+                    if (benefits.nsjDeduction > 0.0) {
+                        AccordionKeyValueRow(
+                            label = "Социальный вычет НСЖ",
+                            value = "+${OnboardingFormatters.formatRub(benefits.nsjDeduction)}"
+                        )
+                    }
+                    if (benefits.childrenDeduction > 0.0) {
+                        AccordionKeyValueRow(
+                            label = "Вычет на детей",
+                            value = "+${OnboardingFormatters.formatRub(benefits.childrenDeduction)}"
+                        )
+                    }
+                    if (benefits.uncategorizedTaxDeduction > 0.0) {
+                        AccordionKeyValueRow(
+                            label = "Налоговые вычеты по плану",
+                            value = "+${OnboardingFormatters.formatRub(benefits.uncategorizedTaxDeduction)}"
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleRiskProfileAccordion(
+    riskProfileCode: String?,
+    riskResult: RiskProfileResultDto?
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val labelRu = remember(riskProfileCode) { RiskProfileAdvisor.labelRu(riskProfileCode) }
+    val summaryText = riskResult?.explanation?.summary?.takeIf { it.isNotBlank() }
+        ?: RiskProfileAdvisor.descriptionRu(riskProfileCode)
+    val recommendations = riskResult?.explanation?.recommendations.orEmpty()
+    val baseScore = riskResult?.baseScore
+    val behaviorScore = riskResult?.behaviorScore
+    val finalScore = riskResult?.finalScore
+
+    Surface(
+        onClick = { expanded = !expanded },
+        shape = RoundedCornerShape(20.dp),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+            .testTag("portfolio_risk_accordion")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(ObsidianPalette.GoldSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Shield,
+                        contentDescription = null,
+                        tint = ObsidianPalette.Gold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Риск-профиль инвестора",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianPalette.TextPrimary,
+                        maxLines = 2
+                    )
+                    Text(
+                        text = labelRu,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianPalette.Gold
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Свернуть" else "Подробнее",
+                    tint = ObsidianPalette.TextSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(color = ObsidianPalette.BorderSubtle)
+
+                    if (baseScore != null || behaviorScore != null || finalScore != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            baseScore?.let { score ->
+                                RiskMiniStatPill(
+                                    label = "Базовый",
+                                    value = "$score б.",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            behaviorScore?.let { score ->
+                                RiskMiniStatPill(
+                                    label = "Поведение",
+                                    value = "$score б.",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            finalScore?.let { score ->
+                                RiskMiniStatPill(
+                                    label = "Итого",
+                                    value = "$score б.",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                        color = ObsidianPalette.TextSecondary
+                    )
+
+                    if (recommendations.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = "Рекомендации",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = ObsidianPalette.Gold
+                            )
+                            recommendations.take(3).forEach { rec ->
+                                Text(
+                                    text = "• $rec",
+                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                                    color = ObsidianPalette.TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccordionKeyValueRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = ObsidianPalette.TextSecondary,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = ObsidianPalette.Emerald,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun RiskMiniStatPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = ObsidianPalette.InsetSurface,
+        border = BorderStroke(0.8.dp, ObsidianPalette.BorderSubtle),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = ObsidianPalette.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = ObsidianPalette.TextPrimary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * Retained in Obsidian style for any standalone callers.
  */
 @Composable
 fun DashboardBudgetHealthCard(
@@ -297,511 +1113,58 @@ fun DashboardBudgetHealthCard(
 ) {
     val income = ((dashboard.avgMonthlyIncome ?: 0.0) + (dashboard.spouseAvgMonthlyIncome ?: 0.0))
         .coerceAtLeast(0.0)
-    if (income <= 0.0 || totalPlanMonthly <= 0.0) return
+    if (income <= 0.0 && totalPlanMonthly <= 0.0) return
 
-    val fixedExpenses = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
-    val freeBeforePlan = income - fixedExpenses
-    val balanceAfterPlan = freeBeforePlan - totalPlanMonthly
-    val isDeficit = balanceAfterPlan < -1.0
-    val isTight = !isDeficit && freeBeforePlan > 0.0 && (totalPlanMonthly / freeBeforePlan) >= 0.80
-
-    val badgeBg = when {
-        isDeficit -> TerracottaError.copy(alpha = 0.14f)
-        isTight -> ParchmentGoldContainer
-        else -> MintSageContainer
-    }
-    val badgeFg = when {
-        isDeficit -> TerracottaError
-        isTight -> BrassSecondary
-        else -> EmeraldPrimary
-    }
-    val badgeText = when {
-        isDeficit -> "Дефицит ${OnboardingFormatters.formatRub(abs(balanceAfterPlan))}/мес"
-        isTight -> "Плотный бюджет"
-        else -> "Комфортно"
-    }
+    val fixedOutflow = PortfolioAnalytics.effectiveMonthlyFixedOutflow(dashboard)
+    val remainder = income - fixedOutflow - totalPlanMonthly
+    val isDeficit = income > 0.0 && remainder < -1.0
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, if (isDeficit) TerracottaError.copy(alpha = 0.35f) else SubtleHairlineOutline),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("dashboard_budget_health_card")
+        shape = RoundedCornerShape(20.dp),
+        color = ObsidianPalette.CardSurface,
+        border = BorderStroke(
+            1.dp,
+            if (isDeficit) ObsidianPalette.BorderCoral else ObsidianPalette.BorderEmerald
+        ),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountBalanceWallet,
-                        contentDescription = null,
-                        tint = if (isDeficit) TerracottaError else EmeraldPrimary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = "Нагрузка на бюджет",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = CharcoalOnBackground
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = badgeBg
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = badgeFg,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BudgetMiniPill(
-                    label = "Свободно",
-                    value = OnboardingFormatters.formatRub(freeBeforePlan.coerceAtLeast(0.0)),
-                    modifier = Modifier.weight(1f)
-                )
-                BudgetMiniPill(
-                    label = "На цели",
-                    value = OnboardingFormatters.formatRub(totalPlanMonthly),
-                    valueColor = EmeraldPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                BudgetMiniPill(
-                    label = if (isDeficit) "Не хватает" else "Остаётся",
-                    value = OnboardingFormatters.formatRub(abs(balanceAfterPlan)),
-                    valueColor = if (isDeficit) TerracottaError else EmeraldPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (isDeficit) {
-                Text(
-                    text = "Пополнения по всем целям сейчас выше свободного остатка — стоит увеличить срок самой крупной цели или пересчитать приоритеты.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF7D2D1E)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BudgetMiniPill(
-    label: String,
-    value: String,
-    valueColor: Color = CharcoalOnBackground,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = WarmStoneSurfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(0.8.dp, SubtleHairlineOutline),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = MutedSageOnSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp
-                ),
-                color = valueColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-/**
- * Unified Consolidated Final Portfolio card (replaces per-goal portfolios).
- * Displays all instruments aggregated across the entire plan with start capital, monthly flow, and yield.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ConsolidatedFinalPortfolioCard(
-    rows: List<ConsolidatedInstrumentRow>,
-    totalInitial: Double,
-    totalMonthly: Double,
-    weightedYieldPercent: Double?
-) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("dashboard_consolidated_portfolio_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PieChart,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "Итоговый портфель",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = CharcoalOnBackground
-                        )
-                        Text(
-                            text = "Консолидированный состав по всем целям плана",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSageOnSurfaceVariant
-                        )
-                    }
-                }
-                weightedYieldPercent?.takeIf { it > 0.0 }?.let { y ->
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = ParchmentGoldContainer,
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        Text(
-                            text = "~${OnboardingFormatters.formatPercent(y)} год.",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = BrassSecondary,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            // Summary strip: Start + Monthly totals
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BudgetMiniPill(
-                    label = "Стартовый капитал",
-                    value = OnboardingFormatters.formatRub(totalInitial),
-                    modifier = Modifier.weight(1f)
-                )
-                BudgetMiniPill(
-                    label = "Пополнение / мес",
-                    value = if (totalMonthly > 0.0) "${OnboardingFormatters.formatRub(totalMonthly)}/мес" else "0 ₽/мес",
-                    valueColor = EmeraldPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Stacked horizontal allocation bar
-            val barWeights = rows.map { r ->
-                val raw = when {
-                    totalMonthly > 0.0 && r.monthlySharePercent > 0.0 -> r.monthlySharePercent
-                    r.initialSharePercent > 0.0 -> r.initialSharePercent
-                    else -> 1.0
-                }
-                raw.coerceAtLeast(1.0)
-            }
-            val barSum = barWeights.sum().coerceAtLeast(1.0)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                rows.forEachIndexed { idx, _ ->
-                    Box(
-                        modifier = Modifier
-                            .weight((barWeights[idx] / barSum).toFloat().coerceAtLeast(0.05f))
-                            .height(8.dp)
-                            .background(DashboardChartPalette[idx % DashboardChartPalette.size])
-                    )
-                }
-            }
-
-            // Consolidated per-instrument rows
-            rows.forEachIndexed { idx, row ->
-                if (idx > 0) {
-                    HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.75f))
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(DashboardChartPalette[idx % DashboardChartPalette.size])
-                            )
-                            Text(
-                                text = row.name,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = CharcoalOnBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        row.yieldPercent?.takeIf { it > 0.0 }?.let { y ->
-                            Text(
-                                text = "${OnboardingFormatters.formatPercent(y)} год.",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = BrassSecondary,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (row.initialAmount > 0.0 || row.initialSharePercent > 0.0) {
-                            val initText = buildString {
-                                append("Старт: ")
-                                if (row.initialAmount > 0.0) {
-                                    append(OnboardingFormatters.formatRub(row.initialAmount))
-                                    if (row.initialSharePercent > 0.0) {
-                                        append(" (${row.initialSharePercent.roundToInt()}%)")
-                                    }
-                                } else {
-                                    append("${row.initialSharePercent.roundToInt()}%")
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = WarmStoneSurfaceVariant.copy(alpha = 0.7f)
-                            ) {
-                                Text(
-                                    text = initText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CharcoalOnBackground,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        if (row.monthlyAmount > 0.0 || row.monthlySharePercent > 0.0) {
-                            val monthlyText = buildString {
-                                append("В месяц: ")
-                                if (row.monthlyAmount > 0.0) {
-                                    append("${OnboardingFormatters.formatRub(row.monthlyAmount)}/мес")
-                                    if (row.monthlySharePercent > 0.0) {
-                                        append(" (${row.monthlySharePercent.roundToInt()}%)")
-                                    }
-                                } else {
-                                    append("${row.monthlySharePercent.roundToInt()}%")
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MintSageContainer.copy(alpha = 0.72f)
-                            ) {
-                                Text(
-                                    text = monthlyText,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = EmeraldPrimary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VerifiedStateBenefitsCard(benefits: PlanStateBenefits) {
-    if (benefits.total <= 0.0) return
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = PureCardSurface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("dashboard_verified_benefits_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountBalance,
-                        contentDescription = null,
-                        tint = BrassSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = benefits.summaryBadgeTitle(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CharcoalOnBackground
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = ParchmentGoldContainer
-                ) {
-                    Text(
-                        text = "+${OnboardingFormatters.formatRub(benefits.total)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = BrassSecondary,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            if (benefits.pdsCofinancing > 0.0) {
-                BenefitLineItem("ПДС: софинансирование от государства", benefits.pdsCofinancing)
-            }
-            if (benefits.pdsDeduction > 0.0) {
-                BenefitLineItem("ПДС: налоговый вычет", benefits.pdsDeduction)
-            }
-            if (benefits.iisDeduction > 0.0) {
-                BenefitLineItem("ИИС: налоговый вычет", benefits.iisDeduction)
-            }
-            if (benefits.nsjDeduction > 0.0) {
-                BenefitLineItem("НСЖ: социальный вычет", benefits.nsjDeduction)
-            }
-            if (benefits.childrenDeduction > 0.0) {
-                BenefitLineItem("Стандартный вычет на детей", benefits.childrenDeduction)
-            }
-            if (benefits.uncategorizedTaxDeduction > 0.0) {
-                BenefitLineItem("Налоговые вычеты по плану", benefits.uncategorizedTaxDeduction)
-            }
-
-            if (benefits.year2026Total > 0.0) {
-                HorizontalDivider(color = SubtleHairlineOutline)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Оценка возврата в ближайший год",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
-                    )
-                    Text(
-                        text = "+${OnboardingFormatters.formatRub(benefits.year2026Total)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = EmeraldPrimary
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BenefitLineItem(
-    label: String,
-    total: Double
-) {
-    if (total <= 0.0) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = CharcoalOnBackground,
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-        )
-        Text(
-            text = "+${OnboardingFormatters.formatRub(total)}",
-            style = MaterialTheme.typography.titleSmall,
-            color = EmeraldPrimary,
-            maxLines = 1,
-            softWrap = false
-        )
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (isDeficit) ObsidianPalette.CoralSoft else ObsidianPalette.EmeraldSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AccountBalanceWallet,
+                    contentDescription = null,
+                    tint = if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.Emerald,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isDeficit) "Дефицит бюджета" else "Комфортная нагрузка",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = ObsidianPalette.TextPrimary
+                )
+                Text(
+                    text = if (isDeficit) {
+                        "Не хватает ${OnboardingFormatters.formatRub(abs(remainder))}/мес на план"
+                    } else {
+                        "Свободно +${OnboardingFormatters.formatRub(remainder.coerceAtLeast(0.0))}/мес"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isDeficit) ObsidianPalette.Coral else ObsidianPalette.Emerald
+                )
+            }
+        }
     }
-}
-
-private fun List<PortfolioInstrumentLine>.toAllocationSlices(
-    colorOffset: Int,
-    fallbackLabel: String
-): List<AllocationSlice> = mapIndexed { idx, line ->
-    AllocationSlice(
-        name = line.name ?: "$fallbackLabel #${idx + 1}",
-        sharePercent = line.share ?: 0.0,
-        amount = line.amount,
-        yieldPercent = line.yield,
-        shortTermYield = line.shortTermYield,
-        productType = line.productType,
-        color = DashboardChartPalette[(idx + colorOffset) % DashboardChartPalette.size]
-    )
 }

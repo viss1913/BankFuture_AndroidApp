@@ -56,6 +56,7 @@ import com.example.R
 import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.GoalHeroBanner
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
+import com.example.ui.onboarding.components.autoScrollToTopOnFocus
 import com.example.ui.onboarding.goals.GoalCategoryType
 import com.example.ui.onboarding.goals.LifeProtectionAdvisor
 import com.example.ui.theme.EmeraldPrimary
@@ -295,6 +296,7 @@ fun OnboardingStep10LifeProtectionScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .autoScrollToTopOnFocus(topMarginDp = 12.dp)
                                 .testTag("onboarding_life_amount_input")
                         )
 

@@ -915,13 +915,12 @@ private fun MainGoalHighlightResultBox(
             Text(
                 text = heroValue,
                 style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 23.sp,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 color = EmeraldPrimary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
             Text(
                 text = caption,
@@ -988,28 +987,32 @@ private fun MainGoalParamColumn(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp
+            ),
             color = MutedSageOnSurfaceVariant,
-            maxLines = 1
+            maxLines = 2
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(
                 fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold
             ),
             color = valueColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2
         )
         if (!subValue.isNullOrBlank()) {
             Text(
                 text = subValue,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                ),
                 color = MutedSageOnSurfaceVariant,
-                maxLines = 1,
-                softWrap = false
+                maxLines = 2
             )
         }
     }
@@ -1392,54 +1395,29 @@ private fun MainGoalPortfolioCard(
             )
 
             if (details.portfolioInstruments.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(WarmStoneSurfaceVariant.copy(alpha = 0.50f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Состав портфеля в вашем расчёте",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MutedSageOnSurfaceVariant
-                    )
-                    details.portfolioInstruments.forEach { (name, sharePct) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 13.sp,
-                                    lineHeight = 17.sp
-                                ),
-                                color = CharcoalOnBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            )
-                            Text(
-                                text = "$sharePct%",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = EmeraldPrimary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                val slices = remember(details.portfolioInstruments, details.monthlyReplenishment, details.initialCapital) {
+                    val baseAmount = if (details.monthlyReplenishment > 0.0) {
+                        details.monthlyReplenishment
+                    } else {
+                        details.initialCapital
+                    }
+                    val suffix = if (details.monthlyReplenishment > 0.0) "/мес" else ""
+                    details.portfolioInstruments.map { (name, sharePct) ->
+                        PortfolioSliceItem(
+                            name = name,
+                            sharePercent = sharePct.toDouble(),
+                            amountRub = if (baseAmount > 0.0) baseAmount * sharePct / 100.0 else null,
+                            amountSuffix = suffix
+                        )
                     }
                 }
+                PortfolioCompositionDiagramBlock(
+                    slices = slices,
+                    sectionLabel = "СТРУКТУРА ПОРТФЕЛЯ ПО АКТИВАМ",
+                    centerValue = "~$yieldStr",
+                    centerCaption = "ожид. доходность",
+                    testTagPrefix = "main_goal_portfolio"
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

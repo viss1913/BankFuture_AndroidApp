@@ -78,6 +78,7 @@ data class PostCalcGoalBalancerState(
     val clientFirstName: String? = null,
     val freeBeforePlan: Double = 0.0,
     val totalMonthlyPayment: Double = 0.0,
+    val initialTotalMonthlyPayment: Double = totalMonthlyPayment,
     val excludedFixedMonthly: Double = 0.0,
     val hasExcludedReserveOrLife: Boolean = false,
     val loadOfFreeCashflowPct: Int = 0,
@@ -292,11 +293,12 @@ object PostCalcGoalBalancerEngine {
         val loadPct = computeLoadPct(effectiveFree, effectiveTotal)
 
         return PostCalcGoalBalancerState(
-            stage = PostCalcBalancerStage.DECISION,
+            stage = PostCalcBalancerStage.TUNING,
             entryScenario = scenario,
             clientFirstName = dashboard.greetingFirstName,
             freeBeforePlan = effectiveFree,
             totalMonthlyPayment = effectiveTotal,
+            initialTotalMonthlyPayment = effectiveTotal,
             excludedFixedMonthly = excludedFixedMonthly,
             hasExcludedReserveOrLife = hasExcludedReserveOrLife,
             loadOfFreeCashflowPct = loadPct,
@@ -560,13 +562,13 @@ object PostCalcGoalBalancerEngine {
                 ?: item.monthlyReplenishment
             item.copy(
                 monthlyReplenishment = nextMonthly,
-                amountInputText = item.amountValue.toString(),
-                termInputText = item.termYears.toString(),
+                amountInputText = item.amountInputText.ifBlank { item.amountValue.toString() },
+                termInputText = item.termInputText.ifBlank { item.termYears.toString() },
                 lastRecalculatedAmountValue = item.amountValue,
                 lastRecalculatedTermYears = item.termYears
             )
         }.sortedWith(
-            compareByDescending<TunableGoalItem> { it.monthlyReplenishment }
+            compareByDescending<TunableGoalItem> { it.initialMonthlyReplenishment }
                 .thenBy { it.goalIndex }
         )
 

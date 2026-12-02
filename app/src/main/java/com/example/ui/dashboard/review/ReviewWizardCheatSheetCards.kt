@@ -114,10 +114,10 @@ fun WizardSummaryCheatSheetCards(
         Text(
             text = "КОРОТКО ПО ВАШЕМУ ПЛАНУ",
             style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 0.85.sp,
+                letterSpacing = 1.0.sp,
                 fontWeight = FontWeight.Bold
             ),
-            color = BrassSecondary,
+            color = androidx.compose.ui.graphics.Color(0xFFE5C478),
             modifier = Modifier.padding(horizontal = 4.dp)
         )
 
@@ -185,27 +185,29 @@ fun WizardSummaryCheatSheetCards(
             isEmpty = initialPortfolioLines.isEmpty(),
             testTag = "cheatsheet_initial_portfolio_card"
         ) {
-            initialPortfolioLines.forEachIndexed { idx, line ->
-                if (idx > 0) {
-                    HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.65f))
+            val initialSlices = remember(initialPortfolioLines) {
+                initialPortfolioLines.map { line ->
+                    PortfolioSliceItem(
+                        name = line.name,
+                        sharePercent = line.sharePercent ?: 0.0,
+                        amountRub = line.amount.takeIf { it > 0.0 },
+                        amountSuffix = "",
+                        yieldPercent = line.yieldPercent
+                    )
                 }
-                val shareSubtitle = line.sharePercent?.takeIf { it > 0.0 }?.let { pct ->
-                    "Доля в портфеле ${formatPercent(pct)}"
-                }
-                val yieldBadge = line.yieldPercent?.takeIf { it > 0.0 }?.let { y ->
-                    "~${formatPercent(y)} год."
-                }
-                CheatSheetSimpleRow(
-                    title = line.name,
-                    subtitle = shareSubtitle,
-                    value = if (line.amount > 0.0) {
-                        OnboardingFormatters.formatRub(line.amount)
-                    } else {
-                        line.sharePercent?.let { formatPercent(it) } ?: "—"
-                    },
-                    badge = yieldBadge
-                )
             }
+            val totalInitSum = initialPortfolioLines.sumOf { it.amount }
+            PortfolioCompositionDiagramBlock(
+                slices = initialSlices,
+                sectionLabel = "РАСПРЕДЕЛЕНИЕ СТАРТОВОГО КАПИТАЛА",
+                centerValue = if (totalInitSum > 0.0) {
+                    OnboardingFormatters.formatRub(totalInitSum)
+                } else {
+                    "${initialSlices.size}"
+                },
+                centerCaption = if (totalInitSum > 0.0) "на старте" else "активов",
+                testTagPrefix = "cheatsheet_initial_portfolio"
+            )
         }
 
         // 4. Портфель пополнения на ближайший месяц
@@ -216,27 +218,29 @@ fun WizardSummaryCheatSheetCards(
             isEmpty = monthlyPortfolioLines.isEmpty(),
             testTag = "cheatsheet_monthly_portfolio_card"
         ) {
-            monthlyPortfolioLines.forEachIndexed { idx, line ->
-                if (idx > 0) {
-                    HorizontalDivider(color = SubtleHairlineOutline.copy(alpha = 0.65f))
+            val monthlySlices = remember(monthlyPortfolioLines) {
+                monthlyPortfolioLines.map { line ->
+                    PortfolioSliceItem(
+                        name = line.name,
+                        sharePercent = line.sharePercent ?: 0.0,
+                        amountRub = line.amount.takeIf { it > 0.0 },
+                        amountSuffix = "/мес",
+                        yieldPercent = line.yieldPercent
+                    )
                 }
-                val shareSubtitle = line.sharePercent?.takeIf { it > 0.0 }?.let { pct ->
-                    "Доля пополнения ${formatPercent(pct)}"
-                }
-                val yieldBadge = line.yieldPercent?.takeIf { it > 0.0 }?.let { y ->
-                    "~${formatPercent(y)} год."
-                }
-                CheatSheetSimpleRow(
-                    title = line.name,
-                    subtitle = shareSubtitle,
-                    value = if (line.amount > 0.0) {
-                        "${OnboardingFormatters.formatRub(line.amount)}/мес"
-                    } else {
-                        line.sharePercent?.let { formatPercent(it) } ?: "—"
-                    },
-                    badge = yieldBadge
-                )
             }
+            val totalMonthlySum = monthlyPortfolioLines.sumOf { it.amount }
+            PortfolioCompositionDiagramBlock(
+                slices = monthlySlices,
+                sectionLabel = "ЕЖЕМЕСЯЧНЫЕ ПОКУПКИ ПО ПОРТФЕЛЮ",
+                centerValue = if (totalMonthlySum > 0.0) {
+                    OnboardingFormatters.formatRub(totalMonthlySum)
+                } else {
+                    "${monthlySlices.size}"
+                },
+                centerCaption = if (totalMonthlySum > 0.0) "в месяц" else "активов",
+                testTagPrefix = "cheatsheet_monthly_portfolio"
+            )
         }
     }
 }
@@ -328,19 +332,17 @@ private fun CheatSheetSimpleRow(
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
-                    lineHeight = 18.sp
+                    lineHeight = 19.sp
                 ),
                 color = CharcoalOnBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 4
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 15.sp),
                     color = MutedSageOnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }

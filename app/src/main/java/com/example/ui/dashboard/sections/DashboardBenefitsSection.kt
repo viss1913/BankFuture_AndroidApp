@@ -1,6 +1,7 @@
 package com.example.ui.dashboard.sections
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -28,13 +30,7 @@ import com.example.data.model.CalculationResponse
 import com.example.data.model.ClientDashboardData
 import com.example.ui.dashboard.PortfolioAnalytics
 import com.example.ui.dashboard.ReportUiState
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -64,14 +60,20 @@ fun DashboardBenefitsSection(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // State support & tax deductions hero card
+        val heroBrush = Brush.linearGradient(
+            colors = listOf(Color(0xFF17202E), Color(0xFF111722), Color(0xFF1A222E))
+        )
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = EmeraldPrimary,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.5f)),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(heroBrush)
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
@@ -81,10 +83,10 @@ fun DashboardBenefitsSection(
                         "НАЛОГОВЫЕ ВЫЧЕТЫ И ЛЬГОТЫ"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 0.8.sp,
+                        letterSpacing = 0.9.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = Color(0xFFE6CA8B)
+                    color = ObsidianPalette.Gold
                 )
                 Text(
                     text = if (totalBenefit > 0.0) {
@@ -96,7 +98,7 @@ fun DashboardBenefitsSection(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = if (totalBenefit > 0.0) 27.sp else 21.sp
                     ),
-                    color = IvoryOnPrimary
+                    color = if (totalBenefit > 0.0) ObsidianPalette.Emerald else ObsidianPalette.TextPrimary
                 )
                 Text(
                     text = if (totalBenefit > 0.0) {
@@ -104,10 +106,10 @@ fun DashboardBenefitsSection(
                             .takeIf { it.isNotBlank() } ?: "налоговые вычеты"
                         "Расчётный эффект на горизонте плана: $parts."
                     } else {
-                        "В текущем итоговом портфеле используются классические рыночные инструменты (акции, облигации, депозиты), по которым софинансирование ПДС и налоговые вычеты не начисляются."
+                        "В текущем итоговом портфеле используются классические рыночные инструменты (фонды, акции, облигации), по которым софинансирование ПДС и налоговые вычеты на взносы не начисляются."
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFC8D7D0)
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    color = ObsidianPalette.TextSecondary
                 )
             }
         }
@@ -115,8 +117,8 @@ fun DashboardBenefitsSection(
         // Breakdown card — only shows real verified items
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -130,13 +132,13 @@ fun DashboardBenefitsSection(
                     Icon(
                         imageVector = Icons.Outlined.AccountBalance,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "Структура налоговых выгод",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = CharcoalOnBackground
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
 
@@ -179,17 +181,17 @@ fun DashboardBenefitsSection(
                     }
                 } else {
                     Text(
-                        text = "По обычным брокерским счетам с акциями и облигациями, а также по банковским вкладам софинансирование и налоговые вычеты на взносы не предусмотрены. Вычеты появляются только при использовании ИИС, ПДС или долгосрочного НСЖ.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedSageOnSurfaceVariant
+                        text = "По обычным брокерским счетам софинансирование и налоговые вычеты на взносы не предусмотрены. Вычеты появляются при использовании ИИС, ПДС или долгосрочного НСЖ.",
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                        color = ObsidianPalette.TextSecondary
                     )
                 }
 
-                HorizontalDivider(color = SubtleHairlineOutline)
+                HorizontalDivider(color = ObsidianPalette.BorderSubtle)
                 Text(
                     text = "Расчёт выполняется строго по инструментам, фактически включённым в ваш финансовый план, без искусственных надбавок.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedSageOnSurfaceVariant
+                    color = ObsidianPalette.TextMuted
                 )
             }
         }
@@ -221,7 +223,7 @@ private fun BenefitLineRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MutedSageOnSurfaceVariant,
+            color = ObsidianPalette.TextSecondary,
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 10.dp)
@@ -229,7 +231,7 @@ private fun BenefitLineRow(
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = EmeraldPrimary,
+            color = ObsidianPalette.Emerald,
             maxLines = 1,
             softWrap = false
         )

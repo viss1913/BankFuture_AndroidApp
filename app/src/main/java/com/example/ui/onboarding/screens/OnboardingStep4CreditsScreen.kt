@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -58,6 +60,7 @@ import com.example.ui.onboarding.components.AthenaChoreographyState
 import com.example.ui.onboarding.components.AthenaEditorialStepHeader
 import com.example.ui.onboarding.components.AthenaScripts
 import com.example.ui.onboarding.components.AthenaStepUiReveal
+import com.example.ui.onboarding.components.LocalOnboardingFocusAutoScroll
 import com.example.ui.onboarding.components.ThousandSeparatorVisualTransformation
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.CharcoalOnBackground
@@ -351,10 +354,12 @@ private fun CompactCreditField(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    val autoScroll = LocalOnboardingFocusAutoScroll.current
     var isFocused by remember { mutableStateOf(false) }
+    var fieldCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Column(
-        modifier = modifier,
+        modifier = modifier.onGloballyPositioned { fieldCoords = it },
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
@@ -414,7 +419,13 @@ private fun CompactCreditField(
                         cursorBrush = SolidColor(EmeraldPrimary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { isFocused = it.isFocused }
+                            .onFocusChanged { focusState ->
+                                val nowFocused = focusState.isFocused
+                                if (nowFocused != isFocused) {
+                                    isFocused = nowFocused
+                                    autoScroll?.onFieldFocusChanged(nowFocused, fieldCoords, 12.dp)
+                                }
+                            }
                             .testTag(testTag)
                     )
                 }

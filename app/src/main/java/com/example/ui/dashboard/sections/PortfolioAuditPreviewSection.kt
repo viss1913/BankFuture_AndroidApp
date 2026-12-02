@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Percent
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,16 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ClientDashboardData
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -86,16 +78,12 @@ fun PortfolioAuditPreviewSection(
     ) {
         // Editorial Preview Hero Banner
         val heroGradient = Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF0A2C20),
-                EmeraldPrimary,
-                Color(0xFF154735)
-            )
+            colors = listOf(Color(0xFF17202E), Color(0xFF111722), Color(0xFF1B2331))
         )
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = Color.Transparent,
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.50f)),
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -110,8 +98,8 @@ fun PortfolioAuditPreviewSection(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFFF6D58E).copy(alpha = 0.20f),
-                        border = BorderStroke(0.8.dp, Color(0xFFF6D58E).copy(alpha = 0.45f))
+                        color = ObsidianPalette.GoldSoft,
+                        border = BorderStroke(0.8.dp, ObsidianPalette.BorderGold)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -121,7 +109,7 @@ fun PortfolioAuditPreviewSection(
                             Icon(
                                 imageVector = Icons.Outlined.AutoAwesome,
                                 contentDescription = null,
-                                tint = Color(0xFFF6D58E),
+                                tint = ObsidianPalette.Gold,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
@@ -131,7 +119,7 @@ fun PortfolioAuditPreviewSection(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 10.sp
                                 ),
-                                color = Color(0xFFF6D58E)
+                                color = ObsidianPalette.Gold
                             )
                         }
                     }
@@ -142,20 +130,20 @@ fun PortfolioAuditPreviewSection(
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = IvoryOnPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
 
                 Text(
                     text = "Скоро вы сможете загружать брокерский отчёт (PDF / Excel) в один клик, чтобы автоматически проверить состав бумаг, скрытые комиссии, налоговую нагрузку и риски.",
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                    color = IvoryOnPrimary.copy(alpha = 0.86f)
+                    color = ObsidianPalette.TextSecondary
                 )
 
                 // Contextual mini-summary from active client's PFP
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.09f),
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
+                    color = ObsidianPalette.InsetSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -168,24 +156,24 @@ fun PortfolioAuditPreviewSection(
                             Text(
                                 text = "Текущий капитал",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFC8D7D0)
+                                color = ObsidianPalette.TextMuted
                             )
                             Text(
                                 text = OnboardingFormatters.formatRub(totalInitialCapital),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = IvoryOnPrimary
+                                color = ObsidianPalette.TextPrimary
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = "Риск-профиль",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFC8D7D0)
+                                color = ObsidianPalette.TextMuted
                             )
                             Text(
                                 text = riskLabel ?: "По целям ПФП",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFF6D58E),
+                                color = ObsidianPalette.Gold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -198,8 +186,8 @@ fun PortfolioAuditPreviewSection(
         // What the module will audit
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = PureCardSurface,
-            border = BorderStroke(1.dp, SubtleHairlineOutline),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -213,13 +201,13 @@ fun PortfolioAuditPreviewSection(
                     Icon(
                         imageVector = Icons.Outlined.FactCheck,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "Что проверит модуль аудита",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                 }
 
@@ -246,11 +234,11 @@ fun PortfolioAuditPreviewSection(
             }
         }
 
-        // Working Action Card (No dead-end UI)
+        // Working Action Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = ParchmentGoldContainer.copy(alpha = 0.58f),
-            border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.45f)),
+            color = ObsidianPalette.CardSurfaceElevated,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -260,17 +248,21 @@ fun PortfolioAuditPreviewSection(
                 Text(
                     text = "Не хотите ждать? Разберите портфель прямо сейчас",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = CharcoalOnBackground
+                    color = ObsidianPalette.TextPrimary
                 )
                 Text(
                     text = "Афина уже видит ваш план (${dashboard.displayName}) и может разобрать текущие активы, риски и налоговые льготы в живом диалоге.",
                     style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                    color = MutedSageOnSurfaceVariant
+                    color = ObsidianPalette.TextSecondary
                 )
 
                 Button(
                     onClick = { onDiscussPortfolioWithAthena(auditPrompt) },
                     shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianPalette.Gold,
+                        contentColor = ObsidianPalette.GoldInk
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -284,6 +276,7 @@ fun PortfolioAuditPreviewSection(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Разобрать портфель с Афиной",
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -292,6 +285,10 @@ fun PortfolioAuditPreviewSection(
                 OutlinedButton(
                     onClick = onOpenPfpPortfolio,
                     shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = ObsidianPalette.Gold
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -318,8 +315,8 @@ private fun AuditFeatureRow(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = WarmStoneSurfaceVariant.copy(alpha = 0.52f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.InsetSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -332,13 +329,13 @@ private fun AuditFeatureRow(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .background(MintSageContainer, CircleShape),
+                    .background(ObsidianPalette.GoldSoft, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = EmeraldPrimary,
+                    tint = ObsidianPalette.Gold,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -349,12 +346,12 @@ private fun AuditFeatureRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = CharcoalOnBackground
+                    color = ObsidianPalette.TextPrimary
                 )
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                    color = MutedSageOnSurfaceVariant
+                    color = ObsidianPalette.TextSecondary
                 )
             }
         }

@@ -104,18 +104,12 @@ import com.example.ui.dashboard.sections.HomeCashflowBalanceCard
 import com.example.ui.dashboard.sections.HomeFinancialPlanCard
 import com.example.ui.dashboard.sections.HomeUpcomingEventsCard
 import com.example.ui.dashboard.sections.PortfolioAuditPreviewSection
+import com.example.ui.onboarding.components.DesignConceptsEntryPill
 import com.example.ui.onboarding.risk.RiskProfileAdvisor
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EditorialBotanicalCanvas
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
+import com.example.ui.theme.QuestionnaireStageCanvas
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
 
 data class AthenaChatCallbacks(
     val onOpenChat: () -> Unit,
@@ -177,7 +171,8 @@ fun ClientPfpDashboardScreen(
     checkInState: MonthlyCheckInUiState,
     checkInCallbacks: MonthlyCheckInCallbacks,
     homeBriefing: AthenaHomeBriefingState = AthenaHomeBriefingState(),
-    onRefreshHomeBriefing: (() -> Unit)? = null
+    onRefreshHomeBriefing: (() -> Unit)? = null,
+    onOpenDesignConcepts: () -> Unit = {}
 ) {
     val dashboard = state.dashboard
     val calculation = dashboard?.calculation
@@ -270,7 +265,11 @@ fun ClientPfpDashboardScreen(
         }
     }
 
-    EditorialBotanicalCanvas(modifier = Modifier.fillMaxSize()) {
+    val obsidianTokens = remember {
+        QuestionnaireStyleTokens.forStyle(QuestionnaireVisualStyle.OBSIDIAN_GOLD)
+    }
+
+    QuestionnaireStageCanvas(tokens = obsidianTokens, modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
@@ -322,6 +321,7 @@ fun ClientPfpDashboardScreen(
                                     onOpenNotifications = {
                                         checkInCallbacks.onOpenCheckIn(MonthlyCheckInStep.REPLENISHMENTS)
                                     },
+                                    onOpenDesignConcepts = onOpenDesignConcepts,
                                     onOpenProfile = onOpenProfile,
                                     onBackToClients = onBack
                                 )
@@ -355,7 +355,7 @@ fun ClientPfpDashboardScreen(
                                     .padding(48.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(color = EmeraldPrimary)
+                                CircularProgressIndicator(color = ObsidianPalette.Gold)
                             }
                         }
                     } else if (dashboard != null) {
@@ -495,19 +495,10 @@ fun ClientPfpDashboardScreen(
                                                     )
 
                                                     when (state.selectedPortfolioTab) {
-                                                        PortfolioSubTab.STRUCTURE -> Column(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                                                        ) {
-                                                            DashboardBudgetHealthCard(
-                                                                dashboard = dashboard,
-                                                                totalPlanMonthly = totalMonthly
-                                                            )
-                                                            DashboardOverviewSection(
-                                                                dashboard = dashboard,
-                                                                calculation = calculation
-                                                            )
-                                                        }
+                                                        PortfolioSubTab.STRUCTURE -> DashboardOverviewSection(
+                                                            dashboard = dashboard,
+                                                            calculation = calculation
+                                                        )
 
                                                         PortfolioSubTab.PRODUCTS -> DashboardProductsSection(
                                                             dashboard = dashboard,
@@ -707,6 +698,7 @@ private fun HomeDesignerTopHeader(
     hasNotificationDot: Boolean,
     showBackToClients: Boolean,
     onOpenNotifications: () -> Unit,
+    onOpenDesignConcepts: () -> Unit,
     onOpenProfile: () -> Unit,
     onBackToClients: () -> Unit
 ) {
@@ -724,102 +716,102 @@ private fun HomeDesignerTopHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    if (showBackToClients) {
-                        Surface(
-                            onClick = onBackToClients,
-                            shape = CircleShape,
-                            color = PureCardSurface,
-                            border = BorderStroke(1.dp, SubtleHairlineOutline),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("home_back_to_clients_btn")
-                        ) {
-                            Box(
-                                modifier = Modifier.size(34.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "К списку клиентов",
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                    }
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
-                        contentDescription = "Family Office",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                    )
-                    Text(
-                        text = "Family Office",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        ),
-                        color = CharcoalOnBackground
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("home_notifications_btn")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.NotificationsNone,
-                                contentDescription = "Уведомления и сверка месяца",
-                                tint = CharcoalOnBackground,
-                                modifier = Modifier.size(23.dp)
-                            )
-                            if (hasNotificationDot) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 1.dp, y = (-1).dp)
-                                        .clip(CircleShape)
-                                        .background(BrassSecondary)
-                                )
-                            }
-                        }
-                    }
-
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                if (showBackToClients) {
                     Surface(
-                        onClick = onOpenProfile,
+                        onClick = onBackToClients,
                         shape = CircleShape,
-                        color = WarmStoneSurfaceVariant,
-                        border = BorderStroke(1.dp, SubtleHairlineOutline),
+                        color = ObsidianPalette.CardSurface,
+                        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .testTag("dashboard_profile_btn")
+                            .testTag("home_back_to_clients_btn")
                     ) {
                         Box(
                             modifier = Modifier.size(34.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AccountCircle,
-                                contentDescription = "Профиль кабинета",
-                                tint = EmeraldPrimary,
-                                modifier = Modifier.size(22.dp)
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "К списку клиентов",
+                                tint = ObsidianPalette.Gold,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
+                }
+                Image(
+                    painter = painterResource(id = R.drawable.ic_pfp_emblem_1795246804215),
+                    contentDescription = "Family Office",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                )
+                Text(
+                    text = "Family Office",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    ),
+                    color = ObsidianPalette.TextPrimary
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                IconButton(
+                    onClick = onOpenNotifications,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_notifications_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.NotificationsNone,
+                            contentDescription = "Уведомления и сверка месяца",
+                            tint = ObsidianPalette.TextPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (hasNotificationDot) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 1.dp, y = (-1).dp)
+                                    .clip(CircleShape)
+                                    .background(ObsidianPalette.Gold)
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = onOpenProfile,
+                    shape = CircleShape,
+                    color = ObsidianPalette.CardSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("dashboard_profile_btn")
+                ) {
+                    Box(
+                        modifier = Modifier.size(34.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountCircle,
+                            contentDescription = "Профиль кабинета",
+                            tint = ObsidianPalette.Gold,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -854,14 +846,14 @@ private fun PfpGoalsTopHeader(
                         lineHeight = 31.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = CharcoalOnBackground,
+                    color = ObsidianPalette.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Финансовые планы и накопления",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MutedSageOnSurfaceVariant,
+                    color = ObsidianPalette.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -872,7 +864,7 @@ private fun PfpGoalsTopHeader(
             Surface(
                 onClick = onAddGoal,
                 shape = RoundedCornerShape(999.dp),
-                color = EmeraldPrimary,
+                color = ObsidianPalette.Gold,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("pfp_quick_add_goal_btn")
@@ -885,7 +877,7 @@ private fun PfpGoalsTopHeader(
                     Icon(
                         imageVector = Icons.Outlined.Add,
                         contentDescription = null,
-                        tint = IvoryOnPrimary,
+                        tint = ObsidianPalette.GoldInk,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -894,7 +886,7 @@ private fun PfpGoalsTopHeader(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.5.sp
                         ),
-                        color = IvoryOnPrimary,
+                        color = ObsidianPalette.GoldInk,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -936,8 +928,8 @@ private fun SecondaryTabTopHeader(
                     Surface(
                         onClick = onBack,
                         shape = CircleShape,
-                        color = PureCardSurface,
-                        border = BorderStroke(1.dp, SubtleHairlineOutline),
+                        color = ObsidianPalette.CardSurface,
+                        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("secondary_header_back_btn")
@@ -949,7 +941,7 @@ private fun SecondaryTabTopHeader(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Назад",
-                                tint = EmeraldPrimary,
+                                tint = ObsidianPalette.Gold,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -962,7 +954,7 @@ private fun SecondaryTabTopHeader(
                             fontWeight = FontWeight.Bold,
                             fontSize = 23.sp
                         ),
-                        color = EmeraldPrimary,
+                        color = ObsidianPalette.TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -970,7 +962,7 @@ private fun SecondaryTabTopHeader(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedSageOnSurfaceVariant,
+                            color = ObsidianPalette.TextSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -991,14 +983,14 @@ private fun SecondaryTabTopHeader(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Обновить данные ПФП",
-                        tint = EmeraldPrimary
+                        tint = ObsidianPalette.TextSecondary
                     )
                 }
                 Surface(
                     onClick = onOpenProfile,
                     shape = CircleShape,
-                    color = WarmStoneSurfaceVariant,
-                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    color = ObsidianPalette.CardSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("secondary_profile_btn")
@@ -1010,7 +1002,7 @@ private fun SecondaryTabTopHeader(
                         Icon(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = "Профиль кабинета",
-                            tint = EmeraldPrimary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1034,8 +1026,8 @@ private fun DashboardStatusBanners(
     if (state.isRunningAutoRollover) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MintSageContainer.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderEmerald),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("dashboard_auto_rollover_loading")
@@ -1046,14 +1038,14 @@ private fun DashboardStatusBanners(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CircularProgressIndicator(
-                    color = EmeraldPrimary,
+                    color = ObsidianPalette.Emerald,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "Актуализируем план за прошедший месяц...",
                     style = MaterialTheme.typography.labelLarge,
-                    color = EmeraldPrimary
+                    color = ObsidianPalette.TextPrimary
                 )
             }
         }
@@ -1063,8 +1055,8 @@ private fun DashboardStatusBanners(
         Surface(
             onClick = onDismissAutoRolloverBanner,
             shape = RoundedCornerShape(16.dp),
-            color = MintSageContainer.copy(alpha = 0.85f),
-            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.30f)),
+            color = ObsidianPalette.CardSurface,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderEmerald),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("dashboard_auto_rollover_banner")
@@ -1077,7 +1069,7 @@ private fun DashboardStatusBanners(
                 Icon(
                     imageVector = Icons.Outlined.AutoAwesome,
                     contentDescription = null,
-                    tint = EmeraldPrimary,
+                    tint = ObsidianPalette.Emerald,
                     modifier = Modifier
                         .padding(top = 1.dp)
                         .size(18.dp)
@@ -1089,12 +1081,12 @@ private fun DashboardStatusBanners(
                     Text(
                         text = rolloverMsg,
                         style = MaterialTheme.typography.labelLarge,
-                        color = EmeraldPrimary
+                        color = ObsidianPalette.TextPrimary
                     )
                     Text(
                         text = "Нажмите, чтобы скрыть",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedSageOnSurfaceVariant
+                        color = ObsidianPalette.TextMuted
                     )
                 }
             }
@@ -1115,8 +1107,8 @@ private fun DashboardStatusBanners(
         Surface(
             onClick = onDismissGoalEditSuccess,
             shape = RoundedCornerShape(16.dp),
-            color = MintSageContainer,
-            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.30f)),
+            color = ObsidianPalette.EmeraldSoft,
+            border = BorderStroke(1.dp, ObsidianPalette.BorderEmerald),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("dashboard_goal_recalc_success_banner")
@@ -1129,13 +1121,13 @@ private fun DashboardStatusBanners(
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = EmeraldPrimary,
+                    tint = ObsidianPalette.Emerald,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = successMsg,
                     style = MaterialTheme.typography.labelLarge,
-                    color = EmeraldPrimary,
+                    color = ObsidianPalette.TextPrimary,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1156,8 +1148,8 @@ private fun TwoWaySegmentedBar(
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = WarmStoneSurfaceVariant.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, SubtleHairlineOutline),
+        color = ObsidianPalette.InsetSurface,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -1195,9 +1187,8 @@ private fun SegmentedPillChoice(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) PureCardSurface else Color.Transparent,
-        shadowElevation = if (selected) 1.dp else 0.dp,
-        border = if (selected) BorderStroke(0.8.dp, SubtleHairlineOutline) else null,
+        color = if (selected) ObsidianPalette.CardSurfaceElevated else Color.Transparent,
+        border = if (selected) BorderStroke(0.9.dp, ObsidianPalette.BorderGold) else null,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag(testTag)
@@ -1213,7 +1204,7 @@ private fun SegmentedPillChoice(
                     lineHeight = 16.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
-                color = if (selected) EmeraldPrimary else MutedSageOnSurfaceVariant,
+                color = if (selected) ObsidianPalette.Gold else ObsidianPalette.TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -1230,8 +1221,8 @@ private fun SemiAnnualRebalanceBannerCard(
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ParchmentGoldContainer.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.55f)),
+        color = ObsidianPalette.CardSurfaceElevated,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("dashboard_rebalance_banner")
@@ -1247,12 +1238,12 @@ private fun SemiAnnualRebalanceBannerCard(
                         letterSpacing = 0.7.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = BrassSecondary
+                    color = ObsidianPalette.Gold
                 )
                 Text(
                     text = "Пора проверить цели и ребалансировать портфель",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = CharcoalOnBackground
+                    color = ObsidianPalette.TextPrimary
                 )
                 Text(
                     text = if (prompt.glidePathSuggestionsCount > 0) {
@@ -1261,7 +1252,7 @@ private fun SemiAnnualRebalanceBannerCard(
                         "Прошло полгода с последней сверки. Можно скорректировать цели или оставить план без изменений."
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedSageOnSurfaceVariant
+                    color = ObsidianPalette.TextSecondary
                 )
             }
             Row(
@@ -1271,6 +1262,10 @@ private fun SemiAnnualRebalanceBannerCard(
                 Button(
                     onClick = onReviewClick,
                     shape = RoundedCornerShape(999.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = ObsidianPalette.Gold,
+                        contentColor = ObsidianPalette.GoldInk
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -1287,6 +1282,10 @@ private fun SemiAnnualRebalanceBannerCard(
                 OutlinedButton(
                     onClick = onSnoozeClick,
                     shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        contentColor = ObsidianPalette.TextSecondary
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -1312,8 +1311,8 @@ private fun AthenaReviewWizardLaunchBanner(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = MintSageContainer.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+        color = ObsidianPalette.CardSurfaceElevated,
+        border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -1328,7 +1327,8 @@ private fun AthenaReviewWizardLaunchBanner(
         ) {
             Surface(
                 shape = CircleShape,
-                color = EmeraldPrimary
+                color = ObsidianPalette.GoldSoft,
+                border = BorderStroke(1.dp, ObsidianPalette.BorderGold)
             ) {
                 Box(
                     modifier = Modifier.size(36.dp),
@@ -1337,7 +1337,7 @@ private fun AthenaReviewWizardLaunchBanner(
                     Icon(
                         imageVector = Icons.Outlined.AutoAwesome,
                         contentDescription = null,
-                        tint = IvoryOnPrimary,
+                        tint = ObsidianPalette.Gold,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1349,7 +1349,7 @@ private fun AthenaReviewWizardLaunchBanner(
                 Text(
                     text = "Пошаговая презентация плана от Афины",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = EmeraldPrimary,
+                    color = ObsidianPalette.TextPrimary,
                     maxLines = 2
                 )
                 val stageWord = when {
@@ -1361,7 +1361,7 @@ private fun AthenaReviewWizardLaunchBanner(
                 Text(
                     text = "Афина простыми словами разберёт $stepsCount $stageWord пирамиды",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedSageOnSurfaceVariant,
+                    color = ObsidianPalette.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1369,7 +1369,7 @@ private fun AthenaReviewWizardLaunchBanner(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = "Открыть пошаговый обзор",
-                tint = EmeraldPrimary,
+                tint = ObsidianPalette.Gold,
                 modifier = Modifier.size(18.dp)
             )
         }

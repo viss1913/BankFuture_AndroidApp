@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -83,17 +84,18 @@ import com.example.ui.onboarding.OnboardingFormState
 import com.example.ui.onboarding.components.AthenaAdvisorCard
 import com.example.ui.onboarding.components.AthenaPlanCalculationLoader
 import com.example.ui.onboarding.components.AthenaScripts
+import com.example.ui.onboarding.components.DesignConceptsEntryPill
+import com.example.ui.onboarding.components.ProvideOnboardingFocusAutoScroll
 import com.example.ui.onboarding.components.rememberAthenaChoreography
 import com.example.ui.onboarding.goals.GoalFlowSubStep
-import com.example.ui.theme.AlabasterBackground
 import com.example.ui.theme.BrassSecondary
 import com.example.ui.theme.EditorialBotanicalCanvas
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.IvoryOnPrimary
-import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.theme.LocalQuestionnaireTokens
 import com.example.ui.theme.PureCardSurface
+import com.example.ui.theme.QuestionnaireStageCanvas
 import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.WarmStoneSurfaceVariant
 import com.example.util.OnboardingFormatters
 
 @Composable
@@ -127,8 +129,10 @@ fun OnboardingWizardScreen(
     onFinishResult: () -> Unit,
     onCancelVoluntary: () -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenServerConfig: () -> Unit
+    onOpenServerConfig: () -> Unit,
+    onOpenDesignConcepts: () -> Unit = {}
 ) {
+    val tokens = LocalQuestionnaireTokens.current
     val result = state.firstRunResult
     if (result != null) {
         FirstRunResultScreen(
@@ -214,8 +218,12 @@ fun OnboardingWizardScreen(
         transitionKey = choreographyKey,
         message = athenaBody,
         isExternalThinking = state.isSubmitting || state.isLoadingQuestionnaire,
-        thinkingDurationMs = if (state.step == 11) 550L else 750L,
-        pauseAfterTextMs = 260L
+        thinkingDurationMs = when (state.step) {
+            11 -> 1150L
+            7 -> 1350L
+            else -> 1450L
+        },
+        pauseAfterTextMs = 360L
     )
     val isStep1 = state.step == 1
     val isStep2 = state.step == 2
@@ -245,9 +253,9 @@ fun OnboardingWizardScreen(
         isPrimaryButtonVisuallyActive
     }
 
-    EditorialBotanicalCanvas(
+    QuestionnaireStageCanvas(
         modifier = Modifier.fillMaxSize(),
-        showLeaf = isStep1
+        tokens = tokens
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -255,9 +263,9 @@ fun OnboardingWizardScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 Surface(
-                    color = AlabasterBackground.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, SubtleHairlineOutline),
-                    shadowElevation = 6.dp
+                    color = tokens.bottomBarSurface,
+                    border = BorderStroke(1.dp, tokens.bottomBarBorder),
+                    shadowElevation = if (tokens.isDarkCanvas) 0.dp else 6.dp
                 ) {
                     val hideBottomNextOnGoalSuggestion = state.step == 7 &&
                         state.goalFlowSubStep == GoalFlowSubStep.AI_SUGGESTIONS &&
@@ -297,10 +305,10 @@ fun OnboardingWizardScreen(
                                 enabled = !state.isSubmitting,
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = PureCardSurface,
-                                    contentColor = EmeraldPrimary
+                                    containerColor = tokens.secondaryBtnContainer,
+                                    contentColor = tokens.secondaryBtnContent
                                 ),
-                                border = BorderStroke(1.2.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                                border = BorderStroke(1.2.dp, tokens.secondaryBtnBorder),
                                 contentPadding = PaddingValues(
                                     horizontal = if (compactBackBtn) 16.dp else 18.dp,
                                     vertical = 10.dp
@@ -341,17 +349,17 @@ fun OnboardingWizardScreen(
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (isPrimaryButtonVisuallyActive) {
-                                        EmeraldPrimary
+                                        tokens.ctaContainer
                                     } else {
-                                        EmeraldPrimary.copy(alpha = 0.22f)
+                                        tokens.ctaDisabledContainer
                                     },
                                     contentColor = if (isPrimaryButtonVisuallyActive) {
-                                        IvoryOnPrimary
+                                        tokens.ctaContent
                                     } else {
-                                        EmeraldPrimary.copy(alpha = 0.50f)
+                                        tokens.ctaDisabledContent
                                     },
-                                    disabledContainerColor = EmeraldPrimary.copy(alpha = 0.22f),
-                                    disabledContentColor = EmeraldPrimary.copy(alpha = 0.50f)
+                                    disabledContainerColor = tokens.ctaDisabledContainer,
+                                    disabledContentColor = tokens.ctaDisabledContent
                                 ),
                                 elevation = ButtonDefaults.buttonElevation(
                                     defaultElevation = if (isPrimaryButtonVisuallyActive) 4.dp else 0.dp,
@@ -372,7 +380,7 @@ fun OnboardingWizardScreen(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(20.dp),
                                         strokeWidth = 2.dp,
-                                        color = IvoryOnPrimary
+                                        color = tokens.ctaContent
                                     )
                                 } else if (state.step < state.totalSteps) {
                                     Text(
@@ -410,96 +418,61 @@ fun OnboardingWizardScreen(
         ) { innerPadding ->
             val wizardScrollState = rememberScrollState()
             var scrollContentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             LaunchedEffect(state.step) {
                 wizardScrollState.scrollTo(0)
             }
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .statusBarsPadding()
-            ) {
-                val viewportHeight = maxHeight
-                Column(
+            ProvideOnboardingFocusAutoScroll(
+                scrollState = wizardScrollState,
+                resetKey = state.step
+            ) { autoScrollController ->
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(wizardScrollState)
-                        .heightIn(min = viewportHeight)
-                        .padding(horizontal = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(innerPadding)
+                        .statusBarsPadding()
                 ) {
+                    val viewportHeight = maxHeight
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 580.dp)
-                            .onGloballyPositioned { coords ->
-                                scrollContentCoords = coords
-                            }
-                            .then(
-                                if (isStep1) {
-                                    Modifier.heightIn(min = viewportHeight)
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .padding(top = 6.dp, bottom = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (state.step == 11) 8.dp else 12.dp)
+                            .fillMaxSize()
+                            .verticalScroll(wizardScrollState)
+                            .heightIn(min = viewportHeight)
+                            .padding(horizontal = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Clean header: empty left on Steps 1-8 (no duplicate back button), profile icon on right
-                        val showHeaderBack = !isStep2 && !isStep3 && !isStep4 && !isStep5 && !isStep6 && !isStep7 && !isStep8 && (state.step > 1 || state.isVoluntaryLaunch)
-                        val showTopProgress = !isStep1 && !isStep2 && !isStep3 && !isStep4 && !isStep5 && !isStep6 && !isStep7 && !isStep8
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp)
+                                .onGloballyPositioned { coords ->
+                                    scrollContentCoords = coords
+                                    autoScrollController.containerCoords = coords
+                                }
+                                .then(
+                                    if (isStep1 && !imeVisible) {
+                                        Modifier.heightIn(min = viewportHeight)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(
+                                    top = 6.dp,
+                                    bottom = if (imeVisible || autoScrollController.isDockingActive) 240.dp else 20.dp
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(if (state.step == 11) 8.dp else 12.dp)
+                        ) {
+                        // Minimalist top header: only the profile icon on the top right
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (showHeaderBack) {
-                                Surface(
-                                    onClick = {
-                                        if (state.step > 1) onPrevStep() else onCancelVoluntary()
-                                    },
-                                    enabled = !state.isSubmitting,
-                                    shape = CircleShape,
-                                    color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
-                                    border = BorderStroke(1.dp, SubtleHairlineOutline),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("onboarding_header_back_btn")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(36.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = "Назад",
-                                            tint = EmeraldPrimary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                Spacer(modifier = Modifier.size(36.dp))
-                            }
-
-                            if (showTopProgress) {
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(horizontal = 12.dp)
-                                        .height(3.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                    color = EmeraldPrimary,
-                                    trackColor = SubtleHairlineOutline
-                                )
-                            }
-
                             Surface(
                                 onClick = onOpenProfile,
                                 shape = CircleShape,
-                                color = WarmStoneSurfaceVariant.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, SubtleHairlineOutline),
+                                color = tokens.headerChipSurface,
+                                border = BorderStroke(1.dp, tokens.headerChipBorder),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("onboarding_open_profile_btn")
@@ -511,7 +484,7 @@ fun OnboardingWizardScreen(
                                     Icon(
                                         imageVector = Icons.Default.AccountCircle,
                                         contentDescription = "Профиль кабинета",
-                                        tint = EmeraldPrimary,
+                                        tint = tokens.headerChipContent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -519,8 +492,8 @@ fun OnboardingWizardScreen(
                         }
 
                         if (isStep1) {
-                            val topStep1Space = ((viewportHeight - 430.dp) * 0.20f).coerceIn(12.dp, 44.dp)
-                            val cardGap = ((viewportHeight - 430.dp) * 0.26f).coerceIn(24.dp, 56.dp)
+                            val topStep1Space = ((viewportHeight - 430.dp) * 0.12f).coerceIn(6.dp, 22.dp)
+                            val cardGap = ((viewportHeight - 430.dp) * 0.18f).coerceIn(16.dp, 32.dp)
                             Spacer(modifier = Modifier.height(topStep1Space))
                             InlineFeedbackBanner(message = state.errorMessage)
                             OnboardingStep1IntroScreen(
@@ -711,6 +684,7 @@ fun OnboardingWizardScreen(
                         }
                     }
                 }
+            }
             }
         }
         }

@@ -72,6 +72,7 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.InputUnfocusedOutline
 import com.example.ui.theme.MintSageContainer
 import com.example.ui.theme.MutedSageOnSurfaceVariant
+import com.example.ui.onboarding.components.LocalOnboardingFocusAutoScroll
 import com.example.ui.theme.PureCardSurface
 import com.example.ui.theme.SubtleHairlineOutline
 import com.example.ui.theme.SuccessGreenLight
@@ -90,63 +91,11 @@ fun OnboardingStep4ExpensesScreen(
     choreography: AthenaChoreographyState? = null
 ) {
     val hasChildren = state.children.isNotEmpty()
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val isImeVisible = imeBottomPx > 0
-
+    val autoScroll = LocalOnboardingFocusAutoScroll.current
     val rowCoordsMap = remember { mutableStateMapOf<String, LayoutCoordinates>() }
-    var focusedFieldKey by remember { mutableStateOf<String?>(null) }
-    var wasImeVisible by remember { mutableStateOf(false) }
-    var scrollRequestToken by remember { mutableIntStateOf(0) }
-    var scrollLockActive by remember { mutableStateOf(false) }
 
     val triggerScrollToField: (String) -> Unit = { key ->
-        focusedFieldKey = key
-        scrollLockActive = true
-        scrollRequestToken++
-    }
-
-    LaunchedEffect(isImeVisible) {
-        if (isImeVisible && !wasImeVisible && focusedFieldKey != null) {
-            scrollLockActive = true
-            scrollRequestToken++
-        }
-        wasImeVisible = isImeVisible
-    }
-
-    LaunchedEffect(
-        scrollRequestToken,
-        scrollLockActive,
-        focusedFieldKey,
-        imeBottomPx,
-        scrollState?.maxValue,
-        scrollContentCoords
-    ) {
-        val activeKey = focusedFieldKey ?: return@LaunchedEffect
-        if (!scrollLockActive) return@LaunchedEffect
-        val activeScroll = scrollState ?: return@LaunchedEffect
-        val topMarginPx = with(density) { 12.dp.toPx() }
-        withFrameNanos { }
-        delay(85L)
-        val root = scrollContentCoords
-        val rowCoords = rowCoordsMap[activeKey]
-        if (root != null && rowCoords != null && root.isAttached && rowCoords.isAttached) {
-            val rawTargetY = root.localPositionOf(rowCoords, Offset.Zero).y
-            val desiredScroll = (rawTargetY - topMarginPx).roundToInt().coerceIn(0, activeScroll.maxValue)
-            if (kotlin.math.abs(activeScroll.value - desiredScroll) > 4) {
-                activeScroll.animateScrollTo(
-                    value = desiredScroll,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                )
-            }
-        }
-    }
-
-    LaunchedEffect(scrollRequestToken) {
-        if (scrollRequestToken > 0) {
-            delay(750L)
-            scrollLockActive = false
-        }
+        autoScroll?.requestScrollTo(rowCoordsMap[key], topMarginDp = 12.dp)
     }
 
     val athenaMessage = remember(
@@ -290,11 +239,6 @@ fun OnboardingStep4ExpensesScreen(
                     testTag = "onboarding_expense_other_input"
                 )
             }
-        }
-
-        // Scroll runway while keyboard is visible or focusing so any tapped row glides cleanly to the top
-        if (isImeVisible || scrollLockActive) {
-            Spacer(modifier = Modifier.height(260.dp))
         }
             }
         }

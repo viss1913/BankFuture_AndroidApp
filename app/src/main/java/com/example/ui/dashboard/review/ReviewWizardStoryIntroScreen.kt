@@ -443,8 +443,8 @@ fun WizardStoryIntroScreen(
                     onClick = onStartStory,
                     shape = RoundedCornerShape(28.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = PureCardSurface
+                        containerColor = Color(0xFFE5C478),
+                        contentColor = Color(0xFF14110A)
                     ),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     modifier = Modifier
@@ -457,12 +457,12 @@ fun WizardStoryIntroScreen(
                         .testTag("wizard_start_btn")
                 ) {
                     Text(
-                        text = "Посмотреть, как это устроено",
+                        text = "Посмотреть цели и портфели",
                         style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold
                         ),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -560,8 +560,9 @@ private fun StoryIntroHeroCapitalCard(
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = EmeraldPrimary,
-        shadowElevation = 4.dp,
+        color = Color(0xFF141B26),
+        border = BorderStroke(1.dp, Color(0xFFE5C478).copy(alpha = 0.45f)),
+        shadowElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("story_intro_hero_capital_card")
@@ -572,8 +573,8 @@ private fun StoryIntroHeroCapitalCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF0E4536),
-                            EmeraldPrimary
+                            Color(0xFF1A2231),
+                            Color(0xFF101620)
                         )
                     )
                 )
@@ -591,25 +592,24 @@ private fun StoryIntroHeroCapitalCard(
                         letterSpacing = 0.75.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = Color(0xFFE6CE98)
+                    color = Color(0xFFE5C478)
                 )
                 Text(
                     text = OnboardingFormatters.formatRub(animatedHeroCapital),
                     style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = if (compact) 31.sp else 35.sp,
-                        lineHeight = if (compact) 36.sp else 40.sp,
+                        fontSize = if (compact) 30.sp else 34.sp,
+                        lineHeight = if (compact) 35.sp else 39.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    color = Color(0xFFF6F1E6),
+                    maxLines = 2,
                     modifier = Modifier.testTag("story_intro_hero_amount")
                 )
             }
 
             HorizontalDivider(
                 thickness = 1.dp,
-                color = Color.White.copy(alpha = 0.16f)
+                color = Color(0xFFE5C478).copy(alpha = 0.22f)
             )
 
             Row(
@@ -623,17 +623,17 @@ private fun StoryIntroHeroCapitalCard(
                     Text(
                         text = "На старте",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                        color = Color.White.copy(alpha = 0.68f)
+                        color = Color(0xFFA6B0BE)
                     )
                     Text(
                         text = OnboardingFormatters.formatRub(totalInitialCapital),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                            fontSize = 15.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold
                         ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = Color(0xFFF6F1E6),
+                        maxLines = 2
                     )
                 }
 
@@ -645,17 +645,17 @@ private fun StoryIntroHeroCapitalCard(
                     Text(
                         text = "Инвестиции в цели",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                        color = Color.White.copy(alpha = 0.68f)
+                        color = Color(0xFFA6B0BE)
                     )
                     Text(
                         text = "${OnboardingFormatters.formatRub(totalMonthlyPayment)} / мес",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                            fontSize = 15.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold
                         ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = Color(0xFFE5C478),
+                        maxLines = 2
                     )
                 }
             }

@@ -31,6 +31,17 @@ class SessionPreferences(private val context: Context) {
         val BASE_URL = stringPreferencesKey("base_url")
         val PROJECT_KEY = stringPreferencesKey("project_key")
         val LAST_EMAIL = stringPreferencesKey("last_email")
+        val QUESTIONNAIRE_STYLE = stringPreferencesKey("questionnaire_visual_style")
+    }
+
+    val questionnaireStyleFlow: Flow<String?> = context.authDataStore.data.map { prefs ->
+        prefs[Keys.QUESTIONNAIRE_STYLE]
+    }
+
+    suspend fun saveQuestionnaireStyle(styleId: String) {
+        context.authDataStore.edit { prefs ->
+            prefs[Keys.QUESTIONNAIRE_STYLE] = styleId
+        }
     }
 
     val sessionFlow: Flow<StoredSessionConfig> = context.authDataStore.data.map { prefs ->
@@ -166,6 +177,74 @@ class SessionPreferences(private val context: Context) {
             prefs[stringPreferencesKey("pfp_monthly_reminder_hour")] = hourOfDay.coerceIn(8, 21).toString()
         }
     }
+
+    suspend fun saveLastActivePlanClient(
+        userKey: Int,
+        clientId: Int,
+        savedAtIso: String,
+        knownMaxClientId: Int = clientId
+    ) {
+        if (clientId <= 0) return
+        context.authDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("pfp_latest_plan_client_id_$userKey")] = clientId.toString()
+            prefs[stringPreferencesKey("pfp_latest_plan_saved_at_$userKey")] = savedAtIso
+            prefs[stringPreferencesKey("pfp_latest_plan_max_id_$userKey")] = maxOf(clientId, knownMaxClientId).toString()
+        }
+    }
+
+    suspend fun getLastActivePlanClient(userKey: Int): StoredLatestPlanRef? {
+        return context.authDataStore.data.map { prefs ->
+            val id = prefs[stringPreferencesKey("pfp_latest_plan_client_id_$userKey")]?.toIntOrNull()
+            val savedAt = prefs[stringPreferencesKey("pfp_latest_plan_saved_at_$userKey")]?.trim()
+            val maxId = prefs[stringPreferencesKey("pfp_latest_plan_max_id_$userKey")]?.toIntOrNull() ?: id ?: 0
+            if (id != null && id > 0 && !savedAt.isNullOrEmpty()) {
+                StoredLatestPlanRef(
+                    clientId = id,
+                    savedAtIso = savedAt,
+                    knownMaxClientId = maxOf(id, maxId)
+                )
+            } else {
+                null
+            }
+        }.first()
+    }
+
+    suspend fun saveRecalculatedPlanSnapshot(
+        clientId: Int,
+        calculationJson: String,
+        savedAtIso: String
+    ) {
+        if (clientId <= 0 || calculationJson.isBlank()) return
+        context.authDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("pfp_recalc_plan_json_$clientId")] = calculationJson
+            prefs[stringPreferencesKey("pfp_recalc_plan_saved_at_$clientId")] = savedAtIso
+        }
+    }
+
+    suspend fun getRecalculatedPlanSnapshot(clientId: Int): StoredRecalculatedPlan? {
+        if (clientId <= 0) return null
+        return context.authDataStore.data.map { prefs ->
+            val json = prefs[stringPreferencesKey("pfp_recalc_plan_json_$clientId")]?.trim()
+            val savedAt = prefs[stringPreferencesKey("pfp_recalc_plan_saved_at_$clientId")]?.trim()
+            if (!json.isNullOrEmpty() && !savedAt.isNullOrEmpty()) {
+                StoredRecalculatedPlan(
+                    clientId = clientId,
+                    calculationJson = json,
+                    savedAtIso = savedAt
+                )
+            } else {
+                null
+            }
+        }.first()
+    }
+
+    suspend fun clearRecalculatedPlanSnapshot(clientId: Int) {
+        if (clientId <= 0) return
+        context.authDataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey("pfp_recalc_plan_json_$clientId"))
+            prefs.remove(stringPreferencesKey("pfp_recalc_plan_saved_at_$clientId"))
+        }
+    }
 }
 
 data class StoredMonthlyReminderSettings(
@@ -173,5 +252,19 @@ data class StoredMonthlyReminderSettings(
     val dayOfMonth: Int = 2,
     val hourOfDay: Int = 11
 )
+
+data class StoredLatestPlanRef(
+    val clientId: Int,
+    val savedAtIso: String,
+    val knownMaxClientId: Int = clientId
+)
+
+data class StoredRecalculatedPlan(
+    val clientId: Int,
+    val calculationJson: String,
+    val savedAtIso: String
+)
+
+
 
 

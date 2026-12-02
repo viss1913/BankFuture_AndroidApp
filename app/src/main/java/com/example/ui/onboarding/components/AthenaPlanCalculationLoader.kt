@@ -68,16 +68,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.BrassSecondary
-import com.example.ui.theme.CharcoalOnBackground
-import com.example.ui.theme.EditorialBotanicalCanvas
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MintSageContainer
-import com.example.ui.theme.MutedSageOnSurfaceVariant
-import com.example.ui.theme.ParchmentGoldContainer
-import com.example.ui.theme.PureCardSurface
-import com.example.ui.theme.SubtleHairlineOutline
-import com.example.ui.theme.WarmStoneSurfaceVariant
+import com.example.ui.theme.ObsidianPalette
+import com.example.ui.theme.QuestionnaireStageCanvas
+import com.example.ui.theme.QuestionnaireStyleTokens
+import com.example.ui.theme.QuestionnaireVisualStyle
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -139,7 +133,6 @@ object AthenaPlanCalculationPhases {
 
 /**
  * Full-screen Private Banking calculation overlay displayed while submitting a new PFP.
- * Runs smoothly across 4 narrated Athena phases synchronized with the randomized 4–6s duration.
  */
 @Composable
 fun AthenaPlanCalculationLoader(
@@ -150,7 +143,6 @@ fun AthenaPlanCalculationLoader(
     expectedDurationMs: Long = 5000L,
     modifier: Modifier = Modifier
 ) {
-    // Prevent accidental back press while plan calculation is actively running
     BackHandler(enabled = true) {}
 
     val phases = remember(firstName, goalsCount, hasReserve, hasLifeProtection) {
@@ -188,12 +180,13 @@ fun AthenaPlanCalculationLoader(
     )
 
     val activePhase = phases[activePhaseIndex.coerceIn(0, phases.lastIndex)]
+    val stageTokens = remember { QuestionnaireStyleTokens.forStyle(QuestionnaireVisualStyle.OBSIDIAN_GOLD) }
 
-    EditorialBotanicalCanvas(
+    QuestionnaireStageCanvas(
+        tokens = stageTokens,
         modifier = modifier
             .fillMaxSize()
-            .testTag("athena_plan_calculation_loader"),
-        showLeaf = true
+            .testTag("athena_plan_calculation_loader")
     ) {
         Column(
             modifier = Modifier
@@ -211,11 +204,10 @@ fun AthenaPlanCalculationLoader(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Editorial pill header
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = ParchmentGoldContainer.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.35f))
+                    color = ObsidianPalette.GoldSoft,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -225,7 +217,7 @@ fun AthenaPlanCalculationLoader(
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = null,
-                            tint = BrassSecondary,
+                            tint = ObsidianPalette.Gold,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
@@ -234,33 +226,22 @@ fun AthenaPlanCalculationLoader(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.9.sp
                             ),
-                            color = EmeraldPrimary
+                            color = ObsidianPalette.Gold
                         )
                     }
                 }
 
-                // Animated orbital medallion with Athena's portrait
                 AthenaOrbitalMedallion()
 
-                // Athena live narrated speech card
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = PureCardSurface.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, BrassSecondary.copy(alpha = 0.32f)),
-                    shadowElevation = 3.dp,
+                    color = ObsidianPalette.CardSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderGold),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        ParchmentGoldContainer.copy(alpha = 0.32f),
-                                        PureCardSurface
-                                    )
-                                )
-                            )
                             .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -285,7 +266,7 @@ fun AthenaPlanCalculationLoader(
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 17.sp
                                     ),
-                                    color = EmeraldPrimary,
+                                    color = ObsidianPalette.TextPrimary,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
@@ -294,7 +275,7 @@ fun AthenaPlanCalculationLoader(
                                         fontSize = 14.sp,
                                         lineHeight = 20.5.sp
                                     ),
-                                    color = CharcoalOnBackground.copy(alpha = 0.85f),
+                                    color = ObsidianPalette.TextSecondary,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -302,13 +283,12 @@ fun AthenaPlanCalculationLoader(
 
                         Spacer(modifier = Modifier.height(2.dp))
 
-                        // Smooth Private Banking progress bar
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(WarmStoneSurfaceVariant)
+                                .background(ObsidianPalette.InsetSurface)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -317,7 +297,7 @@ fun AthenaPlanCalculationLoader(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(
                                         Brush.horizontalGradient(
-                                            colors = listOf(EmeraldPrimary, BrassSecondary)
+                                            colors = listOf(ObsidianPalette.GoldDeep, ObsidianPalette.Gold)
                                         )
                                     )
                             )
@@ -325,11 +305,10 @@ fun AthenaPlanCalculationLoader(
                     }
                 }
 
-                // 4-step live checklist
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = PureCardSurface.copy(alpha = 0.86f),
-                    border = BorderStroke(1.dp, SubtleHairlineOutline),
+                    color = ObsidianPalette.CardSurface,
+                    border = BorderStroke(1.dp, ObsidianPalette.BorderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -341,9 +320,9 @@ fun AthenaPlanCalculationLoader(
                             val isCurrent = idx == activePhaseIndex
                             val textColor by animateColorAsState(
                                 targetValue = when {
-                                    isDone -> EmeraldPrimary
-                                    isCurrent -> CharcoalOnBackground
-                                    else -> MutedSageOnSurfaceVariant.copy(alpha = 0.65f)
+                                    isDone -> ObsidianPalette.Emerald
+                                    isCurrent -> ObsidianPalette.TextPrimary
+                                    else -> ObsidianPalette.TextMuted
                                 },
                                 animationSpec = tween(280),
                                 label = "phase_text_color_$idx"
@@ -358,7 +337,7 @@ fun AthenaPlanCalculationLoader(
                                         Icon(
                                             imageVector = Icons.Default.CheckCircle,
                                             contentDescription = "Готово",
-                                            tint = EmeraldPrimary,
+                                            tint = ObsidianPalette.Emerald,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -369,7 +348,7 @@ fun AthenaPlanCalculationLoader(
                                         Icon(
                                             imageVector = Icons.Outlined.RadioButtonUnchecked,
                                             contentDescription = "Ожидает",
-                                            tint = SubtleHairlineOutline,
+                                            tint = ObsidianPalette.BorderSubtle,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -431,12 +410,11 @@ private fun AthenaOrbitalMedallion() {
             val center = Offset(size.width / 2f, size.height / 2f)
             val maxRadius = size.minDimension / 2f
 
-            // Soft radial botanical aura
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        ParchmentGoldContainer.copy(alpha = 0.55f),
-                        MintSageContainer.copy(alpha = 0.35f),
+                        ObsidianPalette.Gold.copy(alpha = 0.25f),
+                        ObsidianPalette.Emerald.copy(alpha = 0.12f),
                         Color.Transparent
                     ),
                     center = center,
@@ -446,20 +424,18 @@ private fun AthenaOrbitalMedallion() {
                 center = center
             )
 
-            // Outer subtle guide track
             val outerRadius = maxRadius - 6.dp.toPx()
             drawCircle(
-                color = SubtleHairlineOutline.copy(alpha = 0.65f),
+                color = ObsidianPalette.BorderSubtle,
                 radius = outerRadius,
                 center = center,
                 style = Stroke(width = 1.5.dp.toPx())
             )
 
-            // Outer rotating emerald arc
             val outerTopLeft = Offset(center.x - outerRadius, center.y - outerRadius)
             val outerSize = Size(outerRadius * 2f, outerRadius * 2f)
             drawArc(
-                color = EmeraldPrimary,
+                color = ObsidianPalette.Gold,
                 startAngle = outerAngle,
                 sweepAngle = 115f,
                 useCenter = false,
@@ -468,24 +444,22 @@ private fun AthenaOrbitalMedallion() {
                 style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Orbital brass beacon dot at the leading edge of outer arc
             val beaconRad = ((outerAngle + 115f) * PI / 180.0)
             val beaconOffset = Offset(
                 x = center.x + (outerRadius * cos(beaconRad)).toFloat(),
                 y = center.y + (outerRadius * sin(beaconRad)).toFloat()
             )
             drawCircle(
-                color = BrassSecondary,
+                color = ObsidianPalette.Emerald,
                 radius = 4.dp.toPx(),
                 center = beaconOffset
             )
 
-            // Inner counter-rotating brushed brass arc
             val innerRadius = outerRadius - 10.dp.toPx()
             val innerTopLeft = Offset(center.x - innerRadius, center.y - innerRadius)
             val innerSize = Size(innerRadius * 2f, innerRadius * 2f)
             drawArc(
-                color = BrassSecondary.copy(alpha = 0.85f),
+                color = ObsidianPalette.Gold.copy(alpha = 0.55f),
                 startAngle = innerAngle,
                 sweepAngle = 82f,
                 useCenter = false,
@@ -495,13 +469,12 @@ private fun AthenaOrbitalMedallion() {
             )
         }
 
-        // Portrait of Athena centered inside the orbital rings
         Box(
             modifier = Modifier
                 .size(92.dp)
                 .clip(CircleShape)
-                .background(PureCardSurface)
-                .border(2.dp, BrassSecondary.copy(alpha = 0.7f), CircleShape)
+                .background(ObsidianPalette.CardSurfaceElevated)
+                .border(2.dp, ObsidianPalette.BorderGoldStrong, CircleShape)
                 .padding(3.dp)
         ) {
             Image(
@@ -536,13 +509,13 @@ private fun PulsingBrassIndicatorDot() {
             modifier = Modifier
                 .size(14.dp)
                 .clip(CircleShape)
-                .background(BrassSecondary.copy(alpha = alpha * 0.25f))
+                .background(ObsidianPalette.Gold.copy(alpha = alpha * 0.25f))
         )
         Box(
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(BrassSecondary.copy(alpha = alpha))
+                .background(ObsidianPalette.Gold.copy(alpha = alpha))
         )
     }
 }
